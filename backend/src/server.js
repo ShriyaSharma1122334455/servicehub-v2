@@ -82,6 +82,16 @@ app.use(morgan('dev'));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+// Set to true when shutdown starts (see "Graceful shutdown" below).
+let shuttingDown = false;
+
+// During shutdown, tell clients (e.g. nginx) to close the connection after
+// this response instead of reusing it for another request.
+app.use((_req, res, next) => {
+  if (shuttingDown) res.set('Connection', 'close');
+  next();
+});
+
 // ── Rate-limit auth endpoints ─────────────────────────────────────────────
 app.use('/api/auth/login',    loginLimiter);
 app.use('/api/auth/register', registerLimiter);   // ← A-09: new
@@ -116,6 +126,9 @@ app.get('/', (_req, res) => {
 // Reports 503 when the database is unreachable, so Docker and load balancers
 // stop sending traffic to this instance.
 app.get('/api/health', async (_req, res) => {
+  if (shuttingDown) {
+    return res.status(503).json({ status: 'shutting_down', timestamp: new Date().toISOString() });
+  }
   const db = await checkDatabaseConnection();
   res.status(db.ok ? 200 : 503).json({
     status:    db.ok ? 'healthy' : 'unhealthy',
@@ -143,13 +156,35 @@ const server = app.listen(PORT, () => {
 
 // ── Graceful shutdown ─────────────────────────────────────────────────────
 // `docker compose stop` sends SIGTERM: finish in-flight requests, close the
-// database pool, then exit.
+// database pool, then exit — before Docker's 10 s force-kill.
+const SHUTDOWN_TIMEOUT_MS = 8000;
+
 const shutdown = (signal) => {
+  if (shuttingDown) return;         // a second signal (e.g. Ctrl+C twice) does nothing
+  shuttingDown = true;
   console.log(`${signal} received — shutting down`);
+
+  // Stop accepting new connections. The callback runs once every open
+  // connection has closed.
   server.close(async () => {
     await closePool();
+    console.log('✅ Shutdown complete');
     process.exit(0);
   });
+
+  // Close keep-alive connections as soon as they go idle. Requests already
+  // running when shutdown began didn't get the Connection: close header, so
+  // their connections would otherwise sit idle for the 5 s keep-alive timeout.
+  server.closeIdleConnections();
+  setInterval(() => server.closeIdleConnections(), 250).unref();
+
+  // Safety net: if something still hangs, close everything ourselves
+  // before Docker force-kills the process.
+  setTimeout(() => {
+    console.error('⚠️  Shutdown timed out — closing remaining connections');
+    server.closeAllConnections();
+    process.exit(1);
+  }, SHUTDOWN_TIMEOUT_MS).unref();
 };
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT',  () => shutdown('SIGINT'));
