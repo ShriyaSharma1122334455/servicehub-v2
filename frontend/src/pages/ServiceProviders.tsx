@@ -6,6 +6,14 @@ import {
 import { ArrowLeft, Star, DollarSign, Clock, ExternalLink } from "lucide-react";
 import type { User } from "../../types";
 import { BookingModal } from "../components/BookingModal";
+import {
+  CATEGORY_EMOJI,
+  formatDuration,
+  formatPrice,
+  formatStartingPrice,
+  toCatalogService,
+  type CatalogService,
+} from "../lib/catalog";
 
 interface ServiceReview {
   id: string;
@@ -15,14 +23,7 @@ interface ServiceReview {
   reviewer: { full_name: string; avatar_url: string | null } | null;
 }
 
-interface ServiceDetail {
-  id: string;
-  name: string;
-  basePrice: number;
-  durationMinutes: number;
-  description: string;
-  categorySlug: string;
-}
+type ServiceDetail = CatalogService;
 
 interface ProviderCard {
   id: string;
@@ -32,23 +33,14 @@ interface ProviderCard {
   verificationStatus?: string;
   fullName?: string | null;
   avatarUrl?: string | null;
-  customPrice?: number | null;
+  priceCents: number | null;
+  durationMinutes: number;
   customDescription?: string | null;
 }
 
 function normalizeServiceDetail(raw: Record<string, unknown>): ServiceDetail | null {
-  const id = raw.id ?? raw._id;
-  if (id == null) return null;
-  const category = raw.category as { slug?: string } | null | undefined;
-  const legacyCat = raw.categoryId as { slug?: string } | null | undefined;
-  return {
-    id: String(id),
-    name: String(raw.name ?? ""),
-    description: String(raw.description ?? ""),
-    basePrice: Number(raw.base_price ?? raw.basePrice ?? 0),
-    durationMinutes: Number(raw.duration_minutes ?? raw.durationMinutes ?? 0),
-    categorySlug: category?.slug ?? legacyCat?.slug ?? "",
-  };
+  if (raw.id == null) return null;
+  return toCatalogService(raw as Parameters<typeof toCatalogService>[0]);
 }
 
 function normalizeProviderCard(raw: Record<string, unknown>): ProviderCard {
@@ -59,7 +51,8 @@ function normalizeProviderCard(raw: Record<string, unknown>): ProviderCard {
     ratingCount: Number(raw.rating_count ?? raw.ratingCount ?? 0),
     fullName: (raw.full_name ?? raw.fullName) as string | null | undefined,
     avatarUrl: (raw.avatar_url ?? raw.avatarUrl) as string | null | undefined,
-    customPrice: (raw.custom_price ?? raw.customPrice) as number | null | undefined,
+    priceCents: raw.price_cents == null ? null : Number(raw.price_cents),
+    durationMinutes: Number(raw.duration_minutes ?? 0),
     customDescription: (raw.custom_description ?? raw.customDescription) as
       | string
       | null
@@ -78,20 +71,6 @@ interface ServiceProvidersProps {
 /** Only the top matches are listed; the API may return more. */
 const MAX_PROVIDERS_SHOWN = 6;
 
-const CATEGORY_ICONS: Record<string, string> = {
-  cleaning: "✨",
-  plumbing: "🔧",
-  electrical: "⚡",
-  "pest-control": "🐛",
-};
-
-function formatDuration(minutes: number): string {
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  if (h === 0) return `${m} min`;
-  if (m === 0) return `${h}h`;
-  return `${h}h ${m}m`;
-}
 
 const ProviderSkeleton: React.FC = () => (
   <div className="glass-panel rounded-2xl p-6 animate-pulse">
@@ -129,6 +108,7 @@ export const ServiceProviders: React.FC<ServiceProvidersProps> = ({
   const [bookingTarget, setBookingTarget] = useState<{
     providerId: string;
     providerName: string;
+    priceCents: number | null;
   } | null>(null);
 
   const [serviceReviews, setServiceReviews] = useState<ServiceReview[]>([]);
@@ -165,7 +145,9 @@ export const ServiceProviders: React.FC<ServiceProvidersProps> = ({
           const all = provData.data.map((row: Record<string, unknown>) =>
             normalizeProviderCard(row),
           );
-          setTotalProviderCount(all.length);
+          // The list is one page; the service knows how many providers offer it in total.
+          const total = Number((svcData?.data as { provider_count?: number } | undefined)?.provider_count ?? 0);
+          setTotalProviderCount(Math.max(all.length, total));
           const ranked = [...all].sort((a, b) => {
             if (b.ratingAvg !== a.ratingAvg) return b.ratingAvg - a.ratingAvg;
             return b.ratingCount - a.ratingCount;
@@ -216,8 +198,8 @@ export const ServiceProviders: React.FC<ServiceProvidersProps> = ({
     return () => controller.abort();
   }, [serviceId, API_BASE]);
 
-  const categorySlug = service?.categorySlug ?? "";
-  const categoryIcon = CATEGORY_ICONS[categorySlug] ?? "🔧";
+  const categorySlug = service?.category?.slug ?? "";
+  const categoryIcon = CATEGORY_EMOJI[categorySlug] ?? "🔧";
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
@@ -271,7 +253,7 @@ export const ServiceProviders: React.FC<ServiceProvidersProps> = ({
               )}
               {service && totalProviderCount > 0 && (
                 <span className="ml-2 text-slate-400">
-                  · From ${service.basePrice} · {formatDuration(service.durationMinutes)}
+                  · {formatStartingPrice(service)} · {formatDuration(service.durationMinutes)}
                 </span>
               )}
             </p>
@@ -358,14 +340,14 @@ export const ServiceProviders: React.FC<ServiceProvidersProps> = ({
               <div className="flex flex-wrap gap-2 mb-4">
                 <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-100 px-2.5 py-1 rounded-full">
                   <DollarSign size={11} />
-                  From ${provider.customPrice ?? service?.basePrice ?? "—"}
+                  {provider.priceCents != null
+                    ? formatPrice(provider.priceCents, service?.priceUnit)
+                    : "—"}
                 </span>
-                {service && (
-                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 bg-slate-50 border border-slate-100 px-2.5 py-1 rounded-full">
-                    <Clock size={11} />
-                    {formatDuration(service.durationMinutes)}
-                  </span>
-                )}
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 bg-slate-50 border border-slate-100 px-2.5 py-1 rounded-full">
+                  <Clock size={11} />
+                  {formatDuration(provider.durationMinutes || service?.durationMinutes || 0)}
+                </span>
               </div>
 
               {/* Action buttons */}
@@ -396,6 +378,7 @@ export const ServiceProviders: React.FC<ServiceProvidersProps> = ({
                     setBookingTarget({
                       providerId: provider.id,
                       providerName: provider.businessName,
+                      priceCents: provider.priceCents,
                     });
                   }}
                   className={`flex-1 py-2.5 rounded-xl font-bold text-sm transition-colors shadow-md active:scale-[0.98] ${
@@ -480,9 +463,9 @@ export const ServiceProviders: React.FC<ServiceProvidersProps> = ({
         <BookingModal
           providerId={bookingTarget.providerId}
           providerName={bookingTarget.providerName}
-          serviceId={service.id}
+          serviceId={String(service.id)}
           serviceName={service.name}
-          servicePrice={service.basePrice}
+          servicePrice={(bookingTarget.priceCents ?? service.minPriceCents ?? 0) / 100}
           token={token}
           onClose={() => setBookingTarget(null)}
           onSuccess={(bookingId) => {

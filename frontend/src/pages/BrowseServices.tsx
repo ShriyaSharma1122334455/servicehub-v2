@@ -1,33 +1,15 @@
 import React, { useState, useEffect } from "react";
 import { Search } from "lucide-react";
 import type { User, Provider } from "../../types";
-
-const API_BASE = "http://localhost:3000";
-
-interface Category {
-  id: string;
-  name: string;
-  slug: string;
-  icon?: string;
-}
-
-interface ProviderSummary {
-  id: string;
-  business_name: string;
-  rating_avg?: number;
-  rating_count?: number;
-}
-
-interface Service {
-  id: string;
-  name: string;
-  description: string;
-  base_price: number;
-  duration_minutes: number;
-  sub_category?: string;
-  category?: { name: string };
-  provider?: ProviderSummary;
-}
+import { API_BASE } from "../lib/session";
+import {
+  CATEGORY_EMOJI,
+  formatDuration,
+  formatStartingPrice,
+  toCatalogService,
+  type CatalogCategory,
+  type CatalogService,
+} from "../lib/catalog";
 
 interface BrowseServicesProps {
   user: User | Provider | null;
@@ -39,11 +21,11 @@ export const BrowseServices: React.FC<BrowseServicesProps> = ({
   token,
   onNavigate,
 }) => {
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [services, setServices] = useState<Service[]>([]);
+  const [categories, setCategories] = useState<CatalogCategory[]>([]);
+  const [services, setServices] = useState<CatalogService[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
-  const [activeCategoryId, setActiveCategoryId] = useState<string>("all");
+  const [activeCategoryId, setActiveCategoryId] = useState<number | "all">("all");
 
   useEffect(() => {
     // Fetch categories
@@ -69,7 +51,7 @@ export const BrowseServices: React.FC<BrowseServicesProps> = ({
       .then((res) => res.json())
       .then((data) => {
         if (data.success && data.data) {
-          setServices(data.data);
+          setServices(data.data.map(toCatalogService));
         } else {
           setServices([]);
         }
@@ -130,7 +112,7 @@ export const BrowseServices: React.FC<BrowseServicesProps> = ({
                   : "bg-slate-100 text-slate-600 rounded-full px-4 py-2 text-sm font-medium hover:bg-slate-200"
               } whitespace-nowrap shrink-0 flex items-center gap-2 transition-all`}
             >
-              {cat.icon && <span>{cat.icon}</span>}
+              {CATEGORY_EMOJI[cat.slug] && <span aria-hidden="true">{CATEGORY_EMOJI[cat.slug]}</span>}
               {cat.name}
             </button>
           ))}
@@ -162,9 +144,9 @@ export const BrowseServices: React.FC<BrowseServicesProps> = ({
                           {service.category.name}
                         </span>
                       )}
-                      {service.sub_category && (
+                      {service.providerCount > 0 && (
                         <span className="px-2 py-0.5 rounded-md bg-teal-50 text-teal-700 text-[10px] font-bold uppercase tracking-wider">
-                          {service.sub_category}
+                          {service.providerCount} {service.providerCount === 1 ? "provider" : "providers"}
                         </span>
                       )}
                     </div>
@@ -178,30 +160,17 @@ export const BrowseServices: React.FC<BrowseServicesProps> = ({
                   {service.description}
                 </p>
 
-                {service.provider?.business_name && (
-                  <p className="text-xs text-slate-400">
-                    {service.provider.business_name}
-                    {service.provider.rating_avg != null && (
-                      <span className="ml-2 text-yellow-500">
-                        ★ {Number(service.provider.rating_avg).toFixed(1)}
-                      </span>
-                    )}
-                  </p>
-                )}
-
                 <div className="flex items-center justify-between pt-3 border-t border-slate-100 mt-2">
                   <div className="flex flex-col">
                     <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Price</span>
                     <span className="text-lg font-black text-slate-900">
-                      From ${service.base_price}
+                      {formatStartingPrice(service)}
                     </span>
                   </div>
                   <div className="flex flex-col items-end">
                     <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Duration</span>
                     <span className="text-sm font-bold text-slate-700">
-                      {service.duration_minutes >= 60 
-                        ? `${Math.floor(service.duration_minutes / 60)} hr${service.duration_minutes % 60 ? ` ${service.duration_minutes % 60} min` : ''}` 
-                        : `${service.duration_minutes} min`}
+                      {formatDuration(service.durationMinutes)}
                     </span>
                   </div>
                 </div>
