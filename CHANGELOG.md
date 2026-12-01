@@ -3,6 +3,17 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#11] Dashboards and provider booking screens — 2026-12-01
+- **Rewrote** `GET /api/dashboard/customer` on PostgreSQL: stats (upcoming, awaiting provider,
+  completed, cancelled incl. declined, scheduled spend) and a filtered/searchable list.
+- **Rewrote** `GET /api/dashboard/provider` on PostgreSQL: stats, earnings from completed jobs,
+  pending/confirmed lists and a calendar grouped by day, in the provider's own time zone.
+- **Provider bookings page:** reads the new address shape, shows "Declined", uses the status the
+  API returns, and adds a **Mark completed** button for confirmed jobs.
+- **Tests:** 11 dashboard integration tests with exact numbers from the dev seed; Supabase-era
+  dashboard tests removed; test files now run one at a time (`--runInBand`) so database tests
+  can't interfere with each other. Full suite: 193/193.
+
 ## [#10] Availability and booking a slot — 2026-12-01
 - **Added** `GET /api/availability/:providerId?date=&service_id=`: free slots calculated from
   the provider's working hours (in their time zone) minus time off and existing bookings,
@@ -69,3 +80,4 @@ learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 [#8]: https://github.com/ShriyaSharma1122334455/servicehub-v2/pull/8
 [#9]: https://github.com/ShriyaSharma1122334455/servicehub-v2/pull/9
 [#10]: https://github.com/ShriyaSharma1122334455/servicehub-v2/pull/10
+[#11]: https://github.com/ShriyaSharma1122334455/servicehub-v2/pull/11
