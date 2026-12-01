@@ -70,7 +70,7 @@ jest.unstable_mockModule('../services/reminderService.js', () => ({
 }));
 
 const { default: app } = await import('../server.js');
-import { setSupabaseClient, resetSupabaseClient } from '../middleware/authMiddleware.js';
+import { setSupabaseClient, resetSupabaseClient } from './helpers/legacyAuth.js';
 
 const GOOD_VDA = {
   assessment: 'Wall has minor cracks.',

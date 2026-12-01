@@ -55,6 +55,7 @@ services:
       PORT: 3000
       DATABASE_URL: postgres://servicehub:servicehub_dev_password@postgres:5432/servicehub_dev
       DB_POOL_MAX: 10
+      TRUST_PROXY: 1     # nginx sits in front; rate limits use the real client IP
       # The browse test never calls the damage-assessment service; blank means
       # "not configured", so production startup checks skip it.
       VDA_SERVICE_URL: ""

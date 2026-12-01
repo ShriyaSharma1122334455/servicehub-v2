@@ -1,457 +1,225 @@
-import supabase from '../config/supabase.js';
-import { ensurePublicUserFromAuthSummary } from '../utils/internalUser.js';
+import { z } from 'zod';
+import { query, withTransaction } from '../config/database.js';
+import { hashPassword, verifyPassword, verifyAgainstDummy } from '../auth/passwords.js';
+import { signAccessToken, ACCESS_TOKEN_TTL_SECONDS, REFRESH_TOKEN_TTL_DAYS } from '../auth/tokens.js';
+import { createSession, rotateSession, revokeSession, revokeAllSessions } from '../auth/sessions.js';
 
-const REGISTER_USER_WAIT_RETRIES = 6;
-const REGISTER_USER_WAIT_MS = 300;
-const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).{8,}$/;
+// ── Refresh-token cookie ──────────────────────────────────────────────────
+// httpOnly: page JavaScript can't read it, so an XSS bug can't steal it.
+// path: only sent to /api/auth, not with every API call.
+// In production the frontend and API live on different sites, which needs
+// SameSite=None + Secure (HTTPS); locally Lax works over plain HTTP.
+export const REFRESH_COOKIE = 'servicehub_refresh';
+const isProduction = () => process.env.NODE_ENV === 'production';
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-function normalizeProviderMeta(rawMeta, fullName) {
-  if (!rawMeta || typeof rawMeta !== 'object') {
-    return {
-      businessName: fullName.trim(),
-      description: 'Welcome to ServiceHub! Please complete your provider profile.',
-      services: [],
-    };
-  }
-
-  const businessName = String(rawMeta.businessName || fullName || '')
-    .trim()
-    .slice(0, 160);
-  const description = String(
-    rawMeta.description || 'Welcome to ServiceHub! Please complete your provider profile.',
-  )
-    .trim()
-    .slice(0, 500);
-
-  const services = Array.isArray(rawMeta.services)
-    ? rawMeta.services
-      .map((svc) => ({
-        category: String(svc?.category || '').trim(),
-        description: String(svc?.description || '').trim(),
-        price: Number(svc?.price),
-      }))
-      .filter((svc) => svc.category && svc.description && Number.isFinite(svc.price) && svc.price > 0)
-    : [];
-
+const refreshCookieOptions = () => {
+  const sameSite = process.env.COOKIE_SAMESITE || (isProduction() ? 'none' : 'lax');
   return {
-    businessName: businessName || fullName.trim(),
-    description,
-    services,
+    httpOnly: true,
+    secure:   sameSite === 'none' || isProduction(),
+    sameSite,
+    path:     '/api/auth',
+    maxAge:   REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000,
   };
-}
+};
 
-async function waitForPublicUser(supabaseUserId) {
-  for (let attempt = 0; attempt < REGISTER_USER_WAIT_RETRIES; attempt += 1) {
-    // Sequential polling is intentional to allow trigger propagation between attempts.
-    // eslint-disable-next-line no-await-in-loop
-    const { data: publicUser, error } = await supabase
-      .from('users')
-      .select('id')
-      .eq('supabase_id', supabaseUserId)
-      .maybeSingle();
+const clearRefreshCookie = (res) => {
+  const options = refreshCookieOptions();
+  delete options.maxAge;   // clearCookie sets its own expiry
+  res.clearCookie(REFRESH_COOKIE, options);
+};
 
-    if (publicUser?.id) return publicUser;
+// ── Input validation ──────────────────────────────────────────────────────
+// strictObject rejects unknown fields, so a client can't sneak in extras like
+// role: "admin" or verification_status: "verified".
+const passwordSchema = z.string().min(8, 'Password must be at least 8 characters')
+  .max(128, 'Password must be at most 128 characters');
 
-    if (error && error.code !== 'PGRST116') {
-      throw new Error(error.message);
-    }
+const registerSchema = z.strictObject({
+  email:     z.email().max(254),
+  password:  passwordSchema,
+  full_name: z.string().trim().min(1).max(100),
+  phone:     z.string().regex(/^\+[1-9][0-9]{7,14}$/, 'Phone must be in international format, e.g. +12015551234').optional(),
+  role:      z.enum(['customer', 'provider']).default('customer'),
+  provider:  z.strictObject({
+    business_name: z.string().trim().min(2).max(120),
+    description:   z.string().trim().max(2000).optional(),
+    category_ids:  z.array(z.number().int().min(1).max(32767)).min(1).max(4),
+  }).optional(),
+}).refine((data) => data.role !== 'provider' || data.provider, {
+  message: 'Provider accounts need a provider section (business_name, category_ids)',
+  path: ['provider'],
+});
 
-    if (attempt < REGISTER_USER_WAIT_RETRIES - 1) {
-      // eslint-disable-next-line no-await-in-loop
-      await sleep(REGISTER_USER_WAIT_MS);
-    }
-  }
-  return null;
-}
+const loginSchema = z.strictObject({
+  email:    z.email().max(254),
+  password: z.string().min(1).max(128),
+});
 
-/** For API clients that use POST /login (browser login uses Supabase directly; healing also runs in getMe). */
-async function ensurePublicUserRow(authUser) {
-  if (!authUser?.id) return;
-  const meta = authUser.user_metadata || {};
-  const appMeta = authUser.app_metadata || {};
-  await ensurePublicUserFromAuthSummary({
-    id: authUser.id,
-    email: authUser.email,
-    role: meta.role || appMeta.role || 'customer',
-    fullName: typeof meta.full_name === 'string' ? meta.full_name : undefined,
+const validationError = (res, error) => res.status(400).json({
+  success: false,
+  error:   'Invalid input',
+  details: error.issues.map((issue) => ({ field: issue.path.join('.'), message: issue.message })),
+});
+
+// ── Helpers ───────────────────────────────────────────────────────────────
+const publicUser = (u) => ({
+  id:                  u.id,
+  email:               u.email,
+  full_name:           u.full_name,
+  role:                u.role,
+  verification_status: u.verification_status,
+});
+
+const clientInfo = (req) => ({ userAgent: req.get('user-agent'), ip: req.ip });
+
+async function sendLoginResponse(res, status, user, refreshToken) {
+  res.cookie(REFRESH_COOKIE, refreshToken, refreshCookieOptions());
+  res.status(status).json({
+    success: true,
+    data: {
+      user:        publicUser(user),
+      accessToken: await signAccessToken(user),
+      expiresIn:   ACCESS_TOKEN_TTL_SECONDS,
+    },
   });
 }
 
-async function persistProviderServices(providerId, providerMeta) {
-  if (!providerMeta.services.length) return;
-
-  const slugs = [...new Set(providerMeta.services.map((svc) => svc.category.toLowerCase().replace(/\s+/g, '-')))];
-  const names = [...new Set(providerMeta.services.map((svc) => svc.category))];
-
-  const { data: categories, error: categoryError } = await supabase
-    .from('categories')
-    .select('id, name, slug')
-    .in('slug', slugs);
-
-  if (categoryError) {
-    throw new Error(`Failed to resolve provider categories: ${categoryError.message}`);
-  }
-
-  const categoryMap = new Map();
-  for (const category of categories || []) {
-    categoryMap.set(String(category.slug || '').toLowerCase(), category.id);
-    categoryMap.set(String(category.name || '').toLowerCase(), category.id);
-  }
-
-  for (const requestedName of names) {
-    const key = requestedName.toLowerCase();
-    const slugKey = requestedName.toLowerCase().replace(/\s+/g, '-');
-    const categoryId = categoryMap.get(key) || categoryMap.get(slugKey);
-    if (!categoryId) {
-      throw new Error(`Unknown service category: ${requestedName}`);
-    }
-
-    // Sequential writes keep category linking deterministic for easier error tracing.
-    // eslint-disable-next-line no-await-in-loop
-    const { error: linkError } = await supabase
-      .from('provider_categories')
-      .upsert(
-        { provider_id: providerId, category_id: categoryId },
-        { onConflict: 'provider_id,category_id' },
-      );
-
-    if (linkError) {
-      throw new Error(`Failed to link provider category ${requestedName}: ${linkError.message}`);
-    }
-  }
-
-  for (const svc of providerMeta.services) {
-    const key = svc.category.toLowerCase();
-    const slugKey = svc.category.toLowerCase().replace(/\s+/g, '-');
-    const categoryId = categoryMap.get(key) || categoryMap.get(slugKey);
-    if (!categoryId) continue;
-
-    const generatedName = `${svc.category} Service`;
-    // eslint-disable-next-line no-await-in-loop
-    const { data: existingService, error: existingError } = await supabase
-      .from('services')
-      .select('id')
-      .eq('provider_id', providerId)
-      .eq('category_id', categoryId)
-      .eq('name', generatedName)
-      .maybeSingle();
-
-    if (existingError && existingError.code !== 'PGRST116') {
-      throw new Error(`Failed checking provider service ${generatedName}: ${existingError.message}`);
-    }
-
-    if (existingService?.id) {
-      // eslint-disable-next-line no-await-in-loop
-      const { error: updateError } = await supabase
-        .from('services')
-        .update({
-          description: svc.description,
-          base_price: svc.price,
-          duration_minutes: 60,
-          is_active: true,
-        })
-        .eq('id', existingService.id);
-
-      if (updateError) {
-        throw new Error(`Failed updating provider service ${generatedName}: ${updateError.message}`);
-      }
-    } else {
-      // eslint-disable-next-line no-await-in-loop
-      const { error: insertError } = await supabase
-        .from('services')
-        .insert({
-          provider_id: providerId,
-          category_id: categoryId,
-          name: generatedName,
-          description: svc.description,
-          base_price: svc.price,
-          duration_minutes: 60,
-          sub_category: svc.category,
-          is_active: true,
-        });
-
-      if (insertError) {
-        throw new Error(`Failed creating provider service ${generatedName}: ${insertError.message}`);
-      }
-    }
-  }
-}
-
+// ── POST /api/auth/register ───────────────────────────────────────────────
+// Creates the user (and provider profile + trades for providers) and logs
+// them in, all in one transaction: either everything is created or nothing.
 export const register = async (req, res) => {
+  const parsed = registerSchema.safeParse(req.body);
+  if (!parsed.success) return validationError(res, parsed.error);
+  const input = parsed.data;
+
   try {
-    const {
-      email,
-      password,
-      role,
-      fullName,
-      phone,
-      dob,
-      street,
-      city,
-      state,
-      zip,
-      providerMeta: rawProviderMeta,
-    } = req.body || {};
+    const passwordHash = await hashPassword(input.password);
 
-    if (!email || !password || !fullName) {
-      return res.status(400).json({
-        success: false,
-        message: 'email, password and fullName are required'
-      });
-    }
+    const { user, refreshToken } = await withTransaction(async (client) => {
+      const { rows } = await client.query(
+        `INSERT INTO users (email, password_hash, full_name, phone, role)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING id, email, full_name, role, verification_status`,
+        [input.email, passwordHash, input.full_name, input.phone ?? null, input.role],
+      );
+      const newUser = rows[0];
 
-    const normalizedPhone = String(phone || '').replace(/\D/g, '');
-    if (normalizedPhone.length < 10 || normalizedPhone.length > 15) {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid phone number.'
-      });
-    }
+      if (input.role === 'provider') {
+        await client.query(
+          'INSERT INTO providers (user_id, business_name, description) VALUES ($1, $2, $3)',
+          [newUser.id, input.provider.business_name, input.provider.description ?? null],
+        );
+        await client.query(
+          `INSERT INTO provider_categories (provider_id, category_id)
+           SELECT $1, unnest($2::smallint[])
+           ON CONFLICT DO NOTHING`,
+          [newUser.id, input.provider.category_ids],
+        );
+      }
 
-    if (!dob || typeof dob !== 'string') {
-      return res.status(400).json({
-        success: false,
-        message: 'Must be 18 or older.'
-      });
-    }
-
-    const parsedDob = new Date(dob);
-    const dobIso = parsedDob.toISOString().slice(0, 10);
-    const dobPattern = /^\d{4}-\d{2}-\d{2}$/;
-    const today = new Date();
-    let age = today.getFullYear() - parsedDob.getFullYear();
-    const monthDiff = today.getMonth() - parsedDob.getMonth();
-    if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < parsedDob.getDate())) {
-      age -= 1;
-    }
-
-    if (!dobPattern.test(dob) || Number.isNaN(parsedDob.getTime()) || age < 18) {
-      return res.status(400).json({
-        success: false,
-        message: 'Must be 18 or older.'
-      });
-    }
-
-    if (!PASSWORD_REGEX.test(password)) {
-      return res.status(400).json({
-        success: false,
-        message:
-          'Password must be at least 8 characters and include 1 uppercase, 1 lowercase, 1 number, and 1 special character'
-      });
-    }
-
-    const roleLower = ['customer', 'provider'].includes(role) ? role : 'customer';
-    const providerMeta = roleLower === 'provider'
-      ? normalizeProviderMeta(rawProviderMeta, fullName)
-      : null;
-
-    // Step 1 — create user in auth.users
-    const { data, error } = await supabase.auth.signUp({
-      email: email.toLowerCase().trim(),
-      password,
-      email_confirm: true,
-      options: {
-        data: {
-          role: roleLower,
-          full_name: fullName.trim(),
-          phone: phone || null,
-          dob: dobIso,
-        },
-      },
+      const session = await createSession({ userId: newUser.id, ...clientInfo(req) }, client);
+      return { user: newUser, refreshToken: session.refreshToken };
     });
 
-    if (error) {
-      if (error.message?.toLowerCase().includes('already')) {
-        return res.status(400).json({
-          success: false,
-          message: 'Email already registered'
-        });
-      }
-      return res.status(400).json({
-        success: false,
-        message: error.message
-      });
-    }
-
-    if (!data?.user?.id) {
-      return res.status(500).json({
-        success: false,
-        message: 'Registration failed to create auth user.'
-      });
-    }
-
-    // Get the public.users id created by the trigger
-    const publicUser = await waitForPublicUser(data.user.id);
-    if (!publicUser?.id) {
-      return res.status(503).json({
-        success: false,
-        message: 'Registration is still provisioning your profile. Please try signing in again in a few seconds.'
-      });
-    }
-
-    const { error: userUpdateError } = await supabase
-        .from('users')
-        .update({ dob: dobIso, phone: phone || null })
-        .eq('supabase_id', data.user.id);
-    if (userUpdateError) {
-      return res.status(500).json({
-        success: false,
-        message: `Failed to finalize user profile: ${userUpdateError.message}`
-      });
-    }
-
-    // Step 3 — insert address if provided
-    if (street && city && state && zip) {
-      const { error: addressError } = await supabase
-        .from('addresses')
-        .insert({
-          user_id: publicUser.id,
-          label: 'home',
-          street,
-          city,
-          state,
-          zip,
-          is_default: true,
-        });
-
-      if (addressError) {
-        console.error('Address insert error:', addressError.message);
-        return res.status(500).json({
-          success: false,
-          message: 'Failed to create address profile'
-        });
-      }
-    }
-
-    // Step 4 — create provider record if applicable
-    if (roleLower === 'provider') {
-      const { data: existingProvider, error: providerLookupError } = await supabase
-        .from('providers')
-        .select('id')
-        .eq('user_id', publicUser.id)
-        .maybeSingle();
-
-      if (providerLookupError) {
-        return res.status(500).json({
-          success: false,
-          message: `Failed to verify provider profile: ${providerLookupError.message}`
-        });
-      }
-
-      let providerId = existingProvider?.id || null;
-
-      if (!providerId) {
-        const { data: providerRecord, error: providerError } = await supabase
-          .from('providers')
-          .insert({
-            user_id: publicUser.id,
-            business_name: providerMeta.businessName,
-            description: providerMeta.description,
-            rating_avg: 0,
-            rating_count: 0,
-          })
-          .select('id')
-          .single();
-
-        if (providerError || !providerRecord?.id) {
-          console.error('Provider insert error:', providerError?.message);
-          return res.status(500).json({
-            success: false,
-            message: 'Failed to create provider profile'
-          });
-        }
-
-        providerId = providerRecord.id;
-      } else {
-        const { error: providerUpdateError } = await supabase
-          .from('providers')
-          .update({
-            business_name: providerMeta.businessName,
-            description: providerMeta.description,
-          })
-          .eq('id', providerId);
-
-        if (providerUpdateError) {
-          return res.status(500).json({
-            success: false,
-            message: `Failed to update provider profile: ${providerUpdateError.message}`
-          });
-        }
-      }
-
-      try {
-        await persistProviderServices(providerId, providerMeta);
-      } catch (providerMetaError) {
-        return res.status(500).json({
-          success: false,
-          message: providerMetaError.message || 'Failed to persist provider service details'
-        });
-      }
-    }
-
-    return res.status(201).json({
-      success: true,
-      data: {
-        token: data.session?.access_token || null,
-        user: {
-          id: data.user.id,
-          email: data.user.email,
-          role: data.user.user_metadata?.role || roleLower,
-        },
-        emailConfirmationRequired: !data.session,
-      },
-    });
+    return sendLoginResponse(res, 201, user, refreshToken);
   } catch (err) {
-    console.error('Register error:', err);
-    return res.status(500).json({ success: false, message: 'Failed to register' });
+    if (err.code === '23505') {   // unique_violation on users.email
+      return res.status(409).json({ success: false, error: 'An account with this email already exists' });
+    }
+    if (err.code === '23503') {   // foreign_key_violation on category_id
+      return res.status(400).json({ success: false, error: 'Unknown category in category_ids' });
+    }
+    console.error('register error:', err);
+    return res.status(500).json({ success: false, error: 'Registration failed' });
   }
 };
 
-
+// ── POST /api/auth/login ──────────────────────────────────────────────────
+// The same message for "no such email" and "wrong password", so the login
+// form can't be used to discover which emails have accounts.
 export const login = async (req, res) => {
+  const parsed = loginSchema.safeParse(req.body);
+  if (!parsed.success) return validationError(res, parsed.error);
+  const { email, password } = parsed.data;
+
   try {
-    const { email, password } = req.body || {};
+    const { rows } = await query(
+      `SELECT id, email, password_hash, full_name, role, verification_status
+         FROM users
+        WHERE email = $1 AND deleted_at IS NULL`,
+      [email],
+    );
+    const user = rows[0];
 
-    if (!email || !password) {
-      return res.status(400).json({
-        success: false,
-        message: 'Email and password are required'
-      });
+    const ok = user
+      ? await verifyPassword(user.password_hash, password)
+      : await verifyAgainstDummy(password);
+    if (!ok) {
+      return res.status(401).json({ success: false, error: 'Invalid email or password' });
     }
 
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: email.toLowerCase().trim(),
-      password
-    });
-
-    if (error) {
-      return res.status(401).json({
-        success: false,
-        message: 'Invalid credentials'
-      });
-    }
-
-    await ensurePublicUserRow(data.user);
-
-    return res.status(200).json({
-      success: true,
-      data: {
-        token: data.session.access_token,
-        user: {
-          id: data.user.id,
-          email: data.user.email,
-          role:
-            data.user.user_metadata?.role
-            || data.user.app_metadata?.role
-            || 'customer',
-        }
-      }
-    });
-
+    const { refreshToken } = await createSession({ userId: user.id, ...clientInfo(req) });
+    return sendLoginResponse(res, 200, user, refreshToken);
   } catch (err) {
-    console.error('Login error:', err);
-    return res.status(500).json({ success: false, message: 'Failed to login' });
+    console.error('login error:', err);
+    return res.status(500).json({ success: false, error: 'Login failed' });
   }
 };
+
+// ── POST /api/auth/refresh ────────────────────────────────────────────────
+// Swaps the refresh cookie for a new one and returns a new access token.
+export const refresh = async (req, res) => {
+  const token = req.cookies?.[REFRESH_COOKIE];
+  if (!token) {
+    return res.status(401).json({ success: false, error: 'Not logged in' });
+  }
+
+  try {
+    const result = await rotateSession(token, clientInfo(req));
+    if (result.status !== 'ok') {
+      clearRefreshCookie(res);
+      return res.status(401).json({ success: false, error: 'Session expired. Please log in again.' });
+    }
+
+    res.cookie(REFRESH_COOKIE, result.refreshToken, refreshCookieOptions());
+    return res.json({
+      success: true,
+      data: {
+        accessToken: await signAccessToken(result.user),
+        expiresIn:   ACCESS_TOKEN_TTL_SECONDS,
+      },
+    });
+  } catch (err) {
+    console.error('refresh error:', err);
+    return res.status(500).json({ success: false, error: 'Could not refresh session' });
+  }
+};
+
+// ── POST /api/auth/logout ─────────────────────────────────────────────────
+// Ends this device's session. Always succeeds, even if already logged out.
+export const logout = async (req, res) => {
+  try {
+    const token = req.cookies?.[REFRESH_COOKIE];
+    if (token) await revokeSession(token, 'logout');
+  } catch (err) {
+    console.error('logout error:', err);
+  }
+  clearRefreshCookie(res);
+  return res.json({ success: true });
+};
+
+// ── POST /api/auth/logout-all ─────────────────────────────────────────────
+// Ends every session of the logged-in user (requires authenticate).
+export const logoutAll = async (req, res) => {
+  try {
+    const revoked = await revokeAllSessions(req.user.id, 'logout_all');
+    clearRefreshCookie(res);
+    return res.json({ success: true, data: { sessionsRevoked: revoked } });
+  } catch (err) {
+    console.error('logoutAll error:', err);
+    return res.status(500).json({ success: false, error: 'Could not log out of all devices' });
+  }
+};
+
+export default { register, login, refresh, logout, logoutAll };

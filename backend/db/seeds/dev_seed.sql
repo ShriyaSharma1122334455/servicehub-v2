@@ -17,24 +17,24 @@
 -- Dates are relative to the day you run it, so "upcoming" bookings stay upcoming.
 -- Emails use example.com, a domain reserved for examples.
 --
--- password_hash is a placeholder: these accounts can't log in until the auth
--- step adds real argon2id hashes for a known dev password.
+-- Every account's password is ServiceHub-dev-2026 (argon2id hash below).
+-- Development only: never reuse this password or these accounts anywhere real.
 -- =============================================================================
 
 BEGIN;
 
 -- ── Users ───────────────────────────────────────────────────────────────────
 INSERT INTO users (id, email, email_verified_at, password_hash, full_name, phone, dob, role) VALUES
-  ('01900000-0000-7000-8000-00000000a001', 'admin@example.com',       now(), 'seed-placeholder', 'Alex Admin',   '+12015550100', '1988-03-14', 'admin'),
-  ('01900000-0000-7000-8000-00000000c001', 'maya.chen@example.com',   now(), 'seed-placeholder', 'Maya Chen',    '+12015550111', '1994-07-02', 'customer'),
-  ('01900000-0000-7000-8000-00000000c002', 'omar.hassan@example.com', now(), 'seed-placeholder', 'Omar Hassan',  '+12015550112', '1986-11-23', 'customer'),
-  ('01900000-0000-7000-8000-00000000c003', 'lena.park@example.com',   now(), 'seed-placeholder', 'Lena Park',    '+19735550113', '1999-01-30', 'customer'),
-  ('01900000-0000-7000-8000-00000000c004', 'raj.mehta@example.com',   NULL,  'seed-placeholder', 'Raj Mehta',    '+19735550114', '1991-05-18', 'customer'),
-  ('01900000-0000-7000-8000-00000000b001', 'pat.rivera@example.com',  now(), 'seed-placeholder', 'Pat Rivera',   '+12015550121', '1982-09-09', 'provider'),
-  ('01900000-0000-7000-8000-00000000b002', 'sam.okafor@example.com',  now(), 'seed-placeholder', 'Sam Okafor',   '+12015550122', '1979-04-11', 'provider'),
-  ('01900000-0000-7000-8000-00000000b003', 'nina.lopez@example.com',  now(), 'seed-placeholder', 'Nina Lopez',   '+19735550123', '1990-12-05', 'provider'),
-  ('01900000-0000-7000-8000-00000000b004', 'tom.becker@example.com',  now(), 'seed-placeholder', 'Tom Becker',   '+19735550124', '1984-02-27', 'provider'),
-  ('01900000-0000-7000-8000-00000000b005', 'ivy.grant@example.com',   now(), 'seed-placeholder', 'Ivy Grant',    '+12015550125', '1987-08-16', 'provider');
+  ('01900000-0000-7000-8000-00000000a001', 'admin@example.com',       now(), '$argon2id$v=19$m=19456,t=2,p=1$RWn+GXVNn82ZETDBAYzO/Q$mTuujKxlx0gqWoA0JvDqHmmKC8BFdY5iDGhuKnXbPRA', 'Alex Admin',   '+12015550100', '1988-03-14', 'admin'),
+  ('01900000-0000-7000-8000-00000000c001', 'maya.chen@example.com',   now(), '$argon2id$v=19$m=19456,t=2,p=1$RWn+GXVNn82ZETDBAYzO/Q$mTuujKxlx0gqWoA0JvDqHmmKC8BFdY5iDGhuKnXbPRA', 'Maya Chen',    '+12015550111', '1994-07-02', 'customer'),
+  ('01900000-0000-7000-8000-00000000c002', 'omar.hassan@example.com', now(), '$argon2id$v=19$m=19456,t=2,p=1$RWn+GXVNn82ZETDBAYzO/Q$mTuujKxlx0gqWoA0JvDqHmmKC8BFdY5iDGhuKnXbPRA', 'Omar Hassan',  '+12015550112', '1986-11-23', 'customer'),
+  ('01900000-0000-7000-8000-00000000c003', 'lena.park@example.com',   now(), '$argon2id$v=19$m=19456,t=2,p=1$RWn+GXVNn82ZETDBAYzO/Q$mTuujKxlx0gqWoA0JvDqHmmKC8BFdY5iDGhuKnXbPRA', 'Lena Park',    '+19735550113', '1999-01-30', 'customer'),
+  ('01900000-0000-7000-8000-00000000c004', 'raj.mehta@example.com',   NULL,  '$argon2id$v=19$m=19456,t=2,p=1$RWn+GXVNn82ZETDBAYzO/Q$mTuujKxlx0gqWoA0JvDqHmmKC8BFdY5iDGhuKnXbPRA', 'Raj Mehta',    '+19735550114', '1991-05-18', 'customer'),
+  ('01900000-0000-7000-8000-00000000b001', 'pat.rivera@example.com',  now(), '$argon2id$v=19$m=19456,t=2,p=1$RWn+GXVNn82ZETDBAYzO/Q$mTuujKxlx0gqWoA0JvDqHmmKC8BFdY5iDGhuKnXbPRA', 'Pat Rivera',   '+12015550121', '1982-09-09', 'provider'),
+  ('01900000-0000-7000-8000-00000000b002', 'sam.okafor@example.com',  now(), '$argon2id$v=19$m=19456,t=2,p=1$RWn+GXVNn82ZETDBAYzO/Q$mTuujKxlx0gqWoA0JvDqHmmKC8BFdY5iDGhuKnXbPRA', 'Sam Okafor',   '+12015550122', '1979-04-11', 'provider'),
+  ('01900000-0000-7000-8000-00000000b003', 'nina.lopez@example.com',  now(), '$argon2id$v=19$m=19456,t=2,p=1$RWn+GXVNn82ZETDBAYzO/Q$mTuujKxlx0gqWoA0JvDqHmmKC8BFdY5iDGhuKnXbPRA', 'Nina Lopez',   '+19735550123', '1990-12-05', 'provider'),
+  ('01900000-0000-7000-8000-00000000b004', 'tom.becker@example.com',  now(), '$argon2id$v=19$m=19456,t=2,p=1$RWn+GXVNn82ZETDBAYzO/Q$mTuujKxlx0gqWoA0JvDqHmmKC8BFdY5iDGhuKnXbPRA', 'Tom Becker',   '+19735550124', '1984-02-27', 'provider'),
+  ('01900000-0000-7000-8000-00000000b005', 'ivy.grant@example.com',   now(), '$argon2id$v=19$m=19456,t=2,p=1$RWn+GXVNn82ZETDBAYzO/Q$mTuujKxlx0gqWoA0JvDqHmmKC8BFdY5iDGhuKnXbPRA', 'Ivy Grant',    '+12015550125', '1987-08-16', 'provider');
 
 -- ── Providers and their trades ──────────────────────────────────────────────
 INSERT INTO providers (user_id, business_name, description, years_experience, license_number,

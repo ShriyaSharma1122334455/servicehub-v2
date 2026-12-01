@@ -1,213 +1,124 @@
 /**
- * @fileoverview Tests for authMiddleware.js
- *
- * Uses dependency injection (setSupabaseClient) instead of jest.mock().
- * This works reliably with ESM dynamic imports — no hoisting issues.
- * No real network calls are made in any test.
+ * @fileoverview Tests for authMiddleware.js and auth/tokens.js using real
+ * signed JWTs — no mocks, no database.
  */
 
-import { jest } from '@jest/globals';
+import { SignJWT } from 'jose';
+import express from 'express';
+import request from 'supertest';
 
-// ── Set env vars BEFORE importing the middleware ──────────────────────────
-process.env.SUPABASE_URL = 'https://test.supabase.co';
-process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-key';
+process.env.JWT_SECRET = 'test-secret-that-is-at-least-32-characters-long';
 
-// ── Import middleware using static import (works with ESM) ────────────────
-import {
-  authenticate,
-  requireRole,
-  optionalAuthenticate,
-  setSupabaseClient,
-  resetSupabaseClient,
-} from '../middleware/authMiddleware.js';
+const { signAccessToken, verifyAccessToken } = await import('../auth/tokens.js');
+const { authenticate, requireRole, optionalAuthenticate } = await import('../middleware/authMiddleware.js');
 
-// ── Mock Supabase client via injection ────────────────────────────────────
-const mockGetUser = jest.fn();
-const mockSupabaseClient = {
-  auth: { getUser: mockGetUser },
-};
+const CUSTOMER = { id: '01900000-0000-7000-8000-00000000c001', email: 'maya@test.dev', role: 'customer' };
+const PROVIDER = { id: '01900000-0000-7000-8000-00000000b001', email: 'pat@test.dev',  role: 'provider' };
 
-// Inject the fake client BEFORE any tests run
-setSupabaseClient(mockSupabaseClient);
+// A token signed like ours, with overrides (to forge expired / foreign tokens).
+function forgeToken({ secret = process.env.JWT_SECRET, expiresAt = '15m', issuer = 'servicehub-api', role = 'admin' } = {}) {
+  return new SignJWT({ email: 'x@test.dev', role })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setSubject(CUSTOMER.id)
+    .setIssuer(issuer)
+    .setAudience('servicehub-app')
+    .setIssuedAt(Math.floor(Date.now() / 1000) - 3600)
+    .setExpirationTime(expiresAt)
+    .sign(new TextEncoder().encode(secret));
+}
 
-// ── Helpers ───────────────────────────────────────────────────────────────
-const mockReq = (headers = {}) => ({ headers, user: undefined });
-const mockRes = () => {
-  const res = {};
-  res.status = jest.fn().mockReturnValue(res);
-  res.json   = jest.fn().mockReturnValue(res);
-  return res;
-};
-const mockNext = jest.fn();
+// Tiny app exposing the middleware.
+const app = express();
+app.get('/private',  authenticate, (req, res) => res.json({ user: req.user }));
+app.get('/provider', authenticate, requireRole('provider'), (_req, res) => res.json({ ok: true }));
+app.get('/optional', optionalAuthenticate, (req, res) => res.json({ user: req.user ?? null }));
 
-// ── Cleanup ───────────────────────────────────────────────────────────────
-afterAll(() => {
-  resetSupabaseClient();
-});
+const bearer = (token) => ({ Authorization: `Bearer ${token}` });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// authenticate()
-// ═══════════════════════════════════════════════════════════════════════════
-describe('authenticate middleware', () => {
-  beforeEach(() => jest.clearAllMocks());
-
-  test('returns 401 when Authorization header is missing', async () => {
-    const req = mockReq({});
-    const res = mockRes();
-    await authenticate(req, res, mockNext);
-    expect(res.status).toHaveBeenCalledWith(401);
-    expect(mockNext).not.toHaveBeenCalled();
+describe('access tokens', () => {
+  it('round-trips id, email and role', async () => {
+    const token = await signAccessToken(CUSTOMER);
+    await expect(verifyAccessToken(token)).resolves.toEqual(CUSTOMER);
   });
 
-  test('returns 401 when header does not start with Bearer', async () => {
-    const req = mockReq({ authorization: 'Basic sometoken' });
-    const res = mockRes();
-    await authenticate(req, res, mockNext);
-    expect(res.status).toHaveBeenCalledWith(401);
-    expect(mockNext).not.toHaveBeenCalled();
+  it('rejects a token signed with another secret', async () => {
+    const token = await forgeToken({ secret: 'a-completely-different-secret-of-32-chars!!' });
+    await expect(verifyAccessToken(token)).rejects.toThrow();
   });
 
-  test('returns 401 when token is empty string after Bearer', async () => {
-    const req = mockReq({ authorization: 'Bearer   ' });
-    const res = mockRes();
-    await authenticate(req, res, mockNext);
-    expect(res.status).toHaveBeenCalledWith(401);
-    expect(mockNext).not.toHaveBeenCalled();
-  });
-
-  test('returns 401 when Supabase returns an error', async () => {
-    mockGetUser.mockResolvedValueOnce({ data: null, error: { message: 'Invalid token' } });
-    const req = mockReq({ authorization: 'Bearer invalid.token.here' });
-    const res = mockRes();
-    await authenticate(req, res, mockNext);
-    expect(res.status).toHaveBeenCalledWith(401);
-    expect(mockNext).not.toHaveBeenCalled();
-  });
-
-  test('returns 401 when Supabase returns no user', async () => {
-    mockGetUser.mockResolvedValueOnce({ data: { user: null }, error: null });
-    const req = mockReq({ authorization: 'Bearer valid.but.no.user' });
-    const res = mockRes();
-    await authenticate(req, res, mockNext);
-    expect(res.status).toHaveBeenCalledWith(401);
-    expect(mockNext).not.toHaveBeenCalled();
-  });
-
-  test('attaches req.user and calls next() on valid token', async () => {
-    mockGetUser.mockResolvedValueOnce({
-      data: {
-        user: { id: 'uuid-123', email: 'user@test.com', user_metadata: { role: 'customer' } },
-      },
-      error: null,
-    });
-    const req = mockReq({ authorization: 'Bearer valid.token.here' });
-    const res = mockRes();
-    await authenticate(req, res, mockNext);
-    expect(mockNext).toHaveBeenCalled();
-    expect(req.user).toEqual({
-      id: 'uuid-123',
-      email: 'user@test.com',
-      role: 'customer',
-      supabaseId: 'uuid-123',
-    });
-    expect(res.status).not.toHaveBeenCalled();
-  });
-
-  test('defaults role to customer when user_metadata.role is absent', async () => {
-    mockGetUser.mockResolvedValueOnce({
-      data: { user: { id: 'uuid-456', email: 'x@test.com', user_metadata: {} } },
-      error: null,
-    });
-    const req = mockReq({ authorization: 'Bearer some.token' });
-    const res = mockRes();
-    await authenticate(req, res, mockNext);
-    expect(mockNext).toHaveBeenCalled();
-    expect(req.user.role).toBe('customer');
-  });
-
-  test('returns 500 when Supabase client throws unexpectedly', async () => {
-    mockGetUser.mockRejectedValueOnce(new Error('Network failure'));
-    const req = mockReq({ authorization: 'Bearer some.token' });
-    const res = mockRes();
-    await authenticate(req, res, mockNext);
-    expect(res.status).toHaveBeenCalledWith(500);
-    expect(mockNext).not.toHaveBeenCalled();
+  it('rejects a token from another issuer', async () => {
+    const token = await forgeToken({ issuer: 'someone-else' });
+    await expect(verifyAccessToken(token)).rejects.toThrow();
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// requireRole()
-// ═══════════════════════════════════════════════════════════════════════════
-describe('requireRole middleware', () => {
-  beforeEach(() => jest.clearAllMocks());
-
-  test('returns 401 if req.user is not set (authenticate skipped)', () => {
-    const req = { headers: {} };
-    const res = mockRes();
-    requireRole('provider')(req, res, mockNext);
-    expect(res.status).toHaveBeenCalledWith(401);
-    expect(mockNext).not.toHaveBeenCalled();
+describe('authenticate', () => {
+  it('returns 401 without an Authorization header', async () => {
+    const res = await request(app).get('/private');
+    expect(res.statusCode).toBe(401);
   });
 
-  test('returns 403 when user role is not in allowed list', () => {
-    const req = { headers: {}, user: { role: 'customer' } };
-    const res = mockRes();
-    requireRole('provider')(req, res, mockNext);
-    expect(res.status).toHaveBeenCalledWith(403);
-    expect(mockNext).not.toHaveBeenCalled();
+  it('returns 401 for a malformed header', async () => {
+    const res = await request(app).get('/private').set('Authorization', 'Token abc');
+    expect(res.statusCode).toBe(401);
   });
 
-  test('calls next() when user role matches single allowed role', () => {
-    const req = { headers: {}, user: { role: 'provider' } };
-    const res = mockRes();
-    requireRole('provider')(req, res, mockNext);
-    expect(mockNext).toHaveBeenCalled();
-    expect(res.status).not.toHaveBeenCalled();
+  it('sets req.user from a valid token', async () => {
+    const res = await request(app).get('/private').set(bearer(await signAccessToken(CUSTOMER)));
+    expect(res.statusCode).toBe(200);
+    expect(res.body.user).toEqual(CUSTOMER);
   });
 
-  test('calls next() when user role is one of multiple allowed roles', () => {
-    const req = { headers: {}, user: { role: 'admin' } };
-    const res = mockRes();
-    requireRole('provider', 'admin')(req, res, mockNext);
-    expect(mockNext).toHaveBeenCalled();
-    expect(res.status).not.toHaveBeenCalled();
+  it('returns TOKEN_EXPIRED for an expired token, so the client knows to refresh', async () => {
+    const expired = await forgeToken({ expiresAt: Math.floor(Date.now() / 1000) - 60, role: 'customer' });
+    const res = await request(app).get('/private').set(bearer(expired));
+    expect(res.statusCode).toBe(401);
+    expect(res.body.code).toBe('TOKEN_EXPIRED');
+  });
+
+  it('rejects a forged admin token signed with the wrong secret', async () => {
+    const forged = await forgeToken({ secret: 'attacker-guessed-secret-that-is-32-chars' });
+    const res = await request(app).get('/private').set(bearer(forged));
+    expect(res.statusCode).toBe(401);
+    expect(res.body.code).toBe('TOKEN_INVALID');
+  });
+
+  it('rejects a tampered token (role changed after signing)', async () => {
+    const token = await signAccessToken(CUSTOMER);
+    const [header, , signature] = token.split('.');
+    const payload = Buffer.from(JSON.stringify({ ...CUSTOMER, sub: CUSTOMER.id, role: 'admin' })).toString('base64url');
+    const res = await request(app).get('/private').set(bearer(`${header}.${payload}.${signature}`));
+    expect(res.statusCode).toBe(401);
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// optionalAuthenticate()
-// ═══════════════════════════════════════════════════════════════════════════
-describe('optionalAuthenticate middleware', () => {
-  beforeEach(() => jest.clearAllMocks());
-
-  test('calls next() with no req.user when no Authorization header', async () => {
-    const req = mockReq({});
-    const res = mockRes();
-    await optionalAuthenticate(req, res, mockNext);
-    expect(mockNext).toHaveBeenCalled();
-    expect(req.user).toBeUndefined();
+describe('requireRole', () => {
+  it('returns 403 for the wrong role', async () => {
+    const res = await request(app).get('/provider').set(bearer(await signAccessToken(CUSTOMER)));
+    expect(res.statusCode).toBe(403);
   });
 
-  test('attaches req.user when valid token provided', async () => {
-    mockGetUser.mockResolvedValueOnce({
-      data: {
-        user: { id: 'uid-789', email: 'opt@test.com', user_metadata: { role: 'provider' } },
-      },
-      error: null,
-    });
-    const req = mockReq({ authorization: 'Bearer valid.opt.token' });
-    const res = mockRes();
-    await optionalAuthenticate(req, res, mockNext);
-    expect(mockNext).toHaveBeenCalled();
-    expect(req.user?.email).toBe('opt@test.com');
+  it('allows the right role', async () => {
+    const res = await request(app).get('/provider').set(bearer(await signAccessToken(PROVIDER)));
+    expect(res.statusCode).toBe(200);
+  });
+});
+
+describe('optionalAuthenticate', () => {
+  it('continues as a guest with no token', async () => {
+    const res = await request(app).get('/optional');
+    expect(res.statusCode).toBe(200);
+    expect(res.body.user).toBeNull();
   });
 
-  test('still calls next() when Supabase throws (silent failure)', async () => {
-    mockGetUser.mockRejectedValueOnce(new Error('Boom'));
-    const req = mockReq({ authorization: 'Bearer broken.token' });
-    const res = mockRes();
-    await optionalAuthenticate(req, res, mockNext);
-    expect(mockNext).toHaveBeenCalled();
-    expect(req.user).toBeUndefined();
+  it('continues as a guest with an invalid token', async () => {
+    const res = await request(app).get('/optional').set(bearer('not-a-token'));
+    expect(res.statusCode).toBe(200);
+    expect(res.body.user).toBeNull();
+  });
+
+  it('sets req.user with a valid token', async () => {
+    const res = await request(app).get('/optional').set(bearer(await signAccessToken(PROVIDER)));
+    expect(res.body.user).toEqual(PROVIDER);
   });
 });

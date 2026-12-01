@@ -14,7 +14,7 @@
  *  A-07  HIGH-03 — req.body whitelist in updateService (SEC-11)
  *  A-08  HIGH-06 — scheduled_at future-date validation (UT-BK-02)
  *  A-09  HIGH-04 — POST /auth/register rate-limited (SEC-24)
- *  A-10  MED-04  — VITE_ key fallback removed from authMiddleware (SEC-23)
+ *  A-10  (removed — tested the Supabase auth client, replaced by our own JWT auth)
  *  A-11  MED-06  — service/provider ownership validated in createBooking (UT-BK-01)
  */
 
@@ -110,7 +110,7 @@ await jest.unstable_mockModule('../config/supabase.js', () => mockSupabaseModule
 
 // ── Import app and helpers AFTER all mocks are registered ─────────────────
 const { default: app }                           = await import('../server.js');
-const { setSupabaseClient, resetSupabaseClient } = await import('../middleware/authMiddleware.js');
+const { setSupabaseClient, resetSupabaseClient } = await import('./helpers/legacyAuth.js');
 const request                                    = (await import('supertest')).default;
 
 // ── Auth helpers ──────────────────────────────────────────────────────────
@@ -508,30 +508,6 @@ describe('A-09 · /auth/register — rate limiter applied', () => {
       .send({ email: 'x@test.com', password: 'Password1!', fullName: 'Test' });
     const limitHeader = res.headers['ratelimit-limit'] ?? res.headers['x-ratelimit-limit'];
     expect(limitHeader).toBeDefined();
-  });
-});
-
-// ═════════════════════════════════════════════════════════════════════════════
-// A-10 · MED-04 — VITE_ key fallback removed from authMiddleware
-// ═════════════════════════════════════════════════════════════════════════════
-describe('A-10 · authMiddleware — VITE_ fallback removed', () => {
-  it('returns 500 when server env vars are absent (does NOT fall back to VITE_ key)', async () => {
-    const origUrl = process.env.SUPABASE_URL;
-    const origKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-    process.env.VITE_SUPABASE_URL              = 'https://vite-leak.supabase.co';
-    process.env.VITE_SUPABASE_SERVICE_ROLE_KEY = 'should-never-be-used';
-    resetSupabaseClient();
-    delete process.env.SUPABASE_URL;
-    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-    const res = await request(app).get('/api/users/me').set('Authorization', 'Bearer any-token');
-    expect(res.statusCode).toBe(500);
-
-    process.env.SUPABASE_URL              = origUrl;
-    process.env.SUPABASE_SERVICE_ROLE_KEY = origKey;
-    resetSupabaseClient();
-    setSupabaseClient(mockSupabaseModule.default);
   });
 });
 

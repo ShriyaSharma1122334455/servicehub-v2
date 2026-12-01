@@ -88,3 +88,65 @@ docker inspect servicehub-api-2 --format "{{.Config.StopTimeout}}"
 docker logs -t servicehub-api-2                                  # -t adds timestamps
 docker logs servicehub-lb                                        # nginx errors
 ```
+
+---
+
+## 2026-12-01 — Our own authentication (branch `feat/auth`)
+
+**Problem.** Login, registration and every protected route depended on Supabase Auth,
+and that project no longer exists. The old middleware also read the user's role from
+Supabase `user_metadata`, which **users can edit themselves** — a customer could have
+made themselves an admin.
+
+**What was built:**
+
+| Piece | File | What it does |
+|---|---|---|
+| Passwords | `src/auth/passwords.js` | argon2id hashing (19 MiB memory, 2 passes); a dummy verify when the email doesn't exist |
+| Access tokens | `src/auth/tokens.js` | 15-minute JWTs signed with `JWT_SECRET` (HS256, issuer + audience checked) |
+| Refresh tokens | `src/auth/tokens.js`, `src/auth/sessions.js` | random 32-byte tokens in an httpOnly cookie; only their SHA-256 hash is stored in `sessions` |
+| Endpoints | `src/controllers/authController.js` | `register`, `login`, `refresh`, `logout`, `logout-all` |
+| Middleware | `src/middleware/authMiddleware.js` | verifies the JWT locally (no DB call); role comes from the signed token |
+| Validation | zod `strictObject` schemas | rejects bad input and unknown fields (`role: "admin"` can't be smuggled in) |
+| Profile | `GET /api/users/me` | moved to PostgreSQL, same response shape as before |
+
+**How login works now:**
+1. `POST /api/auth/login` → password checked with argon2 → a `sessions` row is created.
+2. Response: an **access token** (in the JSON, kept in memory by the frontend) and a
+   **refresh token** (in an httpOnly cookie the page's JavaScript can't read).
+3. Every API call sends `Authorization: Bearer <access token>`.
+4. After 15 minutes the API answers `401` with `code: TOKEN_EXPIRED`; the frontend
+   calls `POST /api/auth/refresh` (the cookie is sent automatically) and retries.
+
+**Concepts worth remembering:**
+- **Why two tokens?** Access tokens are checked without a database call (fast, scales),
+  but can't be revoked — so they're short-lived. Refresh tokens live in the database,
+  so they *can* be revoked (logout), and are only sent to `/api/auth`.
+- **Refresh-token rotation + reuse detection:** every refresh replaces the token. If an
+  old, already-replaced token shows up again, someone copied it — so every session from
+  that login (same `family_id`) is revoked.
+- **Hash passwords slowly, tokens quickly:** passwords are guessable, so argon2 makes each
+  guess expensive. Refresh tokens are 32 random bytes — unguessable — so SHA-256 is enough.
+- **Same error for "no such email" and "wrong password"**, plus the dummy verify so both
+  take the same time: otherwise the login form tells attackers which emails exist.
+- **httpOnly + SameSite cookies:** httpOnly blocks JavaScript (XSS) from reading the
+  token; SameSite controls cross-site sending. Production uses `SameSite=None; Secure`
+  because the frontend and API will be on different domains.
+- **Never trust client-editable data for permissions** — that was the `user_metadata` bug.
+
+**Testing:**
+- `authMiddleware.test.js`: real signed tokens — expired, tampered (role changed after
+  signing), wrong secret, wrong issuer, role checks, guest access.
+- `authFlow.integration.test.js` (real Postgres): register → `/me` → duplicate email in
+  another case (409) → `role: admin` rejected → provider registration with trades →
+  identical errors for wrong password vs unknown email → refresh rotation → **stolen token
+  reuse revokes the whole login** → logout → logout-all.
+- Manual check in Docker with `curl`: login as a seeded user, `/me`, refresh using only
+  the cookie, logout.
+
+**Known limitation:** two browser tabs refreshing with the same token at the same moment
+look like token reuse and log the user out. The usual fix is a short grace period; worth
+adding if it shows up in practice.
+
+**Dev accounts:** all seeded users share one development password, documented in
+`backend/db/README.md`.

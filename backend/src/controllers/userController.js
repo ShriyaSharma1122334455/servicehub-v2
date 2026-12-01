@@ -1,153 +1,77 @@
 import supabase from '../config/supabase.js';
-import {
-  PROFILE_NOT_FOUND_MESSAGE,
-  ensurePublicUserFromAuthSummary,
-} from '../utils/internalUser.js';
+import { query } from '../config/database.js';
+import { PROFILE_NOT_FOUND_MESSAGE } from '../utils/internalUser.js';
 
-// getMe
+// getMe — GET /api/users/me (PostgreSQL)
+// The logged-in user's profile. Providers also get their business details and
+// trades. req.user.id is the users.id from our own access token.
 
 export const getMe = async (req, res) => {
   try {
-    const supabaseId = req.user?.id;
-    if (!supabaseId) {
-      return res.status(400).json({ success: false, error: 'Authenticated user required' });
-    }
-
-    // Keep the initial lookup minimal so login doesn't fail when optional
-    // relationships (like `providers(...)`) are missing/misconfigured in the DB.
-    const userSelect = `
-      id,
-      supabase_id,
-      full_name,
-      email,
-      avatar_url,
-      role,
-      dob,
-      verification_status
-    `;
-
-    // Step 1 — core columns that are guaranteed to exist
-    let { data: user, error } = await supabase
-      .from('users')
-      .select(userSelect)
-      .eq('supabase_id', supabaseId)
-      .single();
-
-    // Auth session exists but public.users row is missing — heal then retry once
-    if (error || !user) {
-      const healed = await ensurePublicUserFromAuthSummary({
-        id: supabaseId,
-        email: req.user?.email,
-        role: req.user?.role,
-      });
-      if (healed) {
-        ({ data: user, error } = await supabase
-          .from('users')
-          .select(userSelect)
-          .eq('supabase_id', supabaseId)
-          .single());
-      }
-    }
-
-    if (error || !user) {
+    const { rows } = await query(
+      `SELECT u.id, u.email, u.full_name, u.phone, u.dob, u.avatar_url, u.role,
+              u.verification_status, u.email_verified_at, u.created_at,
+              p.user_id IS NOT NULL                  AS has_provider_profile,
+              p.business_name, p.description, p.years_experience, p.service_radius_km,
+              p.rating_count,
+              CASE WHEN p.rating_count > 0
+                   THEN round(p.rating_sum::numeric / p.rating_count, 2)::float8
+              END                                    AS rating_avg,
+              coalesce((SELECT json_agg(json_build_object('category_id', pc.category_id)
+                                        ORDER BY pc.category_id)
+                          FROM provider_categories pc
+                         WHERE pc.provider_id = u.id), '[]'::json) AS service_categories
+         FROM users u
+         LEFT JOIN providers p ON p.user_id = u.id
+        WHERE u.id = $1 AND u.deleted_at IS NULL`,
+      [req.user.id],
+    );
+    const user = rows[0];
+    if (!user) {
       return res.status(404).json({ success: false, error: PROFILE_NOT_FOUND_MESSAGE });
     }
 
-    // Step 2 — optional editable columns (phone, bio).
-    // These may not exist if the DB migration hasn't been run yet.
-    // Silently fall back to null so the main profile load never breaks.
-    let phone = null;
-    let bio = null;
-    let dob = user.dob ?? null;
-    const { data: extras } = await supabase
-      .from('users')
-      .select('phone, bio, dob')
-      .eq('supabase_id', supabaseId)
-      .single();
-    if (extras) {
-      phone = extras.phone ?? null;
-      bio = extras.bio ?? null;
-      dob = extras.dob ?? dob;
-    }
+    const common = {
+      full_name:          user.full_name,
+      email:              user.email,
+      phone:              user.phone,
+      dob:                user.dob,
+      bio:                null,
+      avatar_url:         user.avatar_url,
+      role:               user.role,
+      verificationStatus: user.verification_status,
+      emailVerified:      user.email_verified_at !== null,
+    };
 
     if (user.role === 'provider') {
-      // Providers are optional during login; fetch them separately so the main
-      // profile endpoint stays reliable even if the `providers` relationship
-      // in PostgREST isn't available.
-      let provider = null;
-      try {
-        const { data: providerRow, error: providerError } = await supabase
-          .from('providers')
-          .select(`
-            id,
-            business_name,
-            description,
-            rating_avg,
-            rating_count,
-            provider_categories ( category_id )
-          `)
-          .eq('user_id', user.id)
-          .maybeSingle();
-
-        if (!providerError && providerRow) provider = providerRow;
-      } catch (_e) {
-        // If the provider join/relationship fails, return an "incomplete"
-        // provider profile rather than blocking login.
-        provider = null;
-      }
-
-      if (!provider) {
-        return res.json({
-          success: true,
-          data: {
-            type: 'provider',
-            id: null,
-            business_name: null,
-            description: null,
-            rating_avg: null,
-            rating_count: null,
-            service_categories: [],
-            full_name: user.full_name,
-            email: user.email,
-            phone,
-            dob,
-            bio,
-            avatar_url: user.avatar_url,
-            role: user.role,
-            profile_incomplete: true,
-          },
-        });
-      }
-
       return res.json({
         success: true,
         data: {
-          type: 'provider',
-          id: provider.id,
-          business_name: provider.business_name,
-          description: provider.description,
-          rating_avg: provider.rating_avg,
-          rating_count: provider.rating_count,
-          service_categories: provider.provider_categories ?? [],
-          full_name: user.full_name,
-          email: user.email,
-          phone,
-          dob,
-          bio,
-          avatar_url: user.avatar_url,
-          role: user.role,
-          verificationStatus: user.verification_status || 'unverified',
-          profile_incomplete: false,
+          type:               'provider',
+          id:                 user.has_provider_profile ? user.id : null,
+          business_name:      user.business_name,
+          description:        user.description,
+          years_experience:   user.years_experience,
+          service_radius_km:  user.service_radius_km,
+          rating_avg:         user.rating_avg,
+          rating_count:       user.rating_count,
+          service_categories: user.service_categories,
+          ...common,
+          profile_incomplete: !user.has_provider_profile,
         },
       });
     }
 
-    // Customer — spread core user fields then overlay phone/bio
     return res.json({
       success: true,
-      data: { type: 'user', ...user, phone, bio, dob, verificationStatus: user.verification_status || 'unverified' }
+      data: {
+        type:                'user',
+        id:                  user.id,
+        verification_status: user.verification_status,
+        created_at:          user.created_at,
+        ...common,
+      },
     });
-
   } catch (err) {
     console.error('Error fetching me:', err);
     res.status(500).json({ success: false, error: 'Failed to fetch profile' });

@@ -4,6 +4,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import compression from 'compression';
 import morgan from 'morgan';
+import cookieParser from 'cookie-parser';
 import rateLimit from 'express-rate-limit';
 import { checkDatabaseConnection, closePool } from './config/database.js';
 import { validateVdaServiceConfig, validateVdaAuthConfig } from './config/vdaServiceConfig.js';
@@ -28,6 +29,13 @@ import dashboardRoutes   from './routes/dashboardRoutes.js';
 dotenv.config();
 
 const app = express();
+
+// Behind a load balancer or hosting proxy, the client's real IP arrives in
+// X-Forwarded-For. TRUST_PROXY = how many proxies sit in front (e.g. 1), so
+// rate limits apply per client instead of to the proxy. Unset = trust none.
+if (process.env.TRUST_PROXY) {
+  app.set('trust proxy', Number(process.env.TRUST_PROXY));
+}
 
 if (process.env.NODE_ENV !== 'test') {
   checkDatabaseConnection().then((db) => {
@@ -57,6 +65,14 @@ const registerLimiter = rateLimit({
   message:        { success: false, message: 'Too many registration attempts. Please try again in 2 minutes.' },
 });
 
+const refreshLimiter = rateLimit({
+  windowMs:       15 * 60 * 1000,   // 15 minutes
+  max:            60,                // a normal tab refreshes ~4 times an hour
+  standardHeaders: true,
+  legacyHeaders:  false,
+  message:        { success: false, error: 'Too many session refreshes. Please log in again later.' },
+});
+
 const chatbotLimiter = rateLimit({
   windowMs:       60 * 1000,        // 1 minute
   max:            20,                // headroom under Groq's 30/min free tier
@@ -80,6 +96,7 @@ app.use(cors({
 app.use(compression());
 app.use(morgan('dev'));
 app.use(express.json());
+app.use(cookieParser());
 app.use(express.urlencoded({ extended: true }));
 
 // Set to true when shutdown starts (see "Graceful shutdown" below).
@@ -95,6 +112,7 @@ app.use((_req, res, next) => {
 // ── Rate-limit auth endpoints ─────────────────────────────────────────────
 app.use('/api/auth/login',    loginLimiter);
 app.use('/api/auth/register', registerLimiter);   // ← A-09: new
+app.use('/api/auth/refresh', refreshLimiter);
 app.use('/api/chatbot/message', chatbotLimiter);  // ← SER-AI: protect Groq quota
 
 // ── API routes ────────────────────────────────────────────────────────────
