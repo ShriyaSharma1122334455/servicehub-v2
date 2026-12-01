@@ -1,13 +1,14 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { X, Clock, DollarSign, ChevronRight, Star, Search, User as UserIcon } from "lucide-react";
 import type { User, Provider } from "../../types";
+import { formatStartingPrice, toCatalogService } from "../lib/catalog";
 
-/** Normalized from Supabase (`id`, `base_price`, …) for UI use */
+/** A catalog service from GET /api/services, ready for display. */
 interface ServiceRow {
   id: string;
   name: string;
   description: string;
-  base_price: number;
+  price_label: string;        // "From $90", "From $45/hr" or "No providers yet"
   duration_minutes: number;
   sub_category?: string;
   provider_id?: string;
@@ -21,12 +22,13 @@ function normalizeService(raw: Record<string, unknown>): ServiceRow {
     (raw.sub_category as string | null | undefined) ??
     (raw.subCategory as string | undefined);
   const prov = raw.provider as Record<string, unknown> | null | undefined;
+  const catalog = toCatalogService(raw as Parameters<typeof toCatalogService>[0]);
   return {
     id: String(raw.id ?? raw._id ?? ""),
     name: String(raw.name ?? ""),
     description: String(raw.description ?? ""),
-    base_price: Number(raw.base_price ?? raw.basePrice ?? 0),
-    duration_minutes: Number(raw.duration_minutes ?? raw.durationMinutes ?? 0),
+    price_label: formatStartingPrice(catalog),
+    duration_minutes: catalog.durationMinutes,
     sub_category: sub || undefined,
     provider_id: prov ? String(prov.id ?? "") : undefined,
     provider_name: prov ? String(prov.business_name ?? "") : undefined,
@@ -313,7 +315,7 @@ export const ServiceCatalogModal: React.FC<ServiceCatalogModalProps> = ({
                       <div className="flex flex-wrap items-center gap-2 mt-3">
                         <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-100 px-2.5 py-1 rounded-full">
                           <DollarSign size={11} />
-                          From ${service.base_price}
+                          {service.price_label}
                         </span>
                         <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 bg-slate-50 border border-slate-100 px-2.5 py-1 rounded-full">
                           <Clock size={11} />

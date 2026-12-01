@@ -201,3 +201,34 @@ address aren't part of sign-up on the new API yet.
 **Concept worth remembering — why not just `localStorage`?** It's convenient, but readable
 by any JavaScript on the page. Memory + httpOnly cookie means an XSS bug can at most use the
 session while the page is open; it can't steal a token that works for 30 days.
+
+---
+
+## 2026-12-01 — Catalog display fixes (branch `fix/catalog-display`)
+
+**Problem.** After the catalog API moved to PostgreSQL, the frontend still read the old
+Supabase field names, so prices showed as "From $" / "$0", durations as "undefined min" /
+"0 min", and category filters as "cleaning Cleaning". The Browse Services page also
+hard-coded `http://localhost:3000`, which would break once deployed.
+
+**Why it happened:** the API changed shape (money in cents, a catalog with many providers
+per service) but the pages kept their own copies of the old field names
+(`base_price`, `duration_minutes`). Nothing failed loudly — missing fields are just
+`undefined` in JavaScript.
+
+**Fix:**
+- New `src/lib/catalog.ts`: one place that turns the API's catalog data into what the UI
+  shows — `toCatalogService`, `formatStartingPrice` ("From $90", "From $45/hr",
+  "No providers yet"), `formatDuration` ("1 hr 30 min"), `formatCents` ("$1,850"), and a
+  category → emoji map.
+- `BrowseServices.tsx`, `ServiceProviders.tsx`, `ServiceCatalogModal.tsx` use it.
+- The provider cards show each provider's own price and duration; the booking window gets
+  the chosen provider's price; the "N providers" count comes from the service total.
+- `BrowseServices.tsx` reads the API address from `VITE_API_BASE_URL` like every other page.
+
+**Checked in the browser:** all 14 catalog cards match the seed data (including $1,850,
+hourly prices and "No providers yet"); the providers page header and cards; the booking
+window's estimated price ($90).
+
+**Lesson:** keep API-to-UI mapping in one module. When the API changes, one file changes,
+and TypeScript then flags every page that still uses a field that no longer exists.
