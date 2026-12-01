@@ -1,7 +1,16 @@
 import { useState, useEffect } from "react";
 import type { User, Provider } from "../types";
 import { UserRole } from "../types";
-import { signIn } from "./lib/auth";
+import {
+  API_BASE,
+  authFetch,
+  getAccessToken,
+  login as apiLogin,
+  logout as apiLogout,
+  onSessionChange,
+  register as apiRegister,
+  restoreSession,
+} from "./lib/session";
 import { Navbar } from "./components/NavBar";
 import { Home } from "./pages/Home";
 import { Login } from "./pages/Login";
@@ -20,21 +29,11 @@ import { VerifyPage } from "./pages/verify";
 import { EditProfile } from "./pages/EditProfile";
 import { BrowseServices } from "./pages/BrowseServices";
 import { ResetPassword } from "./pages/ResetPassword";
-import { supabase } from "./lib/supabase";
 import { toUserRole } from "./lib/roleUtils";
 
-const AUTH_STORAGE_KEY = "servicehub-auth";
-const MIGRATION_VERSION = "supabase-v1";
-const MIGRATION_VERSION_KEY = "servicehub-migration-version";
-
-type StoredAuth = {
-  id?: string;
-  email: string;
-  role: UserRole;
-  name: string;
-  avatar?: string;
-  accessToken?: string;
-};
+// Left behind by the old Supabase login (it stored the access token here).
+// Removed on startup; the new session never touches localStorage.
+const LEGACY_STORAGE_KEYS = ["servicehub-auth", "servicehub-migration-version"];
 
 type ProviderRegistrationMeta = {
   businessName: string;
@@ -46,50 +45,30 @@ type ProviderRegistrationMeta = {
   }>;
 };
 
-const loadStoredAuth = (): StoredAuth | null => {
-  try {
-    const raw = localStorage.getItem(AUTH_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as StoredAuth;
-    if (parsed?.email && parsed?.role) return parsed;
-  } catch {
-    /* ignore */
-  }
-  return null;
+type MeProfile = {
+  id: string | null;
+  full_name: string;
+  email: string;
+  role: string;
+  avatar_url?: string | null;
 };
 
-const saveAuth = (auth: StoredAuth) => {
-  localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(auth));
-};
+const avatarFor = (name: string) =>
+  `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=0F172A&color=fff`;
 
-const clearAuth = () => {
-  localStorage.removeItem(AUTH_STORAGE_KEY);
+// Our API takes phone numbers in E.164 form (+12015551234). The form accepts
+// 10–15 digits; 10 digits are treated as a US number.
+const toE164 = (phone?: string): string | undefined => {
+  const digits = (phone ?? "").replace(/\D/g, "");
+  if (digits.length === 10) return `+1${digits}`;
+  if (digits.length >= 11 && digits.length <= 15 && digits[0] !== "0") return `+${digits}`;
+  return undefined;
 };
 
 const App = () => {
-  const storedVersion = localStorage.getItem(MIGRATION_VERSION_KEY);
-  if (storedVersion !== MIGRATION_VERSION) {
-    localStorage.removeItem(AUTH_STORAGE_KEY);
-    localStorage.setItem(MIGRATION_VERSION_KEY, MIGRATION_VERSION);
-  }
-  const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:3000";
-  const [user, setUser] = useState<User | Provider | null>(() => {
-    const stored = loadStoredAuth();
-    if (stored) {
-      return {
-        id: "",
-        name: stored.name,
-        email: stored.email,
-        role: toUserRole(stored.role),
-        avatar: stored.avatar,
-      } as User;
-    }
-    return null;
-  });
+  const [user, setUser] = useState<User | Provider | null>(null);
   const [currentPath, setCurrentPath] = useState("/");
-  const [isAuthenticated, setIsAuthenticated] = useState(
-    () => !!loadStoredAuth(),
-  );
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authRestored, setAuthRestored] = useState(false);
   const [isSupportOpen, setIsSupportOpen] = useState(false);
 
@@ -101,46 +80,55 @@ const App = () => {
       ? profileTypeParam
       : null;
 
-  // Validate Supabase session on every app init / page reload.
-  // Prevents stale localStorage from showing user as logged in
-  // after the Supabase access token has expired.
-  useEffect(() => {
-    const validateSession = async () => {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-
-      if (!session) {
-        // No active session — clear any stale localStorage and reset state
-        clearAuth();
-        setUser(null);
-        setIsAuthenticated(false);
-      } else {
-        // Session is valid — refresh the stored token in case it was rotated
-        const stored = loadStoredAuth();
-        if (stored) {
-          saveAuth({ ...stored, accessToken: session.access_token });
-        }
+  /** Loads GET /api/users/me and stores it as the logged-in user. */
+  const loadProfile = async (): Promise<
+    { success: true; role: UserRole } | { success: false; message: string }
+  > => {
+    try {
+      const resp = await authFetch(`${API_BASE}/api/users/me`);
+      const json = await resp.json().catch(() => ({}));
+      if (!resp.ok || !json?.success) {
+        return { success: false, message: json?.error || "Unable to load account profile." };
       }
+      const profile = json.data as MeProfile;
+      const name = profile.full_name || profile.email.split("@")[0];
+      setUser({
+        id: profile.id ?? "",
+        name,
+        email: profile.email,
+        role: toUserRole(profile.role),
+        avatar: profile.avatar_url || avatarFor(name),
+      } as User);
+      setIsAuthenticated(true);
+      return { success: true, role: toUserRole(profile.role) };
+    } catch {
+      return { success: false, message: "Unable to load account profile. Please try again." };
+    }
+  };
 
-      // Only mark auth as restored AFTER the check completes.
-      // This prevents the protected-path redirect from firing
-      // before we know whether the session is actually valid.
+  // On app start / page reload: restore the session from the httpOnly
+  // refresh cookie. authRestored stays false until we know, so protected
+  // pages don't redirect to /login before the check finishes.
+  useEffect(() => {
+    LEGACY_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
+
+    const restore = async () => {
+      if (await restoreSession()) {
+        await loadProfile();
+      }
       setAuthRestored(true);
     };
+    void restore();
 
-    validateSession();
-  }, []); // runs once on mount — no dependencies needed
-
-  useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "PASSWORD_RECOVERY") {
-        setCurrentPath("/reset-password");
-        window.location.hash = "/reset-password";
+    // If the session ends elsewhere (refresh rejected, logout), log out here too.
+    const unsubscribe = onSessionChange((loggedIn) => {
+      if (!loggedIn) {
+        setUser(null);
+        setIsAuthenticated(false);
       }
     });
-    return () => subscription.unsubscribe();
-  }, []);
+    return () => { unsubscribe(); };
+  }, []); // runs once on mount
 
   useEffect(() => {
     const handleHashChange = () => {
@@ -201,122 +189,51 @@ const App = () => {
     window.location.hash = path;
   };
 
-  /** Read the current access token from localStorage */
-  const getToken = (): string => {
-    const stored = loadStoredAuth();
-    return stored?.accessToken ?? "";
-  };
+  /** The current access token (kept in memory by lib/session, refreshed automatically). */
+  const getToken = (): string => getAccessToken();
 
   const handleLogin = async (
     email: string,
     role: UserRole,
     password?: string,
   ): Promise<{ success: boolean; message?: string }> => {
+    if (!password) return { success: false, message: "Password required" };
+
     try {
-      if (!password) {
-        return { success: false, message: "Password required" };
+      const result = await apiLogin(email.trim(), password);
+      if (!result.success) return { success: false, message: result.message };
+
+      const profile = await loadProfile();
+      if (!profile.success) {
+        await apiLogout();
+        return { success: false, message: profile.message };
       }
-      const { data, error } = await signIn(email, password);
-      if (error) {
+
+      // The login form asks which kind of account you're signing in to.
+      if (profile.role !== role) {
+        await apiLogout();
+        setUser(null);
+        setIsAuthenticated(false);
         return {
           success: false,
-          message: error.message || "Invalid credentials",
+          message: `Invalid role selected. This account is registered as a ${profile.role.toLowerCase()}.`,
         };
       }
-
-      const accessToken = data?.session?.access_token;
-      const supabaseUser = data?.user;
-
-      if (!accessToken) {
-        return {
-          success: false,
-          message: "Login failed — no session returned",
-        };
-      }
-
-      const name = supabaseUser?.email?.split("@")[0] || email.split("@")[0];
-      const avatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=0F172A&color=fff`;
-
-      let profile = null;
-      let profileError: string | null = null;
-      if (accessToken) {
-        try {
-          const resp = await fetch(`${API_BASE}/api/users/me`, {
-            headers: { Authorization: `Bearer ${accessToken}` },
-          });
-          if (!resp.ok) {
-            let backendError = "Unable to load account profile.";
-            try {
-              const errJson = await resp.json();
-              backendError =
-                errJson?.error || errJson?.message || backendError;
-            } catch {
-              // ignore json parse failures
-            }
-            profileError = backendError;
-          } else {
-            const json = await resp.json();
-            if (json?.success) profile = json.data;
-            else profileError = json?.error || json?.message || null;
-          }
-        } catch (fetchErr) {
-          console.error("Profile fetch error:", fetchErr);
-          profileError =
-            "Unable to verify your account profile. Please try again.";
-        }
-      }
-
-      if (!profile) {
-        return {
-          success: false,
-          message: profileError || "Unable to load account profile.",
-        };
-      }
-
-      const actualRole = toUserRole(profile?.role);
-      if (actualRole !== role) {
-        return {
-          success: false,
-          message: `Invalid role selected. This account is registered as a ${actualRole.toLowerCase()}.`,
-        };
-      }
-
-      const userData = {
-        id: profile?.id || supabaseUser?.id || "",
-        name: profile?.full_name || name,
-        email,
-        role: actualRole,
-        avatar: profile?.avatar_url || avatar,
-      } as User;
-
-      setUser(userData);
-      setIsAuthenticated(true);
-      saveAuth({
-        id: userData.id,
-        email,
-        role: userData.role,
-        name: userData.name,
-        avatar: userData.avatar,
-        accessToken,
-      });
 
       // All authenticated users land on /dashboard; the route renders the
       // role-appropriate view (CustomerDashboard or ProviderDashboard).
       navigate("/dashboard");
-
       return { success: true };
     } catch (err) {
       console.error("Login failed", err);
-      const message =
-        err instanceof Error ? err.message : "Login failed. Please try again.";
-      return { success: false, message };
+      return { success: false, message: "Login failed. Please try again." };
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    await apiLogout();
     setIsAuthenticated(false);
     setUser(null);
-    clearAuth();
     navigate("/");
   };
 
@@ -326,80 +243,62 @@ const App = () => {
     password?: string,
     name?: string,
     phone?: string,
-    dob?: string,
-    street?: string,
-    city?: string,
-    state?: string,
-    zip?: string,
+    _dob?: string,
+    _street?: string,
+    _city?: string,
+    _state?: string,
+    _zip?: string,
     providerMeta?: ProviderRegistrationMeta,
   ): Promise<{ success: boolean; message?: string }> => {
+    if (!password) return { success: false, message: "Password required" };
+
     try {
-      if (!password) return { success: false, message: "Password required" };
+      const isProvider = String(role).toLowerCase() === "provider";
 
-      const roleLower = String(role).toLowerCase();
-
-      const response = await fetch(`${API_BASE}/api/auth/register`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          email,
-          password,
-          role: roleLower,
-          fullName: name,
-          phone,
-          dob,
-          street,
-          city,
-          state,
-          zip,
-          providerMeta,
-        }),
-      });
-
-      const result = await response.json();
-
-      if (!response.ok || !result.success) {
-        const backendMessage = result.message || result.error || "";
-        if (String(backendMessage).toLowerCase().includes("already")) {
-          return {
-            success: false,
-            message:
-              "This email is already registered. Please sign in instead.",
-          };
+      // Providers pick trades by name ("Plumbing"); the API wants category IDs.
+      let provider: { business_name: string; description?: string; category_ids: number[] } | undefined;
+      if (isProvider && providerMeta) {
+        const resp = await fetch(`${API_BASE}/api/categories`);
+        const json = await resp.json().catch(() => ({}));
+        const categories: { id: number; name: string; slug: string }[] = json?.data ?? [];
+        const idFor = (label: string) =>
+          categories.find((c) =>
+            c.name.toLowerCase() === label.toLowerCase() || c.slug === label.toLowerCase(),
+          )?.id;
+        const categoryIds = providerMeta.services
+          .map((s) => idFor(s.category))
+          .filter((id): id is number => typeof id === "number");
+        if (categoryIds.length === 0) {
+          return { success: false, message: "Please choose at least one service category." };
         }
-        return {
-          success: false,
-          message: backendMessage || "Registration failed",
+        provider = {
+          business_name: providerMeta.businessName.trim(),
+          description: providerMeta.description?.trim() || undefined,
+          category_ids: [...new Set(categoryIds)],
         };
       }
 
-      if (result?.data?.emailConfirmationRequired) {
-        return {
-          success: false,
-          message:
-            "Registration successful. Please confirm your email before signing in.",
-        };
-      }
+      // Date of birth and address aren't part of sign-up on the new API yet;
+      // they're added to the profile after registration.
+      const result = await apiRegister({
+        email: email.trim(),
+        password,
+        full_name: (name || email.split("@")[0]).trim(),
+        phone: toE164(phone),
+        role: isProvider ? "provider" : "customer",
+        provider,
+      });
+      if (!result.success) return { success: false, message: result.message };
 
-      // Login the user after successful signup
-      const loginResult = await handleLogin(email, role, password);
-      if (!loginResult.success) {
-        return loginResult;
-      }
+      // Registration also logs the user in (the API returns a session).
+      const profile = await loadProfile();
+      if (!profile.success) return { success: false, message: profile.message };
 
+      navigate("/dashboard");
       return { success: true };
     } catch (err) {
       console.error("Register failed", err);
-      const message =
-        err instanceof Error
-          ? err.message
-          : "An unexpected error occurred. Please try again.";
-      return {
-        success: false,
-        message,
-      };
+      return { success: false, message: "An unexpected error occurred. Please try again." };
     }
   };
 
@@ -415,8 +314,6 @@ const App = () => {
           currentUser={user}
           onProfileUpdate={(newName) => {
             setUser((prev) => (prev ? { ...prev, name: newName } : prev));
-            const stored = loadStoredAuth();
-            if (stored) saveAuth({ ...stored, name: newName });
           }}
         />
       );

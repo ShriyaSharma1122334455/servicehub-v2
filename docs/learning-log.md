@@ -150,3 +150,54 @@ adding if it shows up in practice.
 
 **Dev accounts:** all seeded users share one development password, documented in
 `backend/db/README.md`.
+
+---
+
+## 2026-12-01 — Frontend login on the new auth (branch `feat/frontend-auth`)
+
+**Problem.** The React app logged in through Supabase, which no longer exists, so nobody
+could log in. It also copied the access token into `localStorage`, where any script
+injected into the page (an XSS bug, a bad npm package) could read it.
+
+**What changed:**
+
+| File | Change |
+|---|---|
+| `src/lib/session.ts` (new) | Login, register, logout, refresh, session restore; access token kept **in memory only** |
+| `src/lib/api.ts` | `fetchApi` / `postFormData` use `authFetch`: token attached, refresh-and-retry on `TOKEN_EXPIRED` |
+| `src/App.tsx` | Session restored from the refresh cookie on load; login/register/logout use the new API; old `localStorage` keys removed on startup |
+| `src/pages/Profile.tsx`, `verify/index.tsx` | Read the token from the session module instead of Supabase |
+| `Login.tsx`, `ResetPassword.tsx` | Password reset shows "not available yet" (no email sender on the backend yet) |
+| `lib/auth.ts`, `lib/supabase.ts`, `@supabase/supabase-js` | Deleted — no Supabase left in the frontend |
+
+**How the browser side works:**
+- **Access token in memory:** gone on reload, by design. On every page load the app calls
+  `POST /api/auth/refresh`; the browser sends the httpOnly cookie automatically, so the user
+  stays logged in without the page ever seeing the long-lived token.
+- **`credentials: "include"`** must be on every request, or the browser won't send/accept
+  the cookie across ports/domains. The API's CORS config must allow credentials for this
+  origin (it does).
+- **Refresh a minute early** with a timer, so pages that pass the token around keep a valid
+  one; `authFetch` still handles the edge case (laptop asleep) by refreshing on `TOKEN_EXPIRED`.
+- **One refresh at a time:** concurrent callers share a single in-flight request. Two
+  parallel refreshes would send the same refresh token twice — which the API treats as
+  theft and ends the session. React's dev mode runs startup effects twice, so this mattered
+  immediately.
+
+**Mapping the old form to the new API:** the provider form picks trades by name
+("Plumbing"); the API wants category IDs, so the app looks them up from `/api/categories`.
+Phone numbers are converted to E.164 (`(201) 555-0199` → `+12015550199`). Date of birth and
+address aren't part of sign-up on the new API yet.
+
+**Tested in the browser** (Vite dev server + Docker backend):
+- Login as a seeded customer → dashboard with the right name.
+- Full page reload → one `refresh` call (not two), still logged in.
+- `localStorage` empty; the refresh cookie isn't visible to page JavaScript.
+- Logout → API session revoked, navbar back to "Log In", `/dashboard` redirects to login,
+  still logged out after reload.
+- Registration through the form → 201, logged straight in; database shows the E.164 phone
+  and an argon2id hash. Test account deleted afterwards.
+
+**Concept worth remembering — why not just `localStorage`?** It's convenient, but readable
+by any JavaScript on the page. Memory + httpOnly cookie means an XSS bug can at most use the
+session while the page is open; it can't steal a token that works for 30 days.

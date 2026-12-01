@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import fetchApi from "../../lib/api";
-import { supabase } from "../../lib/supabase";
+import { getAccessToken } from "../../lib/session";
 import { toUserMessage } from "../../utils/errorMessages";
 import {
   Camera,
@@ -83,10 +83,7 @@ export const VerifyPage: React.FC<VerifyPageProps> = ({ userId, onNavigate }) =>
 
     let mounted = true;
     const fetchPrefill = async () => {
-      // Use the prop userId, but fall back to the live Supabase session uid so
-      // the fetch always runs even if the App state hasn't hydrated yet.
-      const { data: { session } } = await supabase.auth.getSession();
-      const uid = userId || session?.user?.id;
+      const uid = userId;
       if (!uid) return;
 
       setLoading(true);
@@ -149,8 +146,7 @@ export const VerifyPage: React.FC<VerifyPageProps> = ({ userId, onNavigate }) =>
     formData.append("documentType", documentType);
 
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
+      const token = getAccessToken();
 
       const res = await fetch(`${API_BASE}/api/verification/upload-id`, {
         method: "POST",
@@ -252,8 +248,7 @@ export const VerifyPage: React.FC<VerifyPageProps> = ({ userId, onNavigate }) =>
     formData.append("selfie", selfieBlob, "selfie.jpg");
 
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
+      const token = getAccessToken();
 
       const res = await fetch(`${API_BASE}/api/verification/upload-selfie`, {
         method: "POST",
