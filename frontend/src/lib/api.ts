@@ -1,6 +1,6 @@
-import { supabase } from './supabase';
+import { API_BASE, authFetch } from './session';
 
-const API_BASE_URL = `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000'}/api`;
+const API_BASE_URL = `${API_BASE}/api`;
 
 export type ApiResponse<T> = {
   success: boolean;
@@ -14,22 +14,15 @@ async function fetchApi<T>(
 ): Promise<ApiResponse<T>> {
   const url = `${API_BASE_URL}${endpoint}`;
 
-  // Get the current Supabase session token dynamically.
-  // supabase.auth.getSession() automatically refreshes the access token
-  // when it is expired, so we always get a valid (or null) token here.
-  const { data: { session } } = await supabase.auth.getSession();
-  const token = session?.access_token;
-
   const headers: HeadersInit = {
     'Content-Type': 'application/json',
-    // Only add Authorization if we actually have a token
-    ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
     // Caller-supplied headers override the defaults (e.g. X-User-Email)
     ...options.headers,
   };
 
   try {
-    const response = await fetch(url, {
+    // authFetch adds the access token and refreshes it if it has expired.
+    const response = await authFetch(url, {
       ...options,
       headers,
     });
@@ -61,19 +54,10 @@ async function fetchApi<T>(
  */
 export async function postFormData<T>(endpoint: string, formData: FormData) {
   const url = `${API_BASE_URL}${endpoint}`;
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
-  const token = session?.access_token;
-
-  const headers: HeadersInit = {
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
 
   try {
-    const response = await fetch(url, {
+    const response = await authFetch(url, {
       method: "POST",
-      headers,
       body: formData,
     });
 

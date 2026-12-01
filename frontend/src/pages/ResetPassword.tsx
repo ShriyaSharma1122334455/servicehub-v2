@@ -1,6 +1,5 @@
 import React, { useState } from "react";
 import { Lock, Eye, EyeOff } from "lucide-react";
-import { supabase } from "../lib/supabase";
 
 interface ResetPasswordProps {
   onNavigate: (path: string) => void;
@@ -30,17 +29,11 @@ export const ResetPassword: React.FC<ResetPasswordProps> = ({ onNavigate }) => {
       setMessage("Password must be at least 8 characters and include 1 uppercase, 1 lowercase, 1 number, and 1 special character.");
       return;
     }
-    setStatus("loading");
-    const { error } = await supabase.auth.updateUser({ password });
-    if (error) {
-      setStatus("error");
-      setMessage(error.message || "Failed to reset password. The link may have expired.");
-    } else {
-      setStatus("success");
-      setMessage("Password reset successfully! Redirecting to login...");
-      await supabase.auth.signOut();
-      setTimeout(() => onNavigate("/login"), 2500);
-    }
+    // Password reset by email isn't available on the new auth system yet
+    // (the API has no reset endpoint or email sender so far).
+    setStatus("error");
+    setMessage("Password reset isn't available yet. Please contact support to reset your password.");
+    setTimeout(() => onNavigate("/login"), 4000);
   };
 
   return (

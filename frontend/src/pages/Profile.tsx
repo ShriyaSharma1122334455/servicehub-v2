@@ -18,7 +18,7 @@ import {
   VerificationBadge,
   type VerificationStatusType,
 } from "../components/VerificationBadge";
-import { supabase } from "../lib/supabase";
+import { refreshSession } from "../lib/session";
 import { VerificationDetailsModal } from "../components/VerificationDetailsModal";
 
 interface Review {
@@ -646,14 +646,10 @@ export const Profile: React.FC<ProfileProps> = ({
                             });
 
                             if (res.success) {
-                              // refresh the Supabase session so the new JWT carries
-
-                              if (
-                                (res as { requiresReauth?: boolean })
-                                  .requiresReauth
-                              ) {
-                                await supabase.auth.refreshSession();
-                              }
+                              // Get a new access token: the role is part of
+                              // the signed token, so the old one still says
+                              // "customer".
+                              await refreshSession();
                               window.location.reload();
                             } else {
                               alert(

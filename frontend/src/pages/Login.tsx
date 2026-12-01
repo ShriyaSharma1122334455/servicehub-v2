@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { UserRole } from "../../types";
 import { Lock, Mail, Eye, EyeOff } from "lucide-react";
-import { supabase } from "../lib/supabase";
 
 interface LoginProps {
   onLogin: (
@@ -80,17 +79,9 @@ export const Login: React.FC<LoginProps> = ({ onLogin, onRegisterClick }) => {
       setForgotMessage("Please enter a valid email address.");
       return;
     }
-    setForgotStatus("loading");
-    const { error } = await supabase.auth.resetPasswordForEmail(forgotEmail.trim().toLowerCase(), {
-      redirectTo: window.location.origin,
-    });
-    if (error) {
-      setForgotStatus("error");
-      setForgotMessage(error.message || "Failed to send reset email. Please try again.");
-    } else {
-      setForgotStatus("sent");
-      setForgotMessage(`Reset link sent to ${forgotEmail}. Check your inbox.`);
-    }
+    // Password-reset emails aren't available on the new auth system yet.
+    setForgotStatus("error");
+    setForgotMessage("Password reset by email isn't available yet. Please contact support.");
   };
 
   return (
