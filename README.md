@@ -4,6 +4,8 @@
 
 > Connecting verified professionals with homeowners — powered by computer vision, identity AI, and intelligent automation.
 
+> **🚧 v2 rebuild in progress (Dec 2026).** This repository is a production-grade rebuild of the original capstone project: a new PostgreSQL schema, our own authentication, Docker, and load testing. See [Project status](#project-status) for what works today. Built with support from a **GitHub Microgrant**.
+
 ---
 
 ## 1. The Idea
@@ -48,14 +50,16 @@ The home services industry in the US is a **$600B+ market** with a trust problem
 | No damage assessment    | Computer vision damage analysis — upload a photo, get a service recommendation        |
 | Fragmented experience   | End-to-end platform — browse, book, review in one place                               |
 | No mutual trust         | Both providers AND customers go through identity verification                         |
-| Manual booking          |
-| No intelligent guidance | AI FAQ chatbot built on RAG — answers questions about services, pricing, and policies |
+| Manual booking          | Online booking from the provider's real availability — double bookings are impossible   |
+| No intelligent guidance | AI chatbot that answers with the user's own role and bookings as context               |
 
 ---
 
 ## 3. The Team
 
 Built by a team of 5 engineers at NJIT for the Computer Science Capstone Program, Spring 2026.
+
+The original version (Spring 2026) was built by this team. The **v2 rebuild** in this repository (Oct 2026 onward) is led by **Shriya**: database redesign, authentication, Docker, load testing, and moving every feature off Supabase onto PostgreSQL.
 
 | Name         | Role                     | What They Own                                                                     |
 | ------------ | ------------------------ | --------------------------------------------------------------------------------- |
@@ -67,265 +71,194 @@ Built by a team of 5 engineers at NJIT for the Computer Science Capstone Program
 
 ---
 
+## Project status
+
+What works on the rebuilt stack today, and what is being moved over.
+
+| Area | Status |
+|---|---|
+| Database: 21-table PostgreSQL schema, migrations, seed data | ✅ Done |
+| Docker: Postgres + backend, production image | ✅ Done |
+| Authentication: register, login, refresh, logout (own JWT + sessions) | ✅ Done (backend) |
+| Catalog & search API: categories, services, providers by service | ✅ Done |
+| Load testing: k6 + nginx load balancer, failover | ✅ Done ([results](loadtest/RESULTS.md)) |
+| Frontend login on the new auth | 🔄 In progress |
+| Provider profiles, availability, bookings, reviews | 🔄 Next |
+| AI damage assessment (VDA service) | 🔄 Being connected |
+| Deployment (live demo) | 🔜 Planned for Dec 2026 |
+| Identity verification pipeline, complaints, payments, chatbot | ⏳ After the core flow |
+
+Routes not yet listed as done still run the original Supabase code and won't work until they're moved over.
+
+---
+
 ## 4. System Design
 
-### High-Level Architecture
+### Architecture
 
 ```
-┌─────────────────────────────────────────────────────┐
-│                   CLIENT LAYER                       │
-│           React + TypeScript (Vite)                  │                     │
-│  CDN-cached static assets — sub-50ms global load    │
-└────────────────────────┬────────────────────────────┘
-                         │ HTTPS
-            ┌────────────┼────────────┐
-            ▼            ▼            ▼
-     ┌────────────┐ ┌──────────┐ ┌──────────────┐
-     │  SUPABASE  │ │ EXPRESS  │ │   SUPABASE   │
-     │    AUTH    │ │   API    │ │   STORAGE    │
-     │            │ │          │ │              │
-     │            │ │ REST     │ │ ID documents │
-     │            │ │ JWT auth │ │ Selfies      │
-     │            │ │ RLS      │ │              |
-     │            │ │ Rate     │ │              │
-     │            │ │ limiting │ │              │
-     └────────────┘ └────┬─────┘ └──────────────┘
-                         │
-                         ▼
-              ┌─────────────────────┐
-              │    SUPABASE DB      │
-              │    (PostgreSQL)     │
-              │                     │
-              │  Row Level Security │
-              │  on every table     │
-              │                     │
-              │  Auto triggers:     │
-              │  - User creation    │
-              │  - Provider setup   │
-              │  - Complaint refs   │
-              │  - Timestamp sync   │
-              └──────────┬─────────-┘
-                         │
-            ┌────────────┴────────────┐
-            ▼                         ▼
-   ┌─────────────────┐     ┌──────────────────────┐
-   │  AI SERVICE 1   │     │    AI SERVICE 2       │
-   │   (FastAPI)     │     │    (FastAPI)          │
-   │                 │     │                       │
-   │  ID OCR         │     │  Damage Assessment    │
-   │  Face Matching  │     │  Computer Vision      │
-   │  NSOPW Check    │     │  Service Mapping      │
-   └─────────────────┘     └──────────────────────┘
-                                      │
-                                      ▼
-                           ┌──────────────────────┐
-                           │   CHATBOT SERVICE    │
-                           │    (Node.js / API)   │
-                           │                      │
-                           │  Groq (Cloud LLM)    │
-                           │  Ollama (Local LLM)  │
-                           │  Direct DB Context   │
-                           └──────────────────────┘
+                    ┌──────────────────────────────┐
+                    │  React + TypeScript (Vite)   │
+                    └──────────────┬───────────────┘
+                                   │ HTTPS · JSON · Bearer access token
+                                   │ + httpOnly refresh-token cookie
+                    ┌──────────────▼───────────────┐
+                    │  nginx load balancer         │  (multi-instance setups)
+                    └──────────────┬───────────────┘
+              ┌────────────────────┼────────────────────┐
+     ┌────────▼───────┐   ┌────────▼───────┐   ┌────────▼───────┐
+     │ Express API    │   │ Express API    │   │ Express API    │  stateless,
+     │ (Node 24)      │   │ (Node 24)      │   │ (Node 24)      │  1 CPU each
+     └────────┬───────┘   └────────┬───────┘   └────────┬───────┘
+              └────────────────────┼────────────────────┘
+                                   │ pg connection pool
+                    ┌──────────────▼───────────────┐
+                    │  PostgreSQL 18               │
+                    │  constraints · triggers ·    │
+                    │  exclusion constraints       │
+                    └──────────────────────────────┘
+
+     Express API ──► Visual Damage Assessment (Python · FastAPI · Gemma vision)
+     Express API ──► Identity verification service (Python · FastAPI)
 ```
 
-### How We Handle Performance & Reliability
+### Design decisions
 
-**Latency**
+**The database enforces the business rules**, so a bug in the API can't corrupt data:
 
-- Supabase PostgreSQL is deployed in the same region as the Express API — database queries stay sub-10ms for standard operations
-- Supabase Auth JWT verification happens at the database level via Row Level Security — no extra network hop to validate tokens on read operations
-- Static frontend assets served from Vercel's global CDN — first paint under 1s from anywhere in the US
-- AI microservices are stateless FastAPI instances — each request is independent, no shared state bottlenecks
+- **No double booking:** a PostgreSQL *exclusion constraint* rejects overlapping bookings for the same provider, even under concurrent requests.
+- **Valid offers only:** composite foreign keys stop a provider from offering a service outside their own trades.
+- **Booking history:** a trigger checks every status change (pending → confirmed → completed …) and writes it to an append-only `booking_events` log.
+- **Correct ratings under load:** review triggers update rating totals atomically.
+- **Money and time:** prices are integer cents, booking slots are `tstzrange`, statuses are enums.
 
-**Security**
+The full design and the reasoning behind each table are in [`backend/docs/schema-design.md`](backend/docs/schema-design.md).
 
-- Row Level Security enforced at the database level — even if the API has a bug, a user cannot read another user's data because Postgres itself blocks it
-- Service role key (which bypasses RLS) is never exposed to the frontend — only the anon key is client-facing
-- Rate limiting on auth routes — 10 login attempts per 15 minutes before lockout
-- All file uploads go to private Supabase Storage buckets — ID documents and selfies are never publicly accessible
+**Authentication** (no third-party auth provider):
 
-**Resilience**
+- Passwords are hashed with **argon2id**.
+- **15-minute access tokens (JWT)** are verified locally, with no database call per request.
+- **30-day refresh tokens** live in an **httpOnly cookie**, are stored only as a hash, and are **rotated on every use**. Reusing an old token is treated as theft and ends that whole login.
+- Roles come from the signed token, never from data the client can edit.
 
-- NSOPW background check has an automatic fallback to self-declaration if the external registry is unreachable
-- AI verification failures fall back to manual review queues — the system never hard-blocks a provider due to a third-party API outage
-- Frontend retries profile fetch up to 3 times with 500ms intervals to handle database trigger propagation timing
-- All unhandled promise rejections crash the process intentionally — fail fast, restart clean via nodemon/PM2
+**Reliability:**
 
-**Database Design for Scale**
+- API instances are stateless and scale horizontally behind nginx, which retries a request on another instance if one fails.
+- **Graceful shutdown** finishes in-flight requests and closes connections in about a second, so instances can be restarted under load without failed requests.
+- Every SQL query is parameterized; inputs are validated with zod (unknown fields rejected); page sizes are capped.
 
-- Indexes on all high-frequency lookup columns: `supabase_id`, `email`, `provider_id + status`, `customer_id + status`, `scheduled_at`
-- `is_fully_verified` on providers is a Postgres generated column — computed once on write, never on read
-- Complaint reference IDs (`COMP-XXXX`) generated by a database trigger — no application-level round trips
-- `updated_at` maintained by triggers on all tables — consistent without any ORM overhead
+### Performance (measured)
+
+k6 load test of the catalog and search API, 200 concurrent users, on one laptop (Ryzen 5 5625U), each API instance limited to 1 CPU:
+
+| Setup | Sustained req/s | p95 latency | Failed requests |
+|---|---|---|---|
+| 1 instance | 1,205 | 220 ms | 0 |
+| 3 instances | **1,982** | **253 ms** | **0** |
+| 3 → 2 instances (one killed mid-test) | 1,884 | 239 ms | **0 of 307,645** |
+
+With 3 instances, PostgreSQL became the bottleneck. Method, raw data and analysis are in [`loadtest/RESULTS.md`](loadtest/RESULTS.md).
 
 ---
 
 ## 5. Tech Stack
 
-### Why These Choices
-
-| Layer          | Technology            | Why                                                                       |
-| -------------- | --------------------- | ------------------------------------------------------------------------- | --------------------------------------------- |
-| Frontend       | React + TypeScript    | Type-safe component architecture, large ecosystem                         |
-| Build Tool     | Vite                  | Fastest dev server and build times in the ecosystem                       |
-| Backend        | Node.js + Express     | Non-blocking I/O ideal for a booking platform with concurrent requests    |
-| Database       | Supabase (PostgreSQL) | Relational data, RLS security, Auth + Storage + Realtime in one platform  |
-| Authentication | Supabase Auth         | Native JWT integration with the DB — eliminates the sync problem entirely |
-| File Storage   | Cloudinary & Supabase | Cloudinary for images, Supabase for private documents & ID storage        |
-| AI Services    | Python + FastAPI      | Async-native, ideal for ML workloads, fastest Python API framework        |
-| Chatbot LLM    | Groq / Ollama         | Ultra-fast Llama 3 via Groq API, with Ollama fallback for local dev       |
-| Rate Limiting  | express-rate-limit    | Brute-force protection on auth routes and strict quota limits on AI chats |
-| Email          | Nodemailer + Gmail    | Modern transactional email with excellent deliverability                  | Open source, no API costs, full customization |
-| Hosting        | Vercel (frontend)     | Zero-config deployment, global CDN, preview URLs per PR                   |
-
-### AI/ML Stack in Detail
-
-```
-Identity Verification Pipeline:
-  Google Document AI / AWS Textract  →  ID OCR extraction
-  AWS Rekognition / Google Vision    →  Face matching (80% threshold)
-  NSOPW web scraping                 →  Background check
-
-Damage Assessment Pipeline:
-  Gemini API (Gemma 4 multimodal)    →  Visual analysis of user-uploaded images
-  Structured JSON output             →  Service category recommendation & severity
-
-FAQ Chatbot Pipeline:
-  User role & active bookings        →  Fetched securely via Express backend
-  User question + database context   →  Combined into strict system prompt
-  Groq API (Llama 3 70B)             →  Generates structured JSON response
-  Express Backend                    →  Renders order cards or FAQ text dynamically
-```
+| Layer | Technology | Why |
+|---|---|---|
+| Frontend | React + TypeScript (Vite), Tailwind | Type-safe components, fast dev server |
+| Backend | Node.js 24 + Express | Non-blocking I/O for many concurrent requests |
+| Database | **PostgreSQL 18** (`pg`) | Relational data, strong constraints, exclusion constraints, `uuidv7()` |
+| Migrations | Plain SQL + own runner (`npm run db:migrate`) | Schema in git, checksums, one transaction per file |
+| Auth | Own JWT (`jose`) + sessions, argon2id (`@node-rs/argon2`) | No vendor lock-in; full control over security |
+| Validation | zod | Strict input schemas |
+| AI services | Python + FastAPI | Damage assessment (Gemma vision via Gemini API), identity verification |
+| Chatbot | Groq (Llama 3) / Ollama | Fast responses with the user's own data as context |
+| Containers | Docker, Docker Compose | One command to run everything locally |
+| Load balancing | nginx | Spreads traffic, retries on failure |
+| Load testing | k6 | Scripted, repeatable performance tests with thresholds |
+| Testing | Jest + Supertest, SQL constraint tests | Unit and real-database integration tests |
 
 ---
 
-## 6. Application Flow
+## 6. Running Locally
 
-### Customer Journey
+### Prerequisites
 
-```
-Register / Login
-      ↓
-Identity Verification (ID upload + selfie)
-      ↓
-Browse Service Catalog
-  → Browse by serach bar
-  → OR upload a photo → AI damage assessment → recommended category
-      ↓
-View Provider Profiles
-  → Ratings, reviews, verification badge, availability
-      ↓
-Select Time Slot → Book
-      ↓
-Email Confirmation (via Nodemailer + Gmail)
-      ↓
-Service Completed
-      ↓
-Rate & Review Provider
-```
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/)
+- Node.js 24 (to run backend scripts and tests from your machine)
 
-### Provider Journey
-
-```
-Register
-      ↓
-Multi-Step AI Verification
-  → Upload ID → OCR extraction
-  → Capture selfie → Face match
-  → NSOPW background check
-  → Self-declaration
-      ↓
-Set Up Profile
-  → Business name, description, services offered, custom pricing
-      ↓
-Receive Booking Requests
-      ↓
-Complete Job → Receive Review
-```
-
-### How to Run Locally
-
-**1. Clone the repository**
+### 1. Clone
 
 ```bash
-git clone https://github.com/ShriyaSharma1122334455/Service-Hub-A-Home-Service-Market-Place-.git
-cd Service-Hub-A-Home-Service-Market-Place-
+git clone https://github.com/ShriyaSharma1122334455/servicehub-v2.git
+cd servicehub-v2
 ```
 
-**2. Database setup**
-
-Create a free Supabase project at supabase.com, then run in SQL Editor:
-
-```
-backend/database/schema.sql
-```
-
-This creates all tables, RLS policies, triggers, and seeds the service catalog.
-
-**3. Backend**
+### 2. Configure
 
 ```bash
+cp backend/.env.example backend/.env
+```
+
+At minimum, set `JWT_SECRET` (32+ characters). `DATABASE_URL` already points at the Docker database. The other keys are only needed for the AI features.
+
+For the frontend, create `frontend/.env` with:
+
+```bash
+VITE_API_BASE_URL=http://localhost:3000
+```
+
+### 3. Start the database and load the schema
+
+```bash
+docker compose up -d postgres
 cd backend
-npm run setup
-# Fill in SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, STRIPE keys
-npm run start
-# Runs on http://localhost:3000
+npm install
+npm run db:reset
 ```
 
-**4. Frontend**
+`db:reset` runs all migrations and loads sample data: 1 admin, 4 customers and 5 providers. The development password for these accounts is in [`backend/db/README.md`](backend/db/README.md).
+
+### 4. Start the backend
+
+```bash
+docker compose up -d --build backend
+```
+
+The API is at http://localhost:3000. Check it with `curl http://localhost:3000/api/health`.
+
+### 5. Start the frontend
 
 ```bash
 cd frontend
-# Fill in VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, VITE_API_BASE_URL
+npm install
 npm run dev
-# Runs on http://localhost:5173
 ```
 
-**5. AI Verification Service**
+The app is at http://localhost:5173.
+
+### Tests
 
 ```bash
-cd app
-pip install -r requirements.txt
-uvicorn main:app --reload --port 8001
+cd backend
+npm test
+npm run lint
 ```
 
-**6. Damage Assessment Service**
+The database integration tests run against the Docker database and are skipped if `DATABASE_URL` isn't set.
 
-```bash
-cd visual-damage-assessment
-pip install -r requirements.txt
-uvicorn main:app --reload --port 8000
-```
+### Load test
 
-### Environment Variables
+See [`loadtest/README.md`](loadtest/README.md).
 
-**Backend (`backend/.env`)**
+### Documentation
 
-```env
-NODE_ENV=development
-PORT=3000
-CORS_ORIGIN=http://localhost:5173
-
-SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_ANON_KEY=your-anon-key
-SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
-
-
-
-CLOUDINARY_CLOUD_NAME=...
-CLOUDINARY_API_KEY=...
-CLOUDINARY_API_SECRET=...
-
-GROQ_API_KEY=gsk_...
-```
-
-**Frontend (`frontend/.env`)**
-
-```env
-VITE_SUPABASE_URL=https://your-project.supabase.co
-VITE_SUPABASE_ANON_KEY=your-anon-key
-VITE_API_BASE_URL=http://localhost:3000
-```
+| Doc | What's in it |
+|---|---|
+| [`backend/docs/schema-design.md`](backend/docs/schema-design.md) | Every table, column and design decision |
+| [`backend/db/README.md`](backend/db/README.md) | Migrations, seeds, dev accounts, conventions |
+| [`loadtest/RESULTS.md`](loadtest/RESULTS.md) | Load-test method and results |
+| [`docs/learning-log.md`](docs/learning-log.md) | What was built, why, and what was learned |
 
 ---
 
