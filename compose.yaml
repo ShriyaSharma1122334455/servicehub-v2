@@ -23,6 +23,7 @@ services:
       context: ./backend
       target: development
     container_name: servicehub-backend
+    stop_grace_period: 15s
     env_file:
       - ./backend/.env
     environment:
@@ -57,6 +58,9 @@ services:
       # The browse test never calls the damage-assessment service; blank means
       # "not configured", so production startup checks skip it.
       VDA_SERVICE_URL: ""
+    # Time between SIGTERM and a forced kill on `docker stop`; must be longer
+    # than the app's own 8 s shutdown timeout (src/server.js).
+    stop_grace_period: 15s
     deploy:
       resources:
         limits:

@@ -48,8 +48,18 @@ likely cost is the per-service offer aggregates in `GET /api/services`. Next ste
 responses (they change rarely), precompute offer counts and price ranges, then
 re-test.
 
-## Known issue found
+## Issue found — fixed on 2026-12-01
 
-The API's graceful shutdown waits for nginx's idle keep-alive connections to close, so
-`docker stop` hits its 10 s timeout and force-kills the container. Requests didn't fail
-(nginx retried them), but the shutdown should close idle connections right away.
+During the failover run the stopped instance was force-killed (exit 137) instead of
+shutting down cleanly. Two causes:
+
+1. Docker was giving the containers only **1 s** between SIGTERM and SIGKILL. Fixed by
+   setting `stop_grace_period: 15s` in `compose.yaml`.
+2. The shutdown waited for nginx's keep-alive connections, which stay busy under load.
+   Fixed in `src/server.js`: responses send `Connection: close` once shutdown starts,
+   idle connections are closed every 250 ms, and an 8 s safety timer closes the rest.
+
+Re-tested twice with 2 instances under load: `docker stop` now takes **~1 s**, exits
+with code **0**, logs `Shutdown complete`, and **0 requests failed**. nginx was also
+changed to `max_fails=3 fail_timeout=2s` so one hiccup on the healthy instance can't
+leave it with no live servers.
