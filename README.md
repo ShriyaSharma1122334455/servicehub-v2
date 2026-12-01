@@ -84,10 +84,11 @@ What works on the rebuilt stack today, and what is being moved over.
 | Catalog & search: categories, services, providers by service (API + pages) | ✅ Done |
 | Availability from working hours, time off and existing bookings | ✅ Done |
 | Booking a slot (no double booking, even under concurrent requests) | ✅ Done |
-| Booking status API: accept, decline, complete, cancel | ✅ Done (API) |
+| Booking status: accept, decline, complete, cancel (API + provider screen) | ✅ Done |
+| Customer & provider dashboards | ✅ Done |
 | Load testing: k6 + nginx load balancer, failover | ✅ Done ([results](loadtest/RESULTS.md)) |
-| Customer & provider dashboards, provider booking screens | 🔄 Next |
-| Reviews, provider profiles and offers | 🔜 After dashboards |
+| Reviews | 🔄 Next |
+| Provider profiles and offers management | 🔜 After reviews |
 | AI damage assessment (VDA service) | 🔜 Being connected |
 | Deployment (live demo) | 🔜 Planned for Dec 2026 |
 | Identity verification pipeline, complaints, payments, chatbot | ⏳ After the core flow |
@@ -249,7 +250,7 @@ npm test
 npm run lint
 ```
 
-The database integration tests run against the Docker database and are skipped if `DATABASE_URL` isn't set.
+The database integration tests run against the Docker database and are skipped if `DATABASE_URL` isn't set. Some of them check exact numbers from the sample data, so run `npm run db:reset` first if you've been clicking around in the app. Test files run one at a time (`--runInBand`) so they can't interfere with each other.
 
 ### Load test
 

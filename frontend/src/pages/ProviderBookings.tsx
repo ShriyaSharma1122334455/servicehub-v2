@@ -11,17 +11,21 @@ import {
   Search,
   AlertCircle,
 } from "lucide-react";
+import { formatCents } from "../lib/catalog";
 
 interface BookingRow {
   id: string;
   status: string;
   scheduled_at: string;
-  total_price: number;
+  price_cents: number;
   notes?: string | null;
-  address_street?: string | null;
-  address_city?: string | null;
-  address_state?: string | null;
-  address_zip?: string | null;
+  address?: {
+    line1: string | null;
+    line2: string | null;
+    city: string | null;
+    state: string | null;
+    postal_code: string | null;
+  } | null;
   service?: { name: string } | null;
   customer?: { full_name?: string; email?: string } | null;
 }
@@ -57,10 +61,20 @@ const STATUS_CONFIG: Record<
     dot: "bg-slate-400",
     badge: "bg-slate-100 text-slate-600 border-slate-200",
   },
+  declined: {
+    label: "Declined",
+    dot: "bg-red-300",
+    badge: "bg-red-50 text-red-600 border-red-100",
+  },
 };
 
-const FILTERS = ["all", "pending", "confirmed", "completed", "cancelled"] as const;
+const FILTERS = ["all", "pending", "confirmed", "completed", "cancelled", "declined"] as const;
+
+type BookingAction = "accept" | "reject" | "complete";
 type Filter = (typeof FILTERS)[number];
+
+const statusAfter = (action: BookingAction): string =>
+  action === "accept" ? "confirmed" : action === "reject" ? "declined" : "completed";
 
 export const ProviderBookings: React.FC<ProviderBookingsProps> = ({
   token,
@@ -72,7 +86,7 @@ export const ProviderBookings: React.FC<ProviderBookingsProps> = ({
   const [filter, setFilter] = useState<Filter>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [actionLoading, setActionLoading] = useState<
-    Record<string, "accept" | "reject" | null>
+    Record<string, BookingAction | null>
   >({});
   const [actionError, setActionError] = useState<Record<string, string | null>>(
     {},
@@ -102,7 +116,7 @@ export const ProviderBookings: React.FC<ProviderBookingsProps> = ({
     fetchBookings();
   }, [fetchBookings]);
 
-  async function handleAction(bookingId: string, action: "accept" | "reject") {
+  async function handleAction(bookingId: string, action: BookingAction) {
     setActionLoading((prev) => ({ ...prev, [bookingId]: action }));
     setActionError((prev) => ({ ...prev, [bookingId]: null }));
 
@@ -125,7 +139,8 @@ export const ProviderBookings: React.FC<ProviderBookingsProps> = ({
           [bookingId]: json.error || `Failed to ${action} booking.`,
         }));
       } else {
-        const newStatus = action === "accept" ? "confirmed" : "cancelled";
+        // Use the status the API returns (confirmed / declined / completed).
+        const newStatus: string = json.data?.status ?? statusAfter(action);
         setBookings((prev) =>
           prev.map((b) => (b.id === bookingId ? { ...b, status: newStatus } : b)),
         );
@@ -275,6 +290,14 @@ export const ProviderBookings: React.FC<ProviderBookingsProps> = ({
               const cfg = STATUS_CONFIG[booking.status] ?? STATUS_CONFIG.pending;
               const scheduled = new Date(booking.scheduled_at);
               const isPending = booking.status === "pending";
+              const isConfirmed = booking.status === "confirmed";
+              const addressText = [
+                booking.address?.line1,
+                booking.address?.line2,
+                booking.address?.city,
+                booking.address?.state,
+                booking.address?.postal_code,
+              ].filter(Boolean).join(", ");
               const rowLoading = actionLoading[booking.id];
               const rowError = actionError[booking.id];
 
@@ -306,7 +329,7 @@ export const ProviderBookings: React.FC<ProviderBookingsProps> = ({
                         {booking.service?.name ?? "Service"}
                       </span>
                       <span className="ml-auto font-extrabold text-teal-700">
-                        ${booking.total_price}
+                        {formatCents(booking.price_cents)}
                       </span>
                     </div>
 
@@ -340,17 +363,9 @@ export const ProviderBookings: React.FC<ProviderBookingsProps> = ({
                       </div>
                     </div>
 
-                    {(booking.address_street || booking.address_city) && (
+                    {addressText && (
                       <p className="text-xs text-slate-500">
-                        📍{" "}
-                        {[
-                          booking.address_street,
-                          booking.address_city,
-                          booking.address_state,
-                          booking.address_zip,
-                        ]
-                          .filter(Boolean)
-                          .join(", ")}
+                        📍 {addressText}
                       </p>
                     )}
 
@@ -379,7 +394,7 @@ export const ProviderBookings: React.FC<ProviderBookingsProps> = ({
                           ) : (
                             <XCircle size={14} />
                           )}
-                          Reject
+                          Decline
                         </button>
                         <button
                           onClick={() => handleAction(booking.id, "accept")}
@@ -392,6 +407,23 @@ export const ProviderBookings: React.FC<ProviderBookingsProps> = ({
                             <CheckCircle size={14} />
                           )}
                           Accept
+                        </button>
+                      </div>
+                    )}
+
+                    {isConfirmed && (
+                      <div className="flex pt-1">
+                        <button
+                          onClick={() => handleAction(booking.id, "complete")}
+                          disabled={!!rowLoading}
+                          className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-slate-900 text-white font-bold text-sm hover:bg-slate-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          {rowLoading === "complete" ? (
+                            <Loader2 size={14} className="animate-spin" />
+                          ) : (
+                            <CheckCircle size={14} />
+                          )}
+                          Mark completed
                         </button>
                       </div>
                     )}

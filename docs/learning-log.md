@@ -289,3 +289,43 @@ Mon Dec 7 at 11:00 → confirmation page → row, history and outbox checked in 
 **Test cleanup trick:** booking history is append-only (a trigger blocks deletes), so the
 test cleanup uses `SET LOCAL session_replication_role = replica` inside its own transaction
 to switch triggers off for that one session. Dev/test only.
+
+---
+
+## 2026-12-01 — Dashboards and provider booking screens (branch `feat/dashboards`)
+
+**Problem.** Both dashboards showed "Profile not found" with zeros, even for users with
+bookings, and the provider's bookings page couldn't load. They still queried Supabase.
+The provider also had no way to mark a job as done from the app.
+
+**What changed:**
+
+| Piece | File | Change |
+|---|---|---|
+| Customer dashboard | `controllers/customerDashboardController.js` | stats + list in SQL; same response shape as before |
+| Provider dashboard | `controllers/dashboardController.js` | stats, earnings, pending/confirmed lists, calendar — in the provider's time zone |
+| Provider bookings page | `frontend/src/pages/ProviderBookings.tsx` | new address shape, "Declined" label, status from the API, **Mark completed** |
+| Test runner | `backend/package.json` | `--runInBand` |
+
+**Concepts worth remembering:**
+- **Keep the response shape, change what's underneath.** The pages didn't need to change:
+  the new SQL returns exactly the fields the old Supabase code returned. That's what makes
+  a migration like this low-risk — one side at a time.
+- **Aggregate in the database, not in JavaScript.** The old code fetched every booking and
+  counted in a loop. `count(*) FILTER (WHERE …)` and `sum(…) FILTER (WHERE …)` do it in one
+  query, returning one row no matter how many bookings there are.
+- **Time zones for display:** "Mon 09:00" must mean 9 AM where the provider is.
+  `to_char(lower(period) AT TIME ZONE tz, 'HH24:MI')` formats it in SQL; the provider's own
+  `time_zone` is the default instead of UTC.
+- **Flaky tests from shared state:** Jest runs test files in parallel. The booking tests
+  create bookings for the same seeded users the dashboard tests count, so counts could
+  change mid-test. `--runInBand` runs files one at a time — deterministic, and still ~15 s.
+
+**Testing:** `dashboards.integration.test.js` — 11 tests asserting the exact numbers the dev
+seed produces (e.g. Maya: 2 total, 1 upcoming, $1,850 scheduled; Pat: $125 earnings), status
+filters, search with `%` matched literally, provider time zone, calendar range, role checks.
+Full suite 193/193.
+
+**Demo flow checked in the browser:** Maya's dashboard → Maya books Drain cleaning with Pat →
+Pat's dashboard shows 1 pending → Pat accepts → Pat marks it completed. The database history
+log shows every step and who did it (Maya Chen, Pat Rivera, Pat Rivera).
