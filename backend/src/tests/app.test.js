@@ -54,23 +54,6 @@ function mockProviderAuth() {
   });
 }
 
-function mockCustomerAuth() {
-  setSupabaseClient({
-    auth: {
-      getUser: jest.fn().mockResolvedValue({
-        data: {
-          user: {
-            id: 'auth-customer-1',
-            email: 'customer@test.com',
-            user_metadata: { role: 'customer' },
-          },
-        },
-        error: null,
-      }),
-    },
-  });
-}
-
 const mockFrom = jest.fn(() => createChainProxy());
 
 // ✅ FIX: use signUp (not admin.createUser) — matches what authController calls
@@ -645,76 +628,7 @@ describe('Provider dashboard – GET /api/dashboard/provider', () => {
   });
 });
 
-describe('Bookings – POST /api/bookings', () => {
-  beforeEach(() => {
-    supabaseAwaitQueue = [];
-    mockFrom.mockImplementation(() => createQueuedChainProxy());
-  });
-
-  afterEach(() => {
-    resetSupabaseClient();
-    mockFrom.mockImplementation(() => createChainProxy());
-  });
-
-  it('returns 409 when the requested slot is already booked', async () => {
-    mockCustomerAuth();
-    supabaseAwaitQueue.push(
-      { data: [{ id: 'existing-booking' }], error: null },
-    );
-
-    const res = await request(app)
-      .post('/api/bookings')
-      .set('Authorization', 'Bearer fake-jwt')
-      .send({
-        provider_id: 'prov-1',
-        service_id: 'svc-1',
-        scheduled_at: '2026-08-10T10:00:00.000Z',
-      });
-
-    expect(res.statusCode).toBe(409);
-    expect(res.body.success).toBe(false);
-    expect(res.body.code).toBe('SLOT_UNAVAILABLE');
-  });
-
-  it('creates booking successfully when slot is free', async () => {
-    mockCustomerAuth();
-
-    supabaseAwaitQueue.push(
-      { data: [], error: null },
-      { data: { id: 'prov-1', is_fully_verified: true, user_id: 'prov-user-uuid' }, error: null },
-      { data: { id: 'internal-customer-1', role: 'customer' }, error: null },
-      { data: { id: 'svc-1', base_price: 125, provider_id: 'prov-1', is_active: true }, error: null },
-      {
-        data: {
-          id: 'booking-1',
-          provider_id: 'prov-1',
-          service_id: 'svc-1',
-          scheduled_at: new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString(),
-          total_price: 125,
-          status: 'pending',
-        },
-        error: null,
-      },
-    );
-
-    const res = await request(app)
-      .post('/api/bookings')
-      .set('Authorization', 'Bearer fake-jwt')
-      .send({
-        provider_id:  'prov-1',
-        service_id:   'svc-1',
-        scheduled_at: new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString(),
-      });
-
-    expect(res.statusCode).toBe(201);
-    expect(res.body.success).toBe(true);
-    expect(res.body.data).toMatchObject({
-      id: 'booking-1',
-      status: 'pending',
-      total_price: 125,
-    });
-  });
-});
+// Bookings are covered in bookings.integration.test.js (real database).
 
 // ─── 6. Protected routes ──────────────────────────────────────────────────
 describe('Protected route guard', () => {

@@ -232,3 +232,60 @@ window's estimated price ($90).
 
 **Lesson:** keep API-to-UI mapping in one module. When the API changes, one file changes,
 and TypeScript then flags every page that still uses a field that no longer exists.
+
+---
+
+## 2026-12-01 — Availability and booking a slot (branch `feat/bookings`)
+
+**Problem.** The demo's core action — booking — failed with "fetch failed": availability
+and bookings still ran on Supabase. The booking window fell back to made-up "suggested
+times" instead of the provider's real schedule.
+
+**What was built:**
+
+| Piece | File | What it does |
+|---|---|---|
+| Availability rules | `src/services/availability.js` | free slots = working hours − time off − active bookings − anything < 30 min away; also checks a single requested slot |
+| Availability API | `src/controllers/availabilityController.js` | `GET /api/availability/:providerId?date=&service_id=` and `/range` |
+| Bookings API | `src/controllers/bookingController.js` | create, list, view, accept, decline, complete, cancel |
+| Booking window | `frontend/src/components/BookingModal.tsx` | real slots for the chosen service; books the exact instant the API returned |
+
+**How creating a booking works** — one transaction:
+1. Find the provider's active offer for the service (price, duration, time zone).
+2. Check the slot: inside one working-hours window on one local day, not during time off,
+   at least 30 minutes ahead.
+3. Use the address from the form, or the customer's default address.
+4. Insert the booking with the price and address **copied in** (later edits can't change it).
+5. Insert an `email.booking_requested` row in the **outbox** — committed together with the
+   booking, so the email exists if and only if the booking does.
+
+The status-change trigger records who did it via `app.actor_id`, set by `withTransaction`.
+
+**Concepts worth remembering:**
+- **Check-then-insert isn't enough under concurrency.** Two requests can both see the slot
+  free, then both insert. The real guarantee is the database's **exclusion constraint**:
+  the second insert fails with SQLSTATE `23P01`, which the API turns into
+  `409 SLOT_UNAVAILABLE`. The pre-check exists only to give a clear message. Proven by a
+  test that fires three requests for the same slot at once: one `201`, two `409`.
+- **Time zones:** working hours are local wall-clock times ("9:00"), bookings are absolute
+  instants. The SQL converts with `AT TIME ZONE provider.time_zone`; the API returns both the
+  local "HH:MM" (for display) and the exact `starts_at` (for booking), so a customer in
+  another time zone books the right moment.
+- **`[start, end)` ranges:** a 9:00–10:00 job and a 10:00–11:00 job don't overlap, so
+  back-to-back bookings are allowed.
+- **404 instead of 403** for other people's bookings, so booking IDs can't be probed.
+- **Idempotency of status changes:** accepting an already-confirmed booking returns 409
+  "already confirmed" rather than pretending something happened. (The trigger treats a
+  same-status update as "no change", so the API checks this explicitly — a test caught it.)
+
+**Testing:** `bookings.integration.test.js` — 18 tests on the real database: slots respect
+lunch breaks and job length; no slots on days off; booking copies price and address and
+logs history + outbox; overlapping starts disappear; the concurrency race; outside hours,
+past times, unoffered services, bad input, wrong role; who can see/change a booking;
+accept → complete history; cancel frees the slot; decline with a default reason.
+Full suite 194/194. In the browser: Maya booked Drain cleaning with Rivera Plumbing for
+Mon Dec 7 at 11:00 → confirmation page → row, history and outbox checked in Postgres.
+
+**Test cleanup trick:** booking history is append-only (a trigger blocks deletes), so the
+test cleanup uses `SET LOCAL session_replication_role = replica` inside its own transaction
+to switch triggers off for that one session. Dev/test only.

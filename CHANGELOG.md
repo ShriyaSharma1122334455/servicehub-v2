@@ -1,0 +1,71 @@
+# Changelog
+
+One entry per pull request, newest first. The detailed "what, why and what I
+learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
+
+## [#10] Availability and booking a slot — 2026-12-01
+- **Added** `GET /api/availability/:providerId?date=&service_id=`: free slots calculated from
+  the provider's working hours (in their time zone) minus time off and existing bookings,
+  sized to the job's duration, starting every 30 min, at least 30 min ahead.
+- **Added** `GET /api/availability/:providerId/range` (up to 14 days).
+- **Rewrote** bookings on PostgreSQL: `POST /api/bookings` (price and address copied in,
+  history logged, "booking requested" email queued in the outbox, all in one transaction),
+  `GET /api/bookings`, `GET /api/bookings/:id`, and `PUT …/accept | reject | complete | cancel`.
+- **Guaranteed** no double booking: the database's exclusion constraint rejects overlaps,
+  and the API returns `409 SLOT_UNAVAILABLE`. Tested with three simultaneous requests.
+- **Frontend:** the booking window shows the provider's real slots and books the exact time
+  the API returned (no time-zone shift); confirmation page shows "declined".
+- **Tests:** 18 new integration tests against the real database; Supabase-era booking tests
+  removed. Full suite: 194/194.
+
+## [#9] Catalog display fixes — 2026-12-01
+- **Fixed** prices ("From $"), durations ("undefined min") and category labels
+  ("cleaning Cleaning") after the catalog API moved to PostgreSQL.
+- **Added** `frontend/src/lib/catalog.ts` for shared price/duration formatting.
+- **Fixed** Browse Services hard-coding `http://localhost:3000`.
+
+## [#8] Frontend login on the new auth — 2026-12-01
+- **Replaced** Supabase login in the React app with the new auth API.
+- **Moved** the access token from `localStorage` to memory; session restored from the
+  httpOnly refresh cookie on reload.
+- **Removed** `@supabase/supabase-js` from the frontend.
+
+## [#7] README for the v2 rebuild — 2026-12-01
+- **Rewrote** the README: project status, architecture, measured performance, local setup.
+
+## [#6] Own authentication — 2026-12-01
+- **Added** register, login, refresh, logout, logout-all with argon2id passwords,
+  15-minute JWTs and rotating refresh tokens (reuse of an old token ends the login).
+- **Fixed** a security hole: roles were read from data users could edit themselves.
+- **Moved** `GET /api/users/me` to PostgreSQL.
+
+## [#5] Graceful shutdown — 2026-12-01
+- **Fixed** API instances being force-killed on `docker stop` under load (now ~1 s, exit 0,
+  zero failed requests).
+
+## [#4] Catalog API on PostgreSQL + load test — 2026-10-27
+- **Moved** categories, services and providers-by-service to PostgreSQL.
+- **Added** k6 load test behind nginx: 1,982 req/s at 253 ms p95, 1.65× with 3 instances,
+  0 failed requests with an instance killed mid-test.
+
+## [#3] PostgreSQL data layer — 2026-10-27
+- **Added** the `pg` connection pool, query helpers and migration runner
+  (`npm run db:migrate | db:seed | db:reset`).
+
+## [#2] Docker setup — 2026-10-23
+- **Added** `compose.yaml` (Postgres + backend) and a multi-stage backend Dockerfile.
+- **Removed** old Docker files and stale notes.
+
+## [#1] Database schema — 2026-10-22
+- **Added** the 21-table PostgreSQL schema as migrations, dev seed data and constraint tests.
+
+[#1]: https://github.com/ShriyaSharma1122334455/servicehub-v2/pull/1
+[#2]: https://github.com/ShriyaSharma1122334455/servicehub-v2/pull/2
+[#3]: https://github.com/ShriyaSharma1122334455/servicehub-v2/pull/3
+[#4]: https://github.com/ShriyaSharma1122334455/servicehub-v2/pull/4
+[#5]: https://github.com/ShriyaSharma1122334455/servicehub-v2/pull/5
+[#6]: https://github.com/ShriyaSharma1122334455/servicehub-v2/pull/6
+[#7]: https://github.com/ShriyaSharma1122334455/servicehub-v2/pull/7
+[#8]: https://github.com/ShriyaSharma1122334455/servicehub-v2/pull/8
+[#9]: https://github.com/ShriyaSharma1122334455/servicehub-v2/pull/9
+[#10]: https://github.com/ShriyaSharma1122334455/servicehub-v2/pull/10

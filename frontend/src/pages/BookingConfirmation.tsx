@@ -25,6 +25,7 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string }
   pending:   { label: "Pending Provider Acceptance", color: "text-amber-700",  bg: "bg-amber-50 border-amber-100" },
   confirmed: { label: "Confirmed",                   color: "text-teal-700",   bg: "bg-teal-50 border-teal-100" },
   cancelled: { label: "Cancelled",                   color: "text-red-700",    bg: "bg-red-50 border-red-100" },
+  declined:  { label: "Declined by Provider",        color: "text-red-700",    bg: "bg-red-50 border-red-100" },
   completed: { label: "Completed",                   color: "text-slate-700",  bg: "bg-slate-50 border-slate-200" },
 };
 
