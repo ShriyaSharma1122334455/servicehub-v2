@@ -79,12 +79,16 @@ What works on the rebuilt stack today, and what is being moved over.
 |---|---|
 | Database: 21-table PostgreSQL schema, migrations, seed data | ✅ Done |
 | Docker: Postgres + backend, production image | ✅ Done |
-| Authentication: register, login, refresh, logout (own JWT + sessions) | ✅ Done (backend) |
-| Catalog & search API: categories, services, providers by service | ✅ Done |
+| Authentication: register, login, refresh, logout (own JWT + sessions) | ✅ Done |
+| Frontend login, registration and session restore on the new auth | ✅ Done |
+| Catalog & search: categories, services, providers by service (API + pages) | ✅ Done |
+| Availability from working hours, time off and existing bookings | ✅ Done |
+| Booking a slot (no double booking, even under concurrent requests) | ✅ Done |
+| Booking status API: accept, decline, complete, cancel | ✅ Done (API) |
 | Load testing: k6 + nginx load balancer, failover | ✅ Done ([results](loadtest/RESULTS.md)) |
-| Frontend login on the new auth | 🔄 In progress |
-| Provider profiles, availability, bookings, reviews | 🔄 Next |
-| AI damage assessment (VDA service) | 🔄 Being connected |
+| Customer & provider dashboards, provider booking screens | 🔄 Next |
+| Reviews, provider profiles and offers | 🔜 After dashboards |
+| AI damage assessment (VDA service) | 🔜 Being connected |
 | Deployment (live demo) | 🔜 Planned for Dec 2026 |
 | Identity verification pipeline, complaints, payments, chatbot | ⏳ After the core flow |
 
@@ -258,6 +262,7 @@ See [`loadtest/README.md`](loadtest/README.md).
 | [`backend/docs/schema-design.md`](backend/docs/schema-design.md) | Every table, column and design decision |
 | [`backend/db/README.md`](backend/db/README.md) | Migrations, seeds, dev accounts, conventions |
 | [`loadtest/RESULTS.md`](loadtest/RESULTS.md) | Load-test method and results |
+| [`CHANGELOG.md`](CHANGELOG.md) | Short list of changes, one entry per pull request |
 | [`docs/learning-log.md`](docs/learning-log.md) | What was built, why, and what was learned |
 
 ---

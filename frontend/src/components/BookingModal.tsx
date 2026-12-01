@@ -15,8 +15,9 @@ import { readDamagePrefill, clearDamagePrefill } from "../lib/damagePrefill";
 
 interface SlotRaw {
   id: string;
-  start_time: string;
+  start_time: string;   // provider's local "HH:MM"
   end_time: string;
+  starts_at?: string;   // exact instant (ISO) to book
   is_booked: boolean;
   date?: string;
 }
@@ -25,6 +26,8 @@ interface Slot {
   id: string;
   startTime: string;
   endTime: string;
+  /** Exact start returned by the API; booked as-is so time zones can't shift it. */
+  startsAt?: string;
   label: string;
 }
 
@@ -152,7 +155,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       const dateStr = toLocalDate(selectedDate!);
       try {
         const res = await fetch(
-          `${API_BASE}/api/availability/${providerId}?date=${dateStr}`,
+          `${API_BASE}/api/availability/${providerId}?date=${dateStr}&service_id=${encodeURIComponent(serviceId)}`,
           {
             headers: { Authorization: `Bearer ${token}` },
             signal: controller.signal,
@@ -166,6 +169,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               id: s.id,
               startTime: s.start_time,
               endTime: s.end_time,
+              startsAt: s.starts_at,
               label: `${fmt12h(s.start_time)} – ${fmt12h(s.end_time)}`,
             }));
           setUsedFallback(false);
@@ -187,7 +191,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
     fetchSlots();
     return () => controller.abort();
-  }, [selectedDate, providerId, token]);
+  }, [selectedDate, providerId, serviceId, token]);
 
   /** Fallback: generate 9am–5pm hourly slots when no availability API data */
   function generateFallbackSlots(): Slot[] {
@@ -211,25 +215,26 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     setError(null);
     setSubmitting(true);
 
-    const scheduledAt = new Date(selectedDate);
-    const [h, m] = selectedSlot.startTime.split(":").map(Number);
-    scheduledAt.setHours(h, m, 0, 0);
+    // Real slots carry their exact start from the API. Fallback slots (only
+    // when availability couldn't load) use the browser's local time.
+    let scheduledAtIso = selectedSlot.startsAt;
+    if (!scheduledAtIso) {
+      const scheduledAt = new Date(selectedDate);
+      const [h, m] = selectedSlot.startTime.split(":").map(Number);
+      scheduledAt.setHours(h, m, 0, 0);
+      scheduledAtIso = scheduledAt.toISOString();
+    }
 
     const body: Record<string, unknown> = {
       provider_id: providerId,
       service_id: serviceId,
-      scheduled_at: scheduledAt.toISOString(),
+      scheduled_at: scheduledAtIso,
       notes: notes.trim() || undefined,
       address_street: addressStreet.trim() || undefined,
       address_city: addressCity.trim() || undefined,
       address_state: addressState.trim() || undefined,
       address_zip: addressZip.trim() || undefined,
     };
-
-    // Only include availability_id if it's a real slot (not fallback)
-    if (!selectedSlot.id.startsWith("fallback-")) {
-      body.availability_id = selectedSlot.id;
-    }
 
     try {
       const res = await fetch(`${API_BASE}/api/bookings`, {
