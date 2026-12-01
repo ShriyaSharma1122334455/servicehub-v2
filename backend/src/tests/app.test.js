@@ -104,7 +104,7 @@ jest.unstable_mockModule('../config/database.js', () => ({
 const { default: app } = await import('../server.js');
 import request from 'supertest';
 import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
-import { setSupabaseClient, resetSupabaseClient } from '../middleware/authMiddleware.js';
+import { setSupabaseClient, resetSupabaseClient } from './helpers/legacyAuth.js';
 
 // ── Reset mocks between tests ─────────────────────────────────────────────
 beforeEach(() => {
@@ -132,159 +132,7 @@ describe('Health', () => {
 });
 
 // ─── 2. Auth routes ───────────────────────────────────────────────────────
-describe('Auth – /api/auth', () => {
-  it('POST /register creates a new user (201)', async () => {
-    // ✅ FIX: mock signUp (not createUser), return user + session
-    mockSignUp.mockResolvedValueOnce({
-      data: {
-        user: {
-          id: 'uuid-1',
-          email: 'test@example.com',
-          user_metadata: { role: 'customer' },
-        },
-        session: { access_token: 'fake-jwt-token' },
-      },
-      error: null,
-    });
-    mockFromResult = { data: { id: 'internal-user-1' }, error: null };
-
-    const res = await request(app).post('/api/auth/register').send({
-      email: 'newuser@example.com',
-      password: 'ValidPass1!',
-      fullName: 'Test User',
-      phone: '1234567890',
-      dob: '1990-06-15',
-      street: '123 Main St',
-      city: 'New York',
-      state: 'NY',
-      zip: '10001',
-      role: 'customer'
-    });
-
-    expect(res.statusCode).toBe(201);
-    expect(res.body.success).toBe(true);
-    expect(res.body.data).toHaveProperty('token');
-    expect(res.body.data.user).toHaveProperty('id');
-  });
-
-  it('POST /register rejects missing fields (400)', async () => {
-    const res = await request(app)
-      .post('/api/auth/register')
-      .send({ email: 'test@example.com' });
-    expect(res.statusCode).toBe(400);
-    expect(res.body.success).toBe(false);
-  });
-
-  it('POST /register rejects short password (400)', async () => {
-    const res = await request(app)
-      .post('/api/auth/register')
-      .send({ email: 'test@example.com', password: '123', fullName: 'Test' });
-    expect(res.statusCode).toBe(400);
-    expect(res.body).toHaveProperty('message');
-  });
-
-  it('POST /register rejects duplicate email (400)', async () => {
-    // ✅ FIX: mock signUp (not createUser)
-    mockSignUp.mockResolvedValueOnce({
-      data: null,
-      error: { message: 'User already registered' },
-    });
-
-    const res = await request(app).post('/api/auth/register').send({
-      email: 'dup@example.com',
-      password: 'Password123!',
-      fullName: 'Dup User',
-      role: 'customer',
-    });
-
-    expect(res.statusCode).toBe(400);
-  });
-
-
-  it('POST /login returns token for valid credentials', async () => {
-    mockSignIn.mockResolvedValueOnce({
-      data: {
-        session: { access_token: 'fake-jwt-token' },
-        user: { id: 'uuid-1', email: 'test@example.com', user_metadata: { role: 'customer' } },
-      },
-      error: null,
-    });
-    // ensurePublicUserRow: getInternalUser finds an existing profile — no upsert
-    mockFromResult = { data: { id: 'internal-user-1', role: 'customer' }, error: null };
-
-    const res = await request(app)
-      .post('/api/auth/login')
-      .send({ email: 'test@example.com', password: 'Password123!' });
-
-    expect(res.statusCode).toBe(200);
-    expect(res.body.success).toBe(true);
-    expect(res.body.data).toHaveProperty('token');
-  });
-
-  it('POST /login upserts public.users when auth user has no profile row', async () => {
-    mockSignIn.mockResolvedValueOnce({
-      data: {
-        session: { access_token: 'fake-jwt-token' },
-        user: {
-          id: 'uuid-orphan',
-          email: 'orphan@example.com',
-          user_metadata: { role: 'customer', full_name: 'Orphan User' },
-        },
-      },
-      error: null,
-    });
-
-    let fromAwaitCount = 0;
-    mockFrom.mockImplementation(() => {
-      const handler = {
-        get(target, prop) {
-          if (prop === 'then') {
-            return (resolve) => {
-              fromAwaitCount += 1;
-              if (fromAwaitCount === 1) {
-                resolve({ data: null, error: { code: 'PGRST116', message: 'not found' } });
-              } else {
-                resolve({ data: null, error: null });
-              }
-            };
-          }
-          return jest.fn().mockReturnValue(new Proxy({}, handler));
-        },
-      };
-      return new Proxy({}, handler);
-    });
-
-    const res = await request(app)
-      .post('/api/auth/login')
-      .send({ email: 'orphan@example.com', password: 'Password123!' });
-
-    expect(res.statusCode).toBe(200);
-    expect(res.body.success).toBe(true);
-    expect(fromAwaitCount).toBe(2);
-  });
-
-  it('POST /login rejects wrong password (401)', async () => {
-    mockSignIn.mockResolvedValueOnce({
-      data: {
-        user: null,
-        session: null,
-      },
-      error: { message: 'Invalid login credentials' },
-    });
-    const res = await request(app)
-      .post('/api/auth/login')
-      .send({ email: 'test@example.com', password: 'WrongPass!' });
-    expect(res.statusCode).toBe(401);
-  });
-
-  it('POST /login rejects missing fields (400)', async () => {
-    const res = await request(app)
-      .post('/api/auth/login')
-      .send({});
-
-    expect(res.statusCode).toBe(400);
-  });
-});
+// Covered in authRoutes.test.js and authFlow.integration.test.js.
 
 // ─── 3. Categories ────────────────────────────────────────────────────────
 // Now served from PostgreSQL — covered in catalogRoutes.test.js.
@@ -890,7 +738,7 @@ describe('Input validation', () => {
   it('POST /api/auth/register rejects missing fields', async () => {
     const res = await request(app).post('/api/auth/register').send({ email: 'x@x.com' });
     expect(res.statusCode).toBe(400);
-    expect(res.body).toHaveProperty('message');
+    expect(res.body).toHaveProperty('error', 'Invalid input');
   });
 
   it('Responses include Content-Type: application/json', async () => {

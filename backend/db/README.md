@@ -50,6 +50,18 @@ The SQL constraint tests roll themselves back, so they can run any time:
 psql -v ON_ERROR_STOP=1 -d servicehub_dev -f tests/0001_core_schema.test.sql
 ```
 
+## Dev accounts (from `seeds/dev_seed.sql`)
+
+Local development only. Every account uses the password **`ServiceHub-dev-2026`**.
+
+| Email | Role |
+|---|---|
+| `admin@example.com` | admin |
+| `maya.chen@example.com`, `omar.hassan@example.com`, `lena.park@example.com`, `raj.mehta@example.com` | customer |
+| `pat.rivera@example.com` (plumbing), `sam.okafor@example.com` (plumbing + electrical), `nina.lopez@example.com` (cleaning), `tom.becker@example.com` (pest control), `ivy.grant@example.com` (electrical) | provider |
+
+The 5,000 load-test providers (`loadtest_seed.sql`) have no usable password.
+
 ## Conventions
 
 - IDs: `uuidv7()` for user-generated rows; hand-assigned `smallint` for lookup tables
