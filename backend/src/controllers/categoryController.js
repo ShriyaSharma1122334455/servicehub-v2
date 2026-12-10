@@ -1,11 +1,17 @@
 import { query } from '../config/database.js';
+import { cached } from '../cache/cache.js';
 
 const CATEGORY_COLUMNS = 'id, slug, name, icon, description';
+
+// Categories almost never change, so they're cached for 10 minutes.
+const CATEGORIES_TTL_SECONDS = 600;
 
 // Get all categories
 export const getAllCategories = async (_req, res) => {
   try {
-    const { rows } = await query(`SELECT ${CATEGORY_COLUMNS} FROM categories ORDER BY name`);
+    const { value: rows, cache } = await cached('catalog:categories', CATEGORIES_TTL_SECONDS, async () =>
+      (await query(`SELECT ${CATEGORY_COLUMNS} FROM categories ORDER BY name`)).rows);
+    res.set('X-Cache', cache);
     res.json({ success: true, data: rows });
   } catch (err) {
     console.error('Error fetching categories:', err);

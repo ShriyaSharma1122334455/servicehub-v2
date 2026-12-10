@@ -2,6 +2,11 @@ import supabase from '../config/supabase.js';
 import { query } from '../config/database.js';
 import { getInternalUser, profileNotFoundResponse } from '../utils/internalUser.js';
 import { parsePagination, escapeLike } from '../utils/pagination.js';
+import { cached } from '../cache/cache.js';
+
+// The catalog plus each service's price range and provider count. A new or
+// changed offer can take up to this long to show up (see src/cache/cache.js).
+const SERVICES_TTL_SECONDS = 60;
 
 // ── Catalog reads (PostgreSQL) ────────────────────────────────────────────
 // Each catalog service is returned with its category and a summary of the
@@ -78,8 +83,13 @@ export const listServices = async (req, res) => {
     const categoryId   = /^\d+$/.test(category ?? '') ? Number(category) : null;
     const categorySlug = category && categoryId === null ? String(category) : null;
     const searchText   = search ? `%${escapeLike(String(search).trim())}%` : null;
+    const params = [categoryId, categorySlug, searchText,
+                    dollarsToCents(minPrice), dollarsToCents(maxPrice), limit, offset];
 
-    const { rows } = await query(
+    // Free-text searches are too varied to be worth caching; browsing by
+    // category is the hot path. The key holds every parameter, so different
+    // filters never share an entry.
+    const load = async () => (await query(
       `${SERVICE_SELECT}
         WHERE s.is_active
           AND ($1::smallint IS NULL OR s.category_id = $1)
@@ -89,9 +99,18 @@ export const listServices = async (req, res) => {
           AND ($5::int      IS NULL OR o.min_price_cents <= $5)
         ORDER BY c.id, s.sort_order, s.name
         LIMIT $6 OFFSET $7`,
-      [categoryId, categorySlug, searchText,
-       dollarsToCents(minPrice), dollarsToCents(maxPrice), limit, offset],
-    );
+      params,
+    )).rows;
+
+    let rows;
+    if (searchText) {
+      rows = await load();
+      res.set('X-Cache', 'BYPASS');
+    } else {
+      const result = await cached(`catalog:services:${JSON.stringify(params)}`, SERVICES_TTL_SECONDS, load);
+      rows = result.value;
+      res.set('X-Cache', result.cache);
+    }
 
     return res.json({ success: true, count: rows.length, page, limit, data: rows });
   } catch (err) {
@@ -108,12 +127,16 @@ export const getService = async (req, res) => {
       return res.status(404).json({ success: false, error: 'Service not found' });
     }
 
-    const { rows } = await query(`${SERVICE_SELECT} WHERE s.id = $1`, [id]);
-    if (rows.length === 0) {
+    // Unknown IDs are cached too (as null), so repeated requests for a
+    // missing service don't each reach the database.
+    const { value: service, cache } = await cached(`catalog:service:${id}`, SERVICES_TTL_SECONDS, async () =>
+      (await query(`${SERVICE_SELECT} WHERE s.id = $1`, [id])).rows[0] ?? null);
+    res.set('X-Cache', cache);
+    if (!service) {
       return res.status(404).json({ success: false, error: 'Service not found' });
     }
 
-    res.json({ success: true, data: rows[0] });
+    res.json({ success: true, data: service });
   } catch (err) {
     console.error('getService error:', err);
     res.status(500).json({ success: false, error: 'Failed to fetch service' });

@@ -1,6 +1,11 @@
 import supabase from '../config/supabase.js';
 import { query } from '../config/database.js';
 import { parsePagination } from '../utils/pagination.js';
+import { cached } from '../cache/cache.js';
+
+// Provider lists include ratings, which change when a review is posted, so
+// they're kept for a shorter time than the rest of the catalog.
+const PROVIDERS_TTL_SECONDS = 30;
 
 export const getProvider = async (req, res) => {
   try {
@@ -91,7 +96,8 @@ export const getProvidersByService = async (req, res) => {
     }
     const { page, limit, offset } = parsePagination(req.query);
 
-    const { rows } = await query(
+    const cacheKey = `catalog:providers:${serviceId}:${limit}:${offset}`;
+    const { value: rows, cache } = await cached(cacheKey, PROVIDERS_TTL_SECONDS, async () => (await query(
       `SELECT p.user_id AS id,
               p.business_name,
               p.rating_count,
@@ -113,8 +119,9 @@ export const getProvidersByService = async (req, res) => {
         ORDER BY ps.price_cents, p.rating_count DESC, p.user_id
         LIMIT $2 OFFSET $3`,
       [serviceId, limit, offset],
-    );
+    )).rows);
 
+    res.set('X-Cache', cache);
     return res.json({ success: true, count: rows.length, page, limit, data: rows });
 
   } catch (err) {

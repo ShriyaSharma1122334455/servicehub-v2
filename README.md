@@ -78,7 +78,7 @@ What works on the rebuilt stack today, and what is being moved over.
 | Area | Status |
 |---|---|
 | Database: 21-table PostgreSQL schema, migrations, seed data | ✅ Done |
-| Docker: Postgres + backend, production image | ✅ Done |
+| Docker: Postgres + Redis + backend, production image | ✅ Done |
 | Authentication: register, login, refresh, logout (own JWT + sessions) | ✅ Done |
 | Frontend login, registration and session restore on the new auth | ✅ Done |
 | Catalog & search: categories, services, providers by service (API + pages) | ✅ Done |
@@ -87,13 +87,15 @@ What works on the rebuilt stack today, and what is being moved over.
 | Booking status: accept, decline, complete, cancel (API + provider screen) | ✅ Done |
 | Customer & provider dashboards | ✅ Done |
 | Load testing: k6 + nginx load balancer, failover | ✅ Done ([results](loadtest/RESULTS.md)) |
+| Redis: rate limits shared by all instances, catalog cache (app keeps working if Redis is down) | ✅ Done |
 | Reviews | 🔄 Next |
 | Provider profiles and offers management | 🔜 After reviews |
 | AI damage assessment (VDA service) | 🔜 Being connected |
+| Search bar, live booking timeline, photo-based quotes, calendar | 🔜 Planned ([roadmap](docs/roadmap.md)) |
 | Deployment (live demo) | 🔜 Planned for Dec 2026 |
 | Identity verification pipeline, complaints, payments, chatbot | ⏳ After the core flow |
 
-Routes not yet listed as done still run the original Supabase code and won't work until they're moved over.
+Routes not yet listed as done still run the original Supabase code and won't work until they're moved over. The full plan and timeline to the grant deadline is in [`docs/roadmap.md`](docs/roadmap.md).
 
 ---
 
@@ -216,7 +218,7 @@ VITE_API_BASE_URL=http://localhost:3000
 ### 3. Start the database and load the schema
 
 ```bash
-docker compose up -d postgres
+docker compose up -d postgres redis
 cd backend
 npm install
 npm run db:reset
@@ -250,7 +252,7 @@ npm test
 npm run lint
 ```
 
-The database integration tests run against the Docker database and are skipped if `DATABASE_URL` isn't set. Some of them check exact numbers from the sample data, so run `npm run db:reset` first if you've been clicking around in the app. Test files run one at a time (`--runInBand`) so they can't interfere with each other.
+The database integration tests run against the Docker database and are skipped if `DATABASE_URL` isn't set. Some of them check exact numbers from the sample data, so run `npm run db:reset` first if you've been clicking around in the app. Test files run one at a time (`--runInBand`) so they can't interfere with each other. The Redis integration tests need `TEST_REDIS_URL=redis://localhost:6379` (with `docker compose up -d redis`) and are skipped without it.
 
 ### Load test
 
@@ -263,6 +265,7 @@ See [`loadtest/README.md`](loadtest/README.md).
 | [`backend/docs/schema-design.md`](backend/docs/schema-design.md) | Every table, column and design decision |
 | [`backend/db/README.md`](backend/db/README.md) | Migrations, seeds, dev accounts, conventions |
 | [`loadtest/RESULTS.md`](loadtest/RESULTS.md) | Load-test method and results |
+| [`docs/roadmap.md`](docs/roadmap.md) | Pending work and timeline to the Dec 31 deadline |
 | [`CHANGELOG.md`](CHANGELOG.md) | Short list of changes, one entry per pull request |
 | [`docs/learning-log.md`](docs/learning-log.md) | What was built, why, and what was learned |
 

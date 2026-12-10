@@ -18,6 +18,24 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  # Shared state for all API instances: rate-limit counters and the catalog
+  # cache. Nothing here is the source of truth, so no volume: a restart
+  # empties it and the app refills it from Postgres.
+  redis:
+    image: redis:8-alpine
+    container_name: servicehub-redis
+    # Keep at most 64 MB; when full, evict the least-recently-used keys that
+    # have a TTL (cache entries, rate-limit counters) rather than erroring.
+    command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "volatile-lru", "--save", "", "--appendonly", "no"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   backend:
     build:
       context: ./backend
@@ -30,6 +48,7 @@ services:
       NODE_ENV: development
       PORT: 3000
       DATABASE_URL: postgres://servicehub:servicehub_dev_password@postgres:5432/servicehub_dev
+      REDIS_URL: redis://redis:6379
     ports:
       - "3000:3000"
     volumes:
@@ -37,6 +56,8 @@ services:
       - ./backend/db:/app/db:ro
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   # ── Load testing (only with --profile loadtest) ─────────────────────────────
@@ -55,6 +76,7 @@ services:
       PORT: 3000
       DATABASE_URL: postgres://servicehub:servicehub_dev_password@postgres:5432/servicehub_dev
       DB_POOL_MAX: 10
+      REDIS_URL: redis://redis:6379
       TRUST_PROXY: 1     # nginx sits in front; rate limits use the real client IP
       # The browse test never calls the damage-assessment service; blank means
       # "not configured", so production startup checks skip it.
@@ -69,6 +91,8 @@ services:
           memory: 512M
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   lb:

@@ -7,6 +7,8 @@ import morgan from 'morgan';
 import cookieParser from 'cookie-parser';
 import rateLimit from 'express-rate-limit';
 import { checkDatabaseConnection, closePool } from './config/database.js';
+import { redisStatus, closeRedis } from './config/redis.js';
+import { rateLimitStore } from './middleware/rateLimitStore.js';
 import { validateVdaServiceConfig, validateVdaAuthConfig } from './config/vdaServiceConfig.js';
 import { startReminderCron } from './services/reminderService.js';
 import { startAutoCompleteCron } from './services/autoCompleteService.js';
@@ -49,7 +51,12 @@ if (process.env.NODE_ENV !== 'test') {
 }
 
 // ── Rate limiters ─────────────────────────────────────────────────────────
+// Counters live in Redis so every API instance shares them (one instance
+// counting alone would let a client make N× the attempts behind N instances).
+// See src/middleware/rateLimitStore.js for what happens when Redis is down.
+
 const loginLimiter = rateLimit({
+  store:          rateLimitStore('login'),
   windowMs:       15 * 60 * 1000,   // 15 minutes
   max:            10,
   standardHeaders: true,
@@ -58,6 +65,7 @@ const loginLimiter = rateLimit({
 });
 
 const registerLimiter = rateLimit({
+  store:          rateLimitStore('register'),
   windowMs:       2 * 60 * 1000,    // 2 minutes
   max:            5,
   standardHeaders: true,
@@ -66,6 +74,7 @@ const registerLimiter = rateLimit({
 });
 
 const refreshLimiter = rateLimit({
+  store:          rateLimitStore('refresh'),
   windowMs:       15 * 60 * 1000,   // 15 minutes
   max:            60,                // a normal tab refreshes ~4 times an hour
   standardHeaders: true,
@@ -74,6 +83,7 @@ const refreshLimiter = rateLimit({
 });
 
 const chatbotLimiter = rateLimit({
+  store:          rateLimitStore('chatbot'),
   windowMs:       60 * 1000,        // 1 minute
   max:            20,                // headroom under Groq's 30/min free tier
   standardHeaders: true,
@@ -148,9 +158,12 @@ app.get('/api/health', async (_req, res) => {
     return res.status(503).json({ status: 'shutting_down', timestamp: new Date().toISOString() });
   }
   const db = await checkDatabaseConnection();
+  // Redis being down doesn't fail the check: the app keeps working without it
+  // (see src/config/redis.js), so the load balancer should keep this instance.
   res.status(db.ok ? 200 : 503).json({
     status:    db.ok ? 'healthy' : 'unhealthy',
     database:  db.ok ? 'up' : 'down',
+    redis:     redisStatus(),
     timestamp: new Date().toISOString(),
   });
 });
@@ -185,7 +198,7 @@ const shutdown = (signal) => {
   // Stop accepting new connections. The callback runs once every open
   // connection has closed.
   server.close(async () => {
-    await closePool();
+    await Promise.all([closePool(), closeRedis()]);
     console.log('✅ Shutdown complete');
     process.exit(0);
   });
