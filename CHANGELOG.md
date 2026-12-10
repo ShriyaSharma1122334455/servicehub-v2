@@ -3,6 +3,20 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#12] Redis: shared rate limits and catalog cache — 2026-12-10
+- **Fixed** rate limits being counted separately by each API instance (behind 3 instances a
+  client got 3× the login attempts, and a restart reset every count). Counters now live in
+  Redis, shared by all instances.
+- **Added** a catalog cache: categories (10 min), services (60 s), providers per service (30 s).
+  Responses carry `X-Cache: HIT | MISS | BYPASS`. Free-text searches aren't cached.
+- **Redis is optional at runtime:** if it's down, rate limits fall back to per-instance memory
+  and the cache is skipped; the app reconnects by itself. `/api/health` reports `redis`.
+- **Added** Redis to Docker Compose (64 MB, evicts least-recently-used keys with a TTL, no
+  persistence) for both the dev backend and the load-test instances.
+- **Added** `docs/roadmap.md`: pending work and timeline to the Dec 31 deadline.
+- **Tests:** 10 new (cache hit/miss/TTL/invalidation, two instances sharing one counter,
+  fallback without Redis). Full suite: 203/203.
+
 ## [#11] Dashboards and provider booking screens — 2026-12-01
 - **Rewrote** `GET /api/dashboard/customer` on PostgreSQL: stats (upcoming, awaiting provider,
   completed, cancelled incl. declined, scheduled spend) and a filtered/searchable list.

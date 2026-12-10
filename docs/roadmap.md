@@ -1,0 +1,90 @@
+# Roadmap to the GitHub Microgrant deadline (2026-12-31)
+
+Agreed on 2026-12-09. What the grant needs: a public repo, a **live deployment**, a
+2–3 min demo video, a DEV.to post, and LinkedIn/X posts.
+
+**Approach:** grow the system one piece at a time, and add each piece because a problem or a
+measurement calls for it, never just to have it on the list. Every step is its own PR:
+problem → measurement before → change → measurement after.
+
+## Pending
+
+### Foundations (system design)
+- [ ] **Redis**: rate limits shared by every instance (each instance counted on its own
+      before this), plus a catalog cache. *In progress: `feat/redis`*
+- [ ] **Queue + worker**: drain the outbox, with retries and a dead-letter queue
+      (SQS-style; BullMQ/Redis locally)
+- [ ] **Hardening**: deadlock and serialization retries, idempotency keys, security headers,
+      CORS allowlist
+- [ ] **Cleanup**: hide or remove the features still on Supabase (chatbot, complaints, ID
+      verification, reminders, password reset, test routes); delete `update-readme.yml`
+- [ ] **CI**: GitHub Actions running lint and tests on every PR
+
+### Core flow
+- [ ] **Reviews**: rate a completed booking; the rating shows on the provider
+- [ ] **VDA in Docker**, connected to the backend
+
+### Features
+- [ ] **Search bar + filters**: Postgres full-text + trigram fuzzy matching; filter by price,
+      rating, "available today"
+- [ ] **"Next available"** on provider cards
+- [ ] **Photo-based quote**: VDA analyzes the customer's photos in the background; the provider
+      sees the assessment before accepting
+- [ ] **Live booking timeline**: *On the way* and *In progress* steps, pushed live (Redis
+      pub/sub + Server-Sent Events)
+- [ ] **Book again**
+- [ ] **Job details + price estimate**: per-service details (rooms, connections…) as validated
+      `jsonb`
+- [ ] **Provider week calendar**
+
+### Ship
+- [ ] **Deployment**: database, Redis, backend, worker, frontend, VDA
+- [ ] **Load test re-run** with Redis before/after numbers
+- [ ] **`docs/system-design.md`**: architecture, plus "how it scales"
+- [ ] **Polish + demo seed data**
+
+### Grant deliverables
+- [ ] Demo video (2–3 min)
+- [ ] DEV.to post
+- [ ] LinkedIn and X posts
+
+## Timeline
+
+| Dates | Work | Notes |
+|---|---|---|
+| Dec 9–10 | Redis · cleanup · CI | CI first, so it checks every later PR |
+| Dec 11 | Reviews | |
+| Dec 12–13 | Search bar + filters + "Next available" | |
+| Dec 14–15 | **First deployment (core)** | Early, so hosting surprises leave time to fix |
+| Dec 16 | Queue + worker | |
+| Dec 17–18 | VDA in Docker + photo-based quote | |
+| Dec 19–20 | Live booking timeline | |
+| Dec 21 | Book again + job details / price estimate | |
+| Dec 22–23 | Provider week calendar | ✂️ Cut line: first to drop if behind |
+| Dec 24 | Hardening + security pass | |
+| Dec 25 | Buffer | |
+| Dec 26 | Load test re-run + system design doc | |
+| Dec 27 | Polish, demo seed · **Feature freeze** | |
+| Dec 28 | Video script and recording | |
+| Dec 29 | DEV.to post | |
+| Dec 30 | LinkedIn/X posts · final checks | Buffer |
+| Dec 31 | **Submit** | |
+
+**If behind, cut in this order:** calendar → price estimate → book again. Deployment, the
+video and the posts are fixed.
+
+## Considered and left out (on purpose)
+
+These go into `docs/system-design.md` as "what we'd add, and at what point", rather than
+being built now:
+
+| Idea | Why not now | When it would make sense |
+|---|---|---|
+| Elasticsearch | ~100 services; Postgres full-text + `pg_trgm` covers fuzzy search, and a GIN index is already an inverted index | Millions of documents, or synonyms/relevance tuning beyond Postgres. A stretch goal if ahead of schedule |
+| MongoDB for job details | Postgres `jsonb` stores the same shape and keeps booking + details in one ACID transaction | — |
+| Cassandra for locations | Even 10k providers at one update/5 s is ~2k writes/s; Redis GEO with a TTL fits "latest position" | Keeping full location history at very high write rates |
+| Neo4j for recommendations | "Customers who booked X also booked Y" is one SQL query | Multi-hop graph queries over real user data |
+| Sharding | Data fits on one node many times over | Region-based sharding once a single primary can't keep up |
+| Partitioning `booking_events` | A few thousand rows | Monthly partitions once the table reaches tens of millions of rows |
+| OTP login | Password login already exists; OTP needs an email/SMS provider | Reuse for password reset |
+| Chat, GPS map tracking | Biggest features; the live timeline covers most of the "feels alive" effect | After the grant |

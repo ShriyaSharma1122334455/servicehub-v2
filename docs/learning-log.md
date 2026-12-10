@@ -329,3 +329,52 @@ Full suite 193/193.
 **Demo flow checked in the browser:** Maya's dashboard → Maya books Drain cleaning with Pat →
 Pat's dashboard shows 1 pending → Pat accepts → Pat marks it completed. The database history
 log shows every step and who did it (Maya Chen, Pat Rivera, Pat Rivera).
+
+## 2026-12-10 — Redis: shared rate limits and catalog cache (branch `feat/redis`)
+
+**Problem.** The login, register and refresh rate limits were counted in each API process's
+memory. With 3 instances behind the load balancer, a client could make 3× the allowed login
+attempts (each instance only saw a third of them), and every restart or deploy reset the
+counts. Also, every catalog page view ran the same SQL again, though the catalog barely changes.
+
+**What changed:**
+
+| Piece | File | Change |
+|---|---|---|
+| Redis client | `backend/src/config/redis.js` | one client per process, connects in the background, reconnects with backoff |
+| Rate-limit store | `backend/src/middleware/rateLimitStore.js` | counts in Redis; falls back to memory if Redis is down |
+| Cache helper | `backend/src/cache/cache.js` | `cached(key, ttl, load)` and `invalidate(prefix)` |
+| Catalog endpoints | `categoryController.js`, `serviceController.js`, `providerController.js` | wrapped in `cached()`, send `X-Cache` |
+| Docker | `compose.yaml` | `redis` service; backend and load-test instances get `REDIS_URL` |
+| Health | `backend/src/server.js` | `/api/health` reports `redis: up / down / disabled` |
+
+**Concepts worth remembering:**
+- **Stateless instances need shared state somewhere.** Scaling out only works if any
+  instance can serve any request. Tokens already made auth stateless; the rate-limit counters
+  were the state left in memory. Redis is the shared place for small, short-lived state.
+- **Cache-aside (read-through):** look in Redis → on a miss, query Postgres and store the
+  result with a TTL. The TTL is the most stale the data can be; `invalidate()` clears it early
+  when something changes. Cache only what is the same for everyone and fine to be a little stale.
+- **Choose how it fails.** If Redis is down, a rate limiter can fail closed (block everyone,
+  so no one can log in) or fail open (no limit at all). We picked a third option: fall back to
+  the per-instance memory counter. It's weaker, but still a limit. The cache treats any Redis
+  error as a miss.
+- **Don't let a dead dependency hang requests.** `disableOfflineQueue` makes Redis commands
+  fail at once while disconnected, instead of queueing until Redis comes back, so the fallback
+  kicks in immediately.
+- **Health check ≠ every dependency.** Redis down doesn't make the instance unhealthy (the app
+  still works), so the load balancer keeps it. Postgres down does.
+- **Eviction policy:** `maxmemory 64mb` + `volatile-lru` makes Redis drop the least-recently-used
+  keys that have an expiry when full, instead of refusing writes. Everything we store has one.
+- **`SCAN`, not `KEYS`:** `KEYS` blocks Redis while it lists everything; `SCAN` walks in batches.
+
+**Testing:** `redis.integration.test.js` (needs `TEST_REDIS_URL`): miss then hit, TTL, cached
+nulls, invalidation, and **two separate Express apps sharing one counter**, alternating
+requests like a round-robin load balancer, where the 4th is blocked (with memory counters all 4
+would pass). `redisFallback.test.js`: without Redis the cache is bypassed and limits still
+apply. Full suite 203/203.
+
+**Checked by hand on the running containers:** second `/api/categories` call is a HIT; the
+login counter appears in Redis as `rl:login:<ip>`. With Redis stopped, health said
+`redis: down`, catalog answered from Postgres (BYPASS, 10 ms), login still worked. Restarting
+Redis, the backend reconnected by itself within seconds.
