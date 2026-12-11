@@ -82,13 +82,10 @@ describe('Health', () => {
 
 // ─── 4. Providers ─────────────────────────────────────────────────────────
 describe('Providers – /api/providers', () => {
-  it('GET / returns provider list', async () => {
-    mockFromResult = { data: [], error: null };
-
+  it('GET / is switched off until search moves to PostgreSQL (501)', async () => {
     const res = await request(app).get('/api/providers');
-    expect(res.statusCode).toBe(200);
-    expect(res.body.success).toBe(true);
-    expect(res.body).toHaveProperty('pagination');
+    expect(res.statusCode).toBe(501);
+    expect(res.body.error).toBe('NOT_AVAILABLE');
   });
 
   it('GET /:id returns 404 for non-existent provider', async () => {

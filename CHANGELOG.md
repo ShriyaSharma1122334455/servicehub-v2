@@ -3,6 +3,22 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#13] Switch off unfinished features + CI — 2026-12-11
+- **Switched off** features still on the old Supabase code: chatbot, complaints, ID
+  verification, addresses, profile editing, role switching, admin user list, service
+  create/update/delete, provider list/search. Their API answers `501 NOT_AVAILABLE` instead of
+  failing with a 500; role checks still run first. The old code stays for later.
+- **Hidden in the UI** via `frontend/src/lib/features.ts`: chat bubble, Support button,
+  /verify, /profile/edit, "Forgot password?" and /reset-password.
+- **Removed** the `/api/test` reminder routes; the reminder and auto-complete cron jobs are
+  off until they move to the queue worker.
+- **Fixed** Jest never exiting after the test run: `server.js` no longer listens on a port when
+  imported by tests.
+- **Rewrote CI** (`.github/workflows/ci.yml`): backend lint + tests against real Postgres 18
+  and Redis, frontend lint + type-check + build, VDA tests. No secrets needed.
+- **Tests:** 7 tests of switched-off Supabase endpoints replaced by 3 that check the 501 and the
+  role check. Full suite: 199/199, and Jest exits by itself (52 s).
+
 ## [#12] Redis: shared rate limits and catalog cache — 2026-12-10
 - **Fixed** rate limits being counted separately by each API instance (behind 3 instances a
   client got 3× the login attempts, and a restart reset every count). Counters now live in

@@ -6,12 +6,12 @@
  *
  * Fixes verified:
  *  A-01 (moved — bookings are now tested against the real database in bookings.integration.test.js)
- *  A-02  CRIT-02 — updateService / deleteService ownership check (UT-SVC-03)
+ *  A-02  CRIT-02 — service writes (now switched off: 501, role check still first)
  *  A-03  CRIT-03 — admin guard on listUsers / getUser (SEC-06)
  *  A-04 (moved — bookings are now tested against the real database in bookings.integration.test.js)
  *  A-05 (moved — bookings are now tested against the real database in bookings.integration.test.js)
- *  A-06  CRIT-06 — Supabase auth metadata sync on role upgrade (INT-AUTH-05)
- *  A-07  HIGH-03 — req.body whitelist in updateService (SEC-11)
+ *  A-06  (removed — role switching is switched off until it moves to PostgreSQL)
+ *  A-07  (removed — tested the switched-off updateService)
  *  A-08 (moved — bookings are now tested against the real database in bookings.integration.test.js)
  *  A-09  HIGH-04 — POST /auth/register rate-limited (SEC-24)
  *  A-10  (removed — tested the Supabase auth client, replaced by our own JWT auth)
@@ -132,11 +132,6 @@ function mockAs(role) {
   });
 }
 
-function queue(...items) { supabaseQueue.push(...items); }
-
-// ── Fixtures ──────────────────────────────────────────────────────────────
-const INTERNAL_PROVIDER  = { id: 'user-prov-1', role: 'provider' };
-
 // ── Global cleanup ────────────────────────────────────────────────────────
 beforeEach(() => {
   jest.clearAllMocks();
@@ -149,59 +144,30 @@ afterEach(() => { resetSupabaseClient(); });
 afterAll(()  => { resetSupabaseClient(); });
 
 // ═════════════════════════════════════════════════════════════════════════════
-// A-02 · CRIT-02 — updateService / deleteService ownership
+// A-02 / A-07 · Service writes — now switched off
+// The old create/update/delete-service code used Supabase. On the new schema
+// providers make offers on a shared catalog instead, so these endpoints answer
+// 501 until offers management is built. The role check still runs first.
 // ═════════════════════════════════════════════════════════════════════════════
-describe('A-02 · updateService — ownership check', () => {
-  it('returns 403 when provider updates another provider\'s service', async () => {
+describe('A-02 · service writes — disabled (501), still provider-only', () => {
+  it('PUT /api/services/:id returns 501 for a provider', async () => {
     mockAs('provider');
-    queue(
-      { data: INTERNAL_PROVIDER, error: null },
-      { data: { id: 'prov-1' }, error: null },
-      { data: null, error: null },               // update → 0 rows
-      { data: { id: 'svc-2' }, error: null },    // exists → belongs to another
-    );
     const res = await request(app)
-      .put('/api/services/svc-2').set('Authorization', 'Bearer tok').send({ name: 'Hack' });
-    expect(res.statusCode).toBe(403);
-    expect(res.body.error).toMatch(/forbidden/i);
+      .put('/api/services/svc-1').set('Authorization', 'Bearer tok').send({ name: 'x' });
+    expect(res.statusCode).toBe(501);
+    expect(res.body.error).toBe('NOT_AVAILABLE');
   });
 
-  it('returns 200 when provider updates their own service', async () => {
+  it('DELETE /api/services/:id returns 501 for a provider', async () => {
     mockAs('provider');
-    queue(
-      { data: INTERNAL_PROVIDER, error: null },
-      { data: { id: 'prov-1' }, error: null },
-      { data: { id: 'svc-1', name: 'Updated', provider_id: 'prov-1' }, error: null },
-    );
-    const res = await request(app)
-      .put('/api/services/svc-1').set('Authorization', 'Bearer tok').send({ name: 'Updated' });
-    expect(res.statusCode).toBe(200);
-    expect(res.body.data.name).toBe('Updated');
-  });
-});
-
-describe('A-02 · deleteService — ownership check', () => {
-  it('returns 403 when provider deletes another provider\'s service', async () => {
-    mockAs('provider');
-    queue(
-      { data: INTERNAL_PROVIDER, error: null },
-      { data: { id: 'prov-1' }, error: null },
-      { data: [], error: null },                       // delete → 0 rows
-      { data: { id: 'svc-other' }, error: null },      // exists → belongs to another
-    );
-    const res = await request(app).delete('/api/services/svc-other').set('Authorization', 'Bearer tok');
-    expect(res.statusCode).toBe(403);
-  });
-
-  it('returns 200 when provider deletes their own service', async () => {
-    mockAs('provider');
-    queue(
-      { data: INTERNAL_PROVIDER, error: null },
-      { data: { id: 'prov-1' }, error: null },
-      { data: [{ id: 'svc-1' }], error: null },
-    );
     const res = await request(app).delete('/api/services/svc-1').set('Authorization', 'Bearer tok');
-    expect(res.statusCode).toBe(200);
+    expect(res.statusCode).toBe(501);
+  });
+
+  it('a customer is still rejected with 403 before reaching it', async () => {
+    mockAs('customer');
+    const res = await request(app).delete('/api/services/svc-1').set('Authorization', 'Bearer tok');
+    expect(res.statusCode).toBe(403);
   });
 });
 
@@ -221,11 +187,10 @@ describe('A-03 · listUsers — admin guard', () => {
     expect(res.statusCode).toBe(403);
   });
 
-  it('returns 200 for admin JWT', async () => {
+  it('returns 501 for admin JWT (user list not moved to PostgreSQL yet)', async () => {
     mockAs('admin');
-    queue({ data: [], error: null });
     const res = await request(app).get('/api/users').set('Authorization', 'Bearer tok');
-    expect(res.statusCode).toBe(200);
+    expect(res.statusCode).toBe(501);
   });
 });
 
@@ -234,78 +199,6 @@ describe('A-03 · getUser — admin guard', () => {
     mockAs('customer');
     const res = await request(app).get('/api/users/some-id').set('Authorization', 'Bearer tok');
     expect(res.statusCode).toBe(403);
-  });
-});
-
-// ═════════════════════════════════════════════════════════════════════════════
-// A-06 · CRIT-06 — Supabase auth metadata sync on role upgrade
-// ═════════════════════════════════════════════════════════════════════════════
-describe('A-06 · updateUserRole — auth metadata sync', () => {
-  it('calls auth.admin.updateUserById and returns requiresReauth: true', async () => {
-    mockAs('customer');
-    queue(
-      { data: { id: 'user-cust-1', role: 'customer' }, error: null },
-      { data: { id: 'user-cust-1', role: 'provider', full_name: 'Test', email: 'c@test.com', avatar_url: null }, error: null },
-      { data: { id: 'prov-new', business_name: 'Test', description: '', rating_avg: 0, rating_count: 0 }, error: null },
-    );
-    const res = await request(app)
-      .put('/api/users/me/role').set('Authorization', 'Bearer tok').send({ role: 'provider' });
-    expect(res.statusCode).toBe(200);
-    expect(res.body.requiresReauth).toBe(true);
-    expect(mockAdminUpdateUser).toHaveBeenCalledWith(
-      'auth-customer-1',
-      { user_metadata: { role: 'provider' } },
-    );
-  });
-
-  it('returns 400 when a provider tries to re-upgrade', async () => {
-    mockAs('customer');
-    queue({ data: { id: 'user-prov-1', role: 'provider' }, error: null });
-    const res = await request(app)
-      .put('/api/users/me/role').set('Authorization', 'Bearer tok').send({ role: 'provider' });
-    expect(res.statusCode).toBe(400);
-    expect(res.body.error).toMatch(/only customers/i);
-  });
-});
-
-// ═════════════════════════════════════════════════════════════════════════════
-// A-07 · HIGH-03 — req.body whitelist (mass-assignment prevention)
-// ═════════════════════════════════════════════════════════════════════════════
-describe('A-07 · updateService — provider_id cannot be injected', () => {
-  it('strips provider_id from the DB update payload', async () => {
-    mockAs('provider');
-
-    const updatePayloads = [];
-    mockFrom = jest.fn((table) => {
-      const handler = {
-        get(_, prop) {
-          if (prop === 'update' && table === 'services') {
-            return (payload) => { updatePayloads.push(payload); return new Proxy({}, handler); };
-          }
-          if (prop === 'then') {
-            return (resolve) => { resolve(supabaseQueue.shift() ?? { data: null, error: null }); };
-          }
-          return jest.fn().mockReturnValue(new Proxy({}, handler));
-        },
-      };
-      return new Proxy({}, handler);
-    });
-
-    queue(
-      { data: INTERNAL_PROVIDER, error: null },
-      { data: { id: 'prov-1' }, error: null },
-      { data: { id: 'svc-1', name: 'Legit', provider_id: 'prov-1' }, error: null },
-    );
-
-    await request(app)
-      .put('/api/services/svc-1').set('Authorization', 'Bearer tok')
-      .send({ name: 'Legit', provider_id: 'evil-uuid' });
-
-    mockFrom = jest.fn(() => makeChainProxy());   // restore
-
-    expect(updatePayloads[0]).toBeDefined();
-    expect(updatePayloads[0].provider_id).toBeUndefined();
-    expect(updatePayloads[0].name).toBe('Legit');
   });
 });
 

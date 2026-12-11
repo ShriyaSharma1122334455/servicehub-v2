@@ -10,15 +10,15 @@ problem → measurement before → change → measurement after.
 ## Pending
 
 ### Foundations (system design)
-- [ ] **Redis**: rate limits shared by every instance (each instance counted on its own
-      before this), plus a catalog cache. *In progress: `feat/redis`*
+- [x] **Redis**: rate limits shared by every instance (each instance counted on its own
+      before this), plus a catalog cache. *Done: #12*
 - [ ] **Queue + worker**: drain the outbox, with retries and a dead-letter queue
       (SQS-style; BullMQ/Redis locally)
 - [ ] **Hardening**: deadlock and serialization retries, idempotency keys, security headers,
       CORS allowlist
-- [ ] **Cleanup**: hide or remove the features still on Supabase (chatbot, complaints, ID
+- [x] **Cleanup**: hide or remove the features still on Supabase (chatbot, complaints, ID
       verification, reminders, password reset, test routes); delete `update-readme.yml`
-- [ ] **CI**: GitHub Actions running lint and tests on every PR
+- [x] **CI**: GitHub Actions running lint and tests on every PR
 
 ### Core flow
 - [ ] **Reviews**: rate a completed booking; the rating shows on the provider
