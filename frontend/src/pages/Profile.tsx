@@ -20,6 +20,7 @@ import {
 } from "../components/VerificationBadge";
 import { refreshSession } from "../lib/session";
 import { VerificationDetailsModal } from "../components/VerificationDetailsModal";
+import { features } from "../lib/features";
 
 interface Review {
   id: string;
@@ -547,11 +548,11 @@ export const Profile: React.FC<ProfileProps> = ({
                         (data as BackendUser).verificationStatus ||
                         "unverified") as VerificationStatusType
                     }
-                    onClick={() => setShowVerificationModal(true)}
+                    onClick={features.verification ? () => setShowVerificationModal(true) : undefined}
                   />
                 </div>
               </div>
-              {profileId === "me" && (
+              {profileId === "me" && features.editProfile && (
                 <button
                   onClick={() => onNavigate("/profile/edit")}
                   aria-label="Edit profile"
@@ -1037,7 +1038,7 @@ export const Profile: React.FC<ProfileProps> = ({
                 </div>
               )}
 
-              {profileId === "me" &&
+              {profileId === "me" && features.verification &&
                 ["unverified", "pending"].includes(
                   ((data as BackendProvider).verificationStatus ||
                     (data as BackendUser).verificationStatus ||
@@ -1058,11 +1059,13 @@ export const Profile: React.FC<ProfileProps> = ({
           </div>
         </div>
 
-        <VerificationDetailsModal
-          userId={data.id || profileId}
-          isOpen={showVerificationModal}
-          onClose={() => setShowVerificationModal(false)}
-        />
+        {features.verification && (
+          <VerificationDetailsModal
+            userId={data.id || profileId}
+            isOpen={showVerificationModal}
+            onClose={() => setShowVerificationModal(false)}
+          />
+        )}
       </div>
     </div>
   );

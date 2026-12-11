@@ -10,21 +10,15 @@ import { checkDatabaseConnection, closePool } from './config/database.js';
 import { redisStatus, closeRedis } from './config/redis.js';
 import { rateLimitStore } from './middleware/rateLimitStore.js';
 import { validateVdaServiceConfig, validateVdaAuthConfig } from './config/vdaServiceConfig.js';
-import { startReminderCron } from './services/reminderService.js';
-import { startAutoCompleteCron } from './services/autoCompleteService.js';
 import categoryRoutes from './routes/categoryRoutes.js';
 import serviceRoutes from './routes/serviceRoutes.js';
 import profileRoutes from './routes/profileRoutes.js';
 import providerRoutes from './routes/providerRoutes.js';
 import bookingRoutes from './routes/bookingRoutes.js';
-import complaintRoutes from './routes/complaintRoutes.js';
-import chatbotRoutes from './routes/chatbotRoutes.js';
 import reviewRoutes from './routes/reviewRoutes.js';
 import authRoutes from './routes/authRoutes.js';
-import verificationRoutes from './routes/verificationRoutes.js';
-import addressRoutes from './routes/addressRoutes.js';
 import availabilityRoutes from './routes/availabilityRoutes.js';
-import testRoutes        from './routes/testRoutes.js';
+import { notAvailable } from './middleware/notAvailable.js';
 import assessmentRoutes  from './routes/assessmentRoutes.js';
 import dashboardRoutes   from './routes/dashboardRoutes.js';
 
@@ -46,8 +40,8 @@ if (process.env.NODE_ENV !== 'test') {
   });
   validateVdaServiceConfig();
   validateVdaAuthConfig();
-  startReminderCron();
-  startAutoCompleteCron();
+  // The booking-reminder and auto-complete jobs still use the old Supabase
+  // code, so they're off until they move to the queue worker (docs/roadmap.md).
 }
 
 // ── Rate limiters ─────────────────────────────────────────────────────────
@@ -82,14 +76,6 @@ const refreshLimiter = rateLimit({
   message:        { success: false, error: 'Too many session refreshes. Please log in again later.' },
 });
 
-const chatbotLimiter = rateLimit({
-  store:          rateLimitStore('chatbot'),
-  windowMs:       60 * 1000,        // 1 minute
-  max:            20,                // headroom under Groq's 30/min free tier
-  standardHeaders: true,
-  legacyHeaders:  false,
-  message:        { success: false, error: 'Too many chatbot messages. Please wait a moment.' },
-});
 
 // ── Security & utility middleware ─────────────────────────────────────────
 app.use(helmet());
@@ -123,7 +109,6 @@ app.use((_req, res, next) => {
 app.use('/api/auth/login',    loginLimiter);
 app.use('/api/auth/register', registerLimiter);   // ← A-09: new
 app.use('/api/auth/refresh', refreshLimiter);
-app.use('/api/chatbot/message', chatbotLimiter);  // ← SER-AI: protect Groq quota
 
 // ── API routes ────────────────────────────────────────────────────────────
 app.use('/api/auth',         authRoutes);
@@ -133,17 +118,13 @@ app.use('/api/services',     serviceRoutes);
 app.use('/api/providers',    providerRoutes);
 app.use('/api/bookings',     bookingRoutes);
 app.use('/api/dashboard',    dashboardRoutes);
-app.use('/api/chatbot',      chatbotRoutes);
 app.use('/api/reviews',      reviewRoutes);
 app.use('/api/assessments',  assessmentRoutes);
-app.use('/api/complaints',   complaintRoutes);
-app.use('/api/verification', verificationRoutes);
-app.use('/api/addresses',    addressRoutes);
 app.use('/api/availability', availabilityRoutes);
 
-// Test routes — development only, never exposed in production
-if (process.env.NODE_ENV !== 'production') {
-  app.use('/api/test', testRoutes);
+// Features not moved to PostgreSQL yet answer 501 (see middleware/notAvailable.js).
+for (const path of ['/api/chatbot', '/api/complaints', '/api/verification', '/api/addresses']) {
+  app.use(path, notAvailable);
 }
 
 // ── Utility endpoints ─────────────────────────────────────────────────────
@@ -180,44 +161,52 @@ app.use((err, _req, res, _next) => {
   });
 });
 
-const PORT = process.env.PORT || 3000;
-const server = app.listen(PORT, () => {
-  console.log(`🚀 Server running on port ${PORT}`);
-});
-
-// ── Graceful shutdown ─────────────────────────────────────────────────────
-// `docker compose stop` sends SIGTERM: finish in-flight requests, close the
-// database pool, then exit — before Docker's 10 s force-kill.
-const SHUTDOWN_TIMEOUT_MS = 8000;
-
-const shutdown = (signal) => {
-  if (shuttingDown) return;         // a second signal (e.g. Ctrl+C twice) does nothing
-  shuttingDown = true;
-  console.log(`${signal} received — shutting down`);
-
-  // Stop accepting new connections. The callback runs once every open
-  // connection has closed.
-  server.close(async () => {
-    await Promise.all([closePool(), closeRedis()]);
-    console.log('✅ Shutdown complete');
-    process.exit(0);
+// ── Start listening ───────────────────────────────────────────────────────
+// Tests import `app` and call it through supertest, which needs no real port.
+// Listening anyway left a server open that kept Jest from ever exiting, so
+// only listen (and handle shutdown signals) when actually running the API.
+function startServer() {
+  const PORT = process.env.PORT || 3000;
+  const server = app.listen(PORT, () => {
+    console.log(`🚀 Server running on port ${PORT}`);
   });
 
-  // Close keep-alive connections as soon as they go idle. Requests already
-  // running when shutdown began didn't get the Connection: close header, so
-  // their connections would otherwise sit idle for the 5 s keep-alive timeout.
-  server.closeIdleConnections();
-  setInterval(() => server.closeIdleConnections(), 250).unref();
+  // ── Graceful shutdown ─────────────────────────────────────────────────────
+  // `docker compose stop` sends SIGTERM: finish in-flight requests, close the
+  // database pool, then exit — before Docker's 10 s force-kill.
+  const SHUTDOWN_TIMEOUT_MS = 8000;
 
-  // Safety net: if something still hangs, close everything ourselves
-  // before Docker force-kills the process.
-  setTimeout(() => {
-    console.error('⚠️  Shutdown timed out — closing remaining connections');
-    server.closeAllConnections();
-    process.exit(1);
-  }, SHUTDOWN_TIMEOUT_MS).unref();
-};
-process.on('SIGTERM', () => shutdown('SIGTERM'));
-process.on('SIGINT',  () => shutdown('SIGINT'));
+  const shutdown = (signal) => {
+    if (shuttingDown) return;         // a second signal (e.g. Ctrl+C twice) does nothing
+    shuttingDown = true;
+    console.log(`${signal} received — shutting down`);
+
+    // Stop accepting new connections. The callback runs once every open
+    // connection has closed.
+    server.close(async () => {
+      await Promise.all([closePool(), closeRedis()]);
+      console.log('✅ Shutdown complete');
+      process.exit(0);
+    });
+
+    // Close keep-alive connections as soon as they go idle. Requests already
+    // running when shutdown began didn't get the Connection: close header, so
+    // their connections would otherwise sit idle for the 5 s keep-alive timeout.
+    server.closeIdleConnections();
+    setInterval(() => server.closeIdleConnections(), 250).unref();
+
+    // Safety net: if something still hangs, close everything ourselves
+    // before Docker force-kills the process.
+    setTimeout(() => {
+      console.error('⚠️  Shutdown timed out — closing remaining connections');
+      server.closeAllConnections();
+      process.exit(1);
+    }, SHUTDOWN_TIMEOUT_MS).unref();
+  };
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT',  () => shutdown('SIGINT'));
+}
+
+if (process.env.NODE_ENV !== 'test') startServer();
 
 export default app;

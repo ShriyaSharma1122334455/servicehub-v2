@@ -7,7 +7,8 @@ interface NavbarProps {
   onLogout: () => void;
   onNavigate: (path: string) => void;
   currentPath: string;
-  onOpenSupport: () => void;
+  /** Omit to hide the Support buttons (see lib/features.ts). */
+  onOpenSupport?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -102,13 +103,15 @@ export const Navbar: React.FC<NavbarProps> = ({
                     {user.name}
                   </span>
                 </button>
-                <button
-                  onClick={onOpenSupport}
-                  className="p-2 hover:bg-teal-50 text-teal-600 rounded-full transition-colors"
-                  title="Support"
-                >
-                  <MessageCircle size={18} />
-                </button>
+                {onOpenSupport && (
+                  <button
+                    onClick={onOpenSupport}
+                    className="p-2 hover:bg-teal-50 text-teal-600 rounded-full transition-colors"
+                    title="Support"
+                  >
+                    <MessageCircle size={18} />
+                  </button>
+                )}
                 <button
                   onClick={onLogout}
                   className="p-2 hover:bg-red-50 text-red-500 rounded-full transition-colors"
@@ -193,7 +196,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               Help
             </div>
-            {user && (
+            {user && onOpenSupport && (
               <div
                 className="block px-4 py-3 rounded-2xl text-base font-semibold text-teal-600 hover:bg-teal-50"
                 onClick={() => {

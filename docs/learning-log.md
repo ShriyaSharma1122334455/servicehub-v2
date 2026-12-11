@@ -378,3 +378,43 @@ apply. Full suite 203/203.
 login counter appears in Redis as `rl:login:<ip>`. With Redis stopped, health said
 `redis: down`, catalog answered from Postgres (BYPASS, 10 ms), login still worked. Restarting
 Redis, the backend reconnected by itself within seconds.
+
+## 2026-12-11 — Switch off unfinished features + CI (branch `chore/cleanup-ci`)
+
+**Problem.** Several screens and endpoints still ran the original Supabase code, which no
+longer works now that the data lives in PostgreSQL: the chat bubble, Support, ID verification,
+profile editing, "Forgot password?". On a live demo those would show errors. Two cron jobs also
+ran Supabase queries every few minutes. Separately, CI had been switched off on GitHub, still
+expected the old Supabase secrets, and `npm test` never exited, so CI would have hung.
+
+**What changed:**
+
+| Piece | File | Change |
+|---|---|---|
+| 501 handler | `backend/src/middleware/notAvailable.js` | one clear "not available yet" answer |
+| Routes | `server.js`, `profileRoutes.js`, `providerRoutes.js`, `serviceRoutes.js` | unfinished endpoints → 501; role checks kept in front |
+| Cron jobs, test routes | `server.js`, `routes/testRoutes.js` | crons off; `/api/test` removed |
+| UI switches | `frontend/src/lib/features.ts` + `App.tsx`, `NavBar.tsx`, `Profile.tsx`, `Login.tsx` | hide unfinished features |
+| Jest hang | `server.js` | `app.listen` only outside tests |
+| CI | `.github/workflows/ci.yml` | backend (Postgres + Redis services), frontend build, VDA |
+
+**Concepts worth remembering:**
+- **501 Not Implemented vs 404 vs 500.** 404 says "no such thing", 500 says "we broke". 501 says
+  "this exists but isn't built yet": honest for clients and easy to search for later.
+- **Feature flags.** One file of booleans decides what the UI shows. Turning a feature back on
+  is a one-line change once its backend is rebuilt, and the code isn't deleted.
+- **Keep authorization in front of the stub.** `/api/users` still runs `requireRole('admin')`
+  before answering 501, so a customer gets 403 as before. Switching a feature off shouldn't
+  weaken who may call it.
+- **Why Jest hung:** importing `server.js` called `app.listen()`, opening a real port that
+  nothing closed. supertest doesn't need it (it calls the app in memory). Listening only when
+  `NODE_ENV !== 'test'` removes the open handle. Proved by running `main` in a separate
+  worktree: same hang before this change, exit after.
+- **CI service containers.** GitHub Actions can start Postgres and Redis next to the job
+  (`services:`), so integration tests run against the real thing, with no mocks and no
+  secrets. A fixed `JWT_SECRET` in the workflow is fine: it only signs tokens inside that run.
+
+**Testing:** full suite 199/199; Jest exits in 52 s. Frontend lint, type-check and build pass.
+Checked live: `/api/chatbot`, `/api/complaints`, `/api/verification`, `/api/addresses`,
+`/api/providers` → 501; health still `up/up`. In the browser: no "Forgot password?", no chat
+bubble, no Support button; `/verify` shows "Page Coming Soon"; Maya's dashboard works.

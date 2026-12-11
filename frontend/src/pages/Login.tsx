@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { UserRole } from "../../types";
 import { Lock, Mail, Eye, EyeOff } from "lucide-react";
+import { features } from "../lib/features";
 
 interface LoginProps {
   onLogin: (
@@ -215,6 +216,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, onRegisterClick }) => {
                 </div>
               </div>
 
+              {features.passwordReset && (
               <div className="text-right -mt-2">
                 <button
                   type="button"
@@ -224,6 +226,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, onRegisterClick }) => {
                   Forgot password?
                 </button>
               </div>
+              )}
 
               <button
                 type="submit"
