@@ -12,7 +12,7 @@ router.get('/by-service/:serviceId', getProvidersByService);  // providers offer
 router.get('/',       notAvailable);
 router.get('/search', notAvailable);
 
-// Single provider: still Supabase; moved to PostgreSQL with reviews.
+// Single provider profile (PostgreSQL, cached; cleared when a review is posted).
 router.get('/:id', getProvider);   // must be last — catches all IDs
 
 export default router;

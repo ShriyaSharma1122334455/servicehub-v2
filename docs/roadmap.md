@@ -21,13 +21,14 @@ problem → measurement before → change → measurement after.
 - [x] **CI**: GitHub Actions running lint and tests on every PR
 
 ### Core flow
-- [ ] **Reviews**: rate a completed booking; the rating shows on the provider
+- [x] **Reviews**: rate a completed booking; the rating shows on the provider. *Done: #14*
 - [ ] **VDA in Docker**, connected to the backend
 
 ### Features
 - [ ] **Search bar + filters**: Postgres full-text + trigram fuzzy matching; filter by price,
       rating, "available today"
-- [ ] **"Next available"** on provider cards
+- [ ] **"Next available"** on provider cards (also replaces the profile's broken
+      Availability section, which calls `/api/availability/:id` without a date)
 - [ ] **Photo-based quote**: VDA analyzes the customer's photos in the background; the provider
       sees the assessment before accepting
 - [ ] **Live booking timeline**: *On the way* and *In progress* steps, pushed live (Redis

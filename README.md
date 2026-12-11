@@ -89,7 +89,8 @@ What works on the rebuilt stack today, and what is being moved over.
 | Load testing: k6 + nginx load balancer, failover | ✅ Done ([results](loadtest/RESULTS.md)) |
 | Redis: rate limits shared by all instances, catalog cache (app keeps working if Redis is down) | ✅ Done |
 | CI: lint, tests (real Postgres + Redis), frontend build, VDA tests on every PR | ✅ Done |
-| Reviews | 🔄 Next |
+| Reviews: rate a completed visit, rating on the provider profile, provider replies shown | ✅ Done |
+| Search bar + filters + "Next available" | 🔄 Next |
 | Provider profiles and offers management | 🔜 After reviews |
 | AI damage assessment (VDA service) | 🔜 Being connected |
 | Search bar, live booking timeline, photo-based quotes, calendar | 🔜 Planned ([roadmap](docs/roadmap.md)) |

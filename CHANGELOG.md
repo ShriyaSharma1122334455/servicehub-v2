@@ -3,6 +3,26 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#14] Reviews on PostgreSQL — 2026-12-11
+- **Moved reviews to PostgreSQL:** `POST /api/reviews`, `GET /api/reviews/:providerId` and
+  `GET /api/reviews/service/:serviceId`. The database enforces the rules (one review per
+  booking, only the booking's customer, only completed bookings), and a trigger keeps each
+  provider's rating counters up to date.
+- **Moved the provider profile** (`GET /api/providers/:id`) to PostgreSQL: business info,
+  rating and the services offered, cached 30 s. It no longer exposes the provider's email.
+- **A new review clears the cache** for provider lists, the profile and service reviews, so the
+  new rating shows straight away.
+- **Bookings now include `review`** (null until reviewed); dashboard rows include `providerId`
+  and `reviewed`.
+- **UI:** the customer dashboard has a "How did it go?" card for completed visits that haven't
+  been reviewed. The profile's review form now appears (it was checking a field the API
+  doesn't send), says which visit you are rating, and refreshes the rating after you submit.
+  Provider replies show under reviews.
+- **Removed** the dead Supabase `listProviders` / `searchProviders` code (those routes
+  were already 501).
+- **Tests:** 11 new integration tests, including 3 simultaneous reviews of one booking (exactly
+  one wins). Full suite: 210/210.
+
 ## [#13] Switch off unfinished features + CI — 2026-12-11
 - **Switched off** features still on the old Supabase code: chatbot, complaints, ID
   verification, addresses, profile editing, role switching, admin user list, service

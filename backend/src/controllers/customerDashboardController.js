@@ -48,7 +48,9 @@ export const getCustomerDashboard = async (req, res) => {
       ),
       query(
         `SELECT b.id, b.status, lower(b.scheduled_period) AS date,
-                s.name AS service_name, p.business_name AS provider_name
+                s.name AS service_name, p.business_name AS provider_name,
+                b.provider_id,
+                EXISTS (SELECT 1 FROM reviews r WHERE r.booking_id = b.id) AS reviewed
            FROM bookings b
            JOIN provider_services ps ON ps.id = b.provider_service_id
            JOIN services s           ON s.id = ps.service_id
@@ -77,6 +79,8 @@ export const getCustomerDashboard = async (req, res) => {
         id:           b.id,
         serviceName:  b.service_name,
         providerName: b.provider_name,
+        providerId:   b.provider_id,
+        reviewed:     b.reviewed,
         date:         b.date,
         status:       toApiStatus(b.status),
       })),

@@ -29,6 +29,8 @@ interface Review {
   comment: string | null;
   created_at: string;
   reviewer: { full_name: string; avatar_url: string | null } | null;
+  service_name?: string | null;
+  provider_reply?: string | null;
 }
 
 interface ProviderService {
@@ -50,8 +52,11 @@ interface AvailabilitySlot {
 
 interface CompletedBooking {
   id: string;
-  created_at: string;
+  status: string;
+  scheduled_at: string;
   service?: { name: string } | null;
+  provider?: { id: string } | null;
+  review?: { id: string; rating: number } | null;
 }
 
 interface ProfileProps {
@@ -206,6 +211,7 @@ export const Profile: React.FC<ProfileProps> = ({
   // Reset to page 1 whenever the provider changes
   useEffect(() => {
     setReviewsPage(1);
+    setReviewSuccess(false);
   }, [profileId]);
 
   // Fetch reviews when a provider profile loads or page changes
@@ -254,14 +260,18 @@ export const Profile: React.FC<ProfileProps> = ({
     const loadBookings = async () => {
       // fetchApi already unwraps `.data` from the response body, so
       // res.data IS the bookings array directly.
-      const res = await fetchApi<CompletedBooking[]>("/bookings");
+      const res = await fetchApi<CompletedBooking[]>(
+        "/bookings?status=completed&limit=100",
+      );
       if (cancelled || !res.success) return;
       const all = Array.isArray(res.data) ? res.data : [];
-      // Keep only completed bookings for this specific provider
+      // Completed bookings with this provider that haven't been reviewed yet.
+      // Each booking carries `review` (null until reviewed).
       const eligible = all.filter(
-        (b: CompletedBooking & { provider_id?: string; status?: string }) =>
+        (b) =>
           b.status === "completed" &&
-          String(b.provider_id ?? "") === providerId,
+          String(b.provider?.id ?? "") === providerId &&
+          !b.review,
       );
       if (!cancelled) setReviewableBookings(eligible);
     };
@@ -371,18 +381,16 @@ export const Profile: React.FC<ProfileProps> = ({
       setReviewSuccess(true);
       setReviewRating(0);
       setReviewComment("");
-      // Go back to page 1 so the new review is visible immediately
       setReviewsPage(1);
-      setReviewsTotalCount((prev) => prev + 1);
-      const newReview = res.data as unknown as Review;
-      // Only prepend if already on page 1 (useEffect will re-fetch on page change anyway)
-      setReviews((prev) => [
-        {
-          ...newReview,
-          reviewer: { full_name: "You", avatar_url: null },
-        },
-        ...prev.slice(0, REVIEWS_PER_PAGE - 1),
-      ]);
+      // Reload the provider: the server cleared its cache, so this brings the
+      // new average rating. Setting the profile also re-runs the effects that
+      // load the review list and the bookings still waiting for a review.
+      if (profile?.type === "provider") {
+        const fresh = await profileService.getProvider(String(profile.data.id));
+        if (fresh.success && fresh.data) {
+          setProfile({ type: "provider", data: fresh.data });
+        }
+      }
     } else {
       const msg =
         (res as { error?: string }).error ?? "Failed to submit review.";
@@ -753,7 +761,18 @@ export const Profile: React.FC<ProfileProps> = ({
                               {review.comment}
                             </p>
                           )}
+                          {review.provider_reply && (
+                            <div className="ml-3 pl-3 border-l-2 border-teal-200">
+                              <p className="text-xs font-semibold text-teal-700">
+                                Reply from {fullName}
+                              </p>
+                              <p className="text-sm text-slate-600 leading-relaxed">
+                                {review.provider_reply}
+                              </p>
+                            </div>
+                          )}
                           <p className="text-xs text-slate-400">
+                            {review.service_name && `${review.service_name} · `}
                             {new Date(review.created_at).toLocaleDateString(
                               "en-US",
                               {
@@ -797,7 +816,7 @@ export const Profile: React.FC<ProfileProps> = ({
                   {/* Only shown to logged-in customers who have a completed booking with this provider */}
                   {currentUser?.role?.toLowerCase() === "customer" &&
                     profileId !== "me" &&
-                    reviewableBookings.length > 0 && (
+                    (reviewableBookings.length > 0 || reviewSuccess) && (
                       <div className="mt-6 pt-5 border-t border-slate-100">
                         <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
                           <Star className="h-4 w-4 text-amber-400" />
@@ -816,6 +835,22 @@ export const Profile: React.FC<ProfileProps> = ({
                             onSubmit={handleReviewSubmit}
                             className="space-y-4"
                           >
+                            {/* Which visit this review is for */}
+                            <p className="text-xs text-slate-500">
+                              For your{" "}
+                              <span className="font-semibold text-slate-700">
+                                {reviewableBookings[0].service?.name ?? "visit"}
+                              </span>{" "}
+                              on{" "}
+                              {new Date(
+                                reviewableBookings[0].scheduled_at,
+                              ).toLocaleDateString("en-US", {
+                                month: "short",
+                                day: "numeric",
+                                year: "numeric",
+                              })}
+                            </p>
+
                             {/* Star picker */}
                             <div>
                               <p className="text-xs text-slate-500 mb-2 font-medium">
