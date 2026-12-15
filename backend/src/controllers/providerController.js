@@ -9,7 +9,8 @@ const PROVIDERS_TTL_SECONDS = 30;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // GET /api/providers/:id
-// Public provider profile: business info, rating and the services they offer.
+// Public provider profile: business info, rating, the services they offer and
+// when each is next available.
 // The rating comes from the counters the reviews trigger maintains, so it is
 // one row read, not an AVG over every review. Cached; a new review clears it.
 export const getProvider = async (req, res) => {
@@ -43,7 +44,9 @@ export const getProvider = async (req, res) => {
                          'description',      coalesce(ps.description, s.description),
                          'sub_category',     c.name,
                          'base_price',       ps.price_cents / 100.0,
-                         'duration_minutes', ps.duration_minutes
+                         'duration_minutes', ps.duration_minutes,
+                         -- per service: a 2-hour job may fit later than a 1-hour one
+                         'next_available',   next_available_slot(p.user_id, ps.duration_minutes)
                        ) ORDER BY c.name, s.sort_order, s.name)
                   FROM provider_services ps
                   JOIN services s   ON s.id = ps.service_id
@@ -60,7 +63,9 @@ export const getProvider = async (req, res) => {
     if (!provider) {
       return res.status(404).json({ success: false, error: 'Provider not found' });
     }
-    return res.json({ success: true, data: provider });
+    // Earliest opening across their services (ISO strings sort by time).
+    const openings = provider.services.map((s) => s.next_available).filter(Boolean).sort();
+    return res.json({ success: true, data: { ...provider, next_available: openings[0] ?? null } });
 
   } catch (err) {
     console.error('getProvider error:', err);
@@ -81,8 +86,13 @@ export const getProvidersByService = async (req, res) => {
     const { page, limit, offset } = parsePagination(req.query);
 
     const cacheKey = `catalog:providers:${serviceId}:${limit}:${offset}`;
+    // The inner query picks the page; "next available" is then worked out
+    // only for those rows, not for every provider offering the service.
     const { value: rows, cache } = await cached(cacheKey, PROVIDERS_TTL_SECONDS, async () => (await query(
-      `SELECT p.user_id AS id,
+      `SELECT page.*,
+              next_available_slot(page.id, page.duration_minutes) AS next_available
+         FROM (
+       SELECT p.user_id AS id,
               p.business_name,
               p.rating_count,
               CASE WHEN p.rating_count > 0
@@ -101,7 +111,9 @@ export const getProvidersByService = async (req, res) => {
          JOIN users u     ON u.id = p.user_id AND u.deleted_at IS NULL
         WHERE ps.service_id = $1 AND ps.is_active
         ORDER BY ps.price_cents, p.rating_count DESC, p.user_id
-        LIMIT $2 OFFSET $3`,
+        LIMIT $2 OFFSET $3
+         ) page
+        ORDER BY page.price_cents, page.rating_count DESC, page.id`,
       [serviceId, limit, offset],
     )).rows);
 

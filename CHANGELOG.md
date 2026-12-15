@@ -3,6 +3,26 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#15] Search, filters and "next available" — 2026-12-15
+- **Added `GET /api/search`**: finds bookable offers (provider × service) by text, with typos
+  tolerated ("plumbr", "clening", "water heatr"). Matches service, category and provider names
+  plus descriptions. Filters: category, price range, minimum rating, available today. Sort: best
+  match, price, rating. Paged, cached 30 s in Redis, own rate limit (120/min).
+- **Database (migration 0006):** `pg_trgm` extension; generated full-text columns
+  (`search_vector`) on services and providers; four GIN indexes.
+- **One definition of "free":** slot rules moved into the database function
+  `provider_free_slots()`; new `next_available_slot()`. The availability API, "next
+  available" and the "available today" filter all use them, so they can't disagree.
+- **"Next available"** on search results, provider cards (`/api/providers/by-service`) and the
+  provider profile (overall, and per service).
+- **UI:** a search box on the home page; Browse has typo-tolerant search with filters and sorting
+  (waits for typing to pause, cancels outdated requests) and one-click booking from a result.
+  Provider cards show the next opening. The profile's broken Availability section (400 errors)
+  now shows the next opening.
+- **Measured on 5,000 providers:** uncached searches 47–175 ms, cached about 10 ms. "Available
+  today" went from 930 ms to 69 ms after skipping providers who don't work today.
+- **Tests:** 14 new integration tests. Full suite: 224/224.
+
 ## [#14] Reviews on PostgreSQL — 2026-12-11
 - **Moved reviews to PostgreSQL:** `POST /api/reviews`, `GET /api/reviews/:providerId` and
   `GET /api/reviews/service/:serviceId`. The database enforces the rules (one review per

@@ -472,3 +472,70 @@ the card disappears from the dashboard. Okafor's profile shows his reply under O
 **Found, not fixed here:** the profile's *Availability* section calls
 `/api/availability/:id` without `date` and `service_id`, so it gets 400 and shows nothing.
 That section is replaced by "Next available" (next on the roadmap).
+
+## 2026-12-15 — Search, filters and "next available" (branch `feat/search`)
+
+**Problem.** The only search was `ILIKE '%text%'` on service names: no typos, no provider names,
+no ranking, and one request per keystroke. Customers also couldn't see *when* anyone was free
+without opening a date picker, and the profile's Availability section was broken (400).
+
+**What changed:**
+
+| Piece | File | Change |
+|---|---|---|
+| Search indexes + functions | `backend/db/migrations/0006_search_and_next_available.sql` | pg_trgm, tsvector columns, GIN indexes, `provider_free_slots()`, `next_available_slot()` |
+| Search API | `backend/src/controllers/searchController.js`, `routes/searchRoutes.js`, `server.js` | `GET /api/search`, rate limit |
+| Availability | `backend/src/services/availability.js` | now calls `provider_free_slots()` |
+| Next available | `backend/src/controllers/providerController.js` | on provider cards and the profile |
+| Cache | `reviewController.js` | a new review also clears `search:*` |
+| Browse + home | `frontend/src/pages/BrowseServices.tsx`, `Home.tsx`, `App.tsx` | search box, filters, sort, book from results |
+| Cards + profile | `ServiceProviders.tsx`, `Profile.tsx`, `lib/catalog.ts` | "Next: Tomorrow, 9:00 AM" |
+| Tests | `backend/src/tests/search.integration.test.js` | 14 tests |
+
+**Concepts worth remembering:**
+- **Full-text search (tsvector / tsquery).** Postgres splits text into normalized words
+  ("clogged" → `clog`) with weights (name = A, description = C). `websearch_to_tsquery`
+  parses what people type (quotes, `-word`) safely. A **GENERATED … STORED** column keeps the
+  tsvector up to date on every insert and update, so the application can't forget to.
+- **Trigrams (pg_trgm) for typos.** A string is broken into 3-letter chunks. "plumbr" and
+  "Plumbing" share most of them, so they are similar (0.71). Full-text search alone can't do
+  this: it matches whole words. The threshold (0.35) was picked by trying real typos. Known weak
+  spot: swapped letters ("drian" → 0.33) break several chunks at once.
+- **GIN = inverted index.** It maps each word or trigram to the rows that contain it.
+  `EXPLAIN ANALYZE` showed both indexes combined with a BitmapOr: "okafr" finds Okafor among
+  5,005 providers in 0.35 ms. Use the operator form (`q <% name`) so the index can be used;
+  `word_similarity(q, name) > x` would be computed for every row.
+- **SET LOCAL.** The similarity threshold is a setting. `SET LOCAL` inside a transaction ends
+  at COMMIT, so it can't leak to other requests sharing the pooled connection.
+- **One source of truth for "free".** The slot rules (working hours − time off − bookings −
+  30-minute lead) were a JS query. Now they're a SQL function that the availability API, next
+  available and the "available today" filter all call. Search could never say "free today"
+  while the booking calendar says otherwise.
+- **Do expensive work last and least.** Next available is computed only for the rows on the page
+  (≤ limit), not for every match. Measured on the 5,000-provider load-test data, "drain +
+  available today" took **930 ms**: it ran the slot calculation for thousands of offers. A cheap
+  check first ("do they work today at all?", forced first with `CASE`, because Postgres may
+  evaluate AND in any order) plus an early exit in the function for providers with no hours
+  → **69 ms**.
+- **Debounce + abort on the client.** The search waits 300 ms after the last keystroke (7 letters
+  → 1 request, checked in the network log). A newer search aborts the older one, so a slow old
+  response can't overwrite newer results.
+- **Cache keys must hold every parameter.** The search cache key is the normalized text plus
+  every filter, so different searches never share an entry. A new review clears `search:*`.
+  Next available can be up to 30 s stale; booking still checks the exact slot, so the worst case
+  is "that time was just taken".
+
+**Testing:** 14 new integration tests (typos, provider names, word stems, SQL-looking text,
+every filter, sorting, paging, 400s; next available matches the DB function everywhere and moves
+after a booking; the availability API still returns exactly the function's slots). "Available
+today" is compared with the database function directly, so the test passes at any time of day.
+Full suite 224/224; frontend lint, type-check and build pass.
+
+Checked in the browser:
+1. "leaky sink" in the home search box → Browse shows Leak repair from both plumbers, the ★5
+   provider first.
+2. "clening" in Browse → 4 results, one request.
+3. "Under $100" + "Lowest price" → 2 results, cheapest first.
+4. "Available today" in the evening → the empty state explains why.
+5. Provider cards and the profile show "Tomorrow, 9:00 AM".
+6. "Book" on a result opens the booking modal for that provider and service.

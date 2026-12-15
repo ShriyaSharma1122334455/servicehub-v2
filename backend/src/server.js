@@ -18,6 +18,7 @@ import bookingRoutes from './routes/bookingRoutes.js';
 import reviewRoutes from './routes/reviewRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import availabilityRoutes from './routes/availabilityRoutes.js';
+import searchRoutes from './routes/searchRoutes.js';
 import { notAvailable } from './middleware/notAvailable.js';
 import assessmentRoutes  from './routes/assessmentRoutes.js';
 import dashboardRoutes   from './routes/dashboardRoutes.js';
@@ -76,6 +77,18 @@ const refreshLimiter = rateLimit({
   message:        { success: false, error: 'Too many session refreshes. Please log in again later.' },
 });
 
+// Search is the most expensive public read (text matching + availability),
+// so it gets its own limit. A person typing never gets close: the UI waits
+// until they stop typing before it searches.
+const searchLimiter = rateLimit({
+  store:          rateLimitStore('search'),
+  windowMs:       60 * 1000,        // 1 minute
+  max:            120,
+  standardHeaders: true,
+  legacyHeaders:  false,
+  message:        { success: false, error: 'Too many searches. Please slow down for a minute.' },
+});
+
 
 // ── Security & utility middleware ─────────────────────────────────────────
 app.use(helmet());
@@ -121,6 +134,7 @@ app.use('/api/dashboard',    dashboardRoutes);
 app.use('/api/reviews',      reviewRoutes);
 app.use('/api/assessments',  assessmentRoutes);
 app.use('/api/availability', availabilityRoutes);
+app.use('/api/search',       searchLimiter, searchRoutes);
 
 // Features not moved to PostgreSQL yet answer 501 (see middleware/notAvailable.js).
 for (const path of ['/api/chatbot', '/api/complaints', '/api/verification', '/api/addresses']) {

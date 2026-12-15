@@ -84,3 +84,23 @@ export const CATEGORY_EMOJI: Record<string, string> = {
   cleaning: "✨",
   "pest-control": "🐜",
 };
+
+/**
+ * When a provider is next free, in the viewer's own time zone:
+ * "Today, 2:00 PM", "Tomorrow, 9:00 AM", "Wed, Dec 17, 9:00 AM".
+ * null (nothing free in the next two weeks) → "No openings in the next 2 weeks".
+ */
+export function formatNextAvailable(iso: string | null | undefined, now: Date = new Date()): string {
+  if (!iso) return "No openings in the next 2 weeks";
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return "—";
+  const time = at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  const dayDiff = Math.round(
+    (new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime() -
+      new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86_400_000,
+  );
+  if (dayDiff === 0) return `Today, ${time}`;
+  if (dayDiff === 1) return `Tomorrow, ${time}`;
+  const day = at.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  return `${day}, ${time}`;
+}

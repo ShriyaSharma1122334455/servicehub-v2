@@ -90,7 +90,8 @@ What works on the rebuilt stack today, and what is being moved over.
 | Redis: rate limits shared by all instances, catalog cache (app keeps working if Redis is down) | ✅ Done |
 | CI: lint, tests (real Postgres + Redis), frontend build, VDA tests on every PR | ✅ Done |
 | Reviews: rate a completed visit, rating on the provider profile, provider replies shown | ✅ Done |
-| Search bar + filters + "Next available" | 🔄 Next |
+| Search: typo-tolerant (full-text + trigram), filters, sorting, "next available" on cards and profiles | ✅ Done |
+| Deployment (first live version) | 🔄 Next |
 | Provider profiles and offers management | 🔜 After reviews |
 | AI damage assessment (VDA service) | 🔜 Being connected |
 | Search bar, live booking timeline, photo-based quotes, calendar | 🔜 Planned ([roadmap](docs/roadmap.md)) |

@@ -25,9 +25,9 @@ problem → measurement before → change → measurement after.
 - [ ] **VDA in Docker**, connected to the backend
 
 ### Features
-- [ ] **Search bar + filters**: Postgres full-text + trigram fuzzy matching; filter by price,
+- [x] **Search bar + filters**: Postgres full-text + trigram fuzzy matching; filter by price,
       rating, "available today"
-- [ ] **"Next available"** on provider cards (also replaces the profile's broken
+- [x] **"Next available"** on provider cards (also replaces the profile's broken
       Availability section, which calls `/api/availability/:id` without a date)
 - [ ] **Photo-based quote**: VDA analyzes the customer's photos in the background; the provider
       sees the assessment before accepting
@@ -55,7 +55,7 @@ problem → measurement before → change → measurement after.
 |---|---|---|
 | Dec 9–10 | Redis · cleanup · CI | CI first, so it checks every later PR |
 | Dec 11 | Reviews | |
-| Dec 12–13 | Search bar + filters + "Next available" | |
+| Dec 12–13 | Search bar + filters + "Next available" | Done Dec 15 (#15), 2 days late |
 | Dec 14–15 | **First deployment (core)** | Early, so hosting surprises leave time to fix |
 | Dec 16 | Queue + worker | |
 | Dec 17–18 | VDA in Docker + photo-based quote | |

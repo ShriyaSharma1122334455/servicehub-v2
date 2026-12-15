@@ -3,12 +3,13 @@ import {
   VerificationBadge,
   type VerificationStatusType,
 } from "../components/VerificationBadge";
-import { ArrowLeft, Star, DollarSign, Clock, ExternalLink } from "lucide-react";
+import { ArrowLeft, Star, DollarSign, Clock, ExternalLink, CalendarCheck } from "lucide-react";
 import type { User } from "../../types";
 import { BookingModal } from "../components/BookingModal";
 import {
   CATEGORY_EMOJI,
   formatDuration,
+  formatNextAvailable,
   formatPrice,
   formatStartingPrice,
   toCatalogService,
@@ -36,6 +37,8 @@ interface ProviderCard {
   priceCents: number | null;
   durationMinutes: number;
   customDescription?: string | null;
+  /** Start of their first free slot for this job (ISO), or null. */
+  nextAvailable: string | null;
 }
 
 function normalizeServiceDetail(raw: Record<string, unknown>): ServiceDetail | null {
@@ -57,6 +60,7 @@ function normalizeProviderCard(raw: Record<string, unknown>): ProviderCard {
       | string
       | null
       | undefined,
+    nextAvailable: (raw.next_available as string | null | undefined) ?? null,
   };
 }
 
@@ -347,6 +351,17 @@ export const ServiceProviders: React.FC<ServiceProvidersProps> = ({
                 <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 bg-slate-50 border border-slate-100 px-2.5 py-1 rounded-full">
                   <Clock size={11} />
                   {formatDuration(provider.durationMinutes || service?.durationMinutes || 0)}
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full border ${
+                    provider.nextAvailable &&
+                    new Date(provider.nextAvailable).toDateString() === new Date().toDateString()
+                      ? "text-emerald-700 bg-emerald-50 border-emerald-100"
+                      : "text-slate-600 bg-slate-50 border-slate-100"
+                  }`}
+                >
+                  <CalendarCheck size={11} />
+                  Next: {formatNextAvailable(provider.nextAvailable)}
                 </span>
               </div>
 
