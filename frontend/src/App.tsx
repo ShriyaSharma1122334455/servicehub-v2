@@ -358,9 +358,12 @@ const App = () => {
       case "/browse-services":
         return (
           <BrowseServices
+            // A new ?q= (e.g. from the home page search) starts a fresh page.
+            key={searchParams.get("q") ?? ""}
             user={user}
             token={getToken()}
             onNavigate={navigate}
+            initialQuery={searchParams.get("q") ?? ""}
           />
         );
       case "/login":

@@ -68,9 +68,10 @@ export const createReview = async (req, res) => {
       return res.status(404).json({ success: false, error: 'Booking not found' });
     }
 
-    // Provider lists, the provider's profile and service pages all show
-    // ratings. Clear them so the new review appears straight away.
-    await Promise.all([invalidate('catalog:provider'), invalidate('reviews:')]);
+    // Provider lists, the provider's profile, service pages and search
+    // results all show ratings. Clear them so the new review appears
+    // straight away.
+    await Promise.all([invalidate('catalog:provider'), invalidate('reviews:'), invalidate('search:')]);
 
     return res.status(201).json({ success: true, data: rows[0] });
 

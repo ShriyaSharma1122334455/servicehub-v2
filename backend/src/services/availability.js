@@ -1,7 +1,8 @@
 import { query } from '../config/database.js';
 
 // ── Availability ──────────────────────────────────────────────────────────
-// Free slots are never stored; they're calculated on request:
+// Free slots are never stored; they're calculated on request (see
+// provider_free_slots() in db/migrations/0006_search_and_next_available.sql):
 //
 //   working hours (in the provider's own time zone)
 //   − time off
@@ -14,7 +15,8 @@ export const SLOT_STEP_MINUTES = 30;
 export const MIN_LEAD_MINUTES = 30;
 export const DEFAULT_DURATION_MINUTES = 60;
 
-// Shared filters: no time off and no active booking overlapping a slot.
+// Used by checkSlotBookable: no time off and no active booking overlapping
+// the slot. (Same rules as provider_free_slots().)
 // $1 = provider id; the slot is tstzrange(starts_at, ends_at).
 const SLOT_IS_FREE = `
       NOT EXISTS (SELECT 1 FROM provider_time_off t
@@ -28,35 +30,13 @@ const SLOT_IS_FREE = `
 /**
  * Free slots for one provider on one calendar day (the provider's local date).
  * Returns [] for unknown or inactive providers and days without working hours.
+ *
+ * The rules live in the database function provider_free_slots()
+ * (migration 0006), which "next available" and the search filter use too.
  */
 export async function getFreeSlots(providerId, date, durationMinutes = DEFAULT_DURATION_MINUTES) {
   const { rows } = await query(
-    `WITH p AS (
-       SELECT time_zone FROM providers WHERE user_id = $1 AND is_active
-     ),
-     candidates AS (
-       SELECT local_start,
-              (local_start AT TIME ZONE p.time_zone)                                   AS starts_at,
-              ((local_start + make_interval(mins => $3)) AT TIME ZONE p.time_zone)     AS ends_at,
-              local_start + make_interval(mins => $3)                                  AS local_end
-         FROM p
-         JOIN provider_working_hours w
-           ON w.provider_id = $1
-          AND w.day_of_week = extract(isodow FROM $2::date)
-        CROSS JOIN LATERAL generate_series(
-              $2::date + w.start_time,
-              $2::date + w.end_time - make_interval(mins => $3),
-              make_interval(mins => $4)
-        ) AS local_start
-     )
-     SELECT to_char(c.local_start, 'HH24:MI') AS start_time,
-            to_char(c.local_end,   'HH24:MI') AS end_time,
-            c.starts_at,
-            c.ends_at
-       FROM candidates c
-      WHERE c.starts_at >= now() + make_interval(mins => $5)
-        AND ${SLOT_IS_FREE}
-      ORDER BY c.starts_at`,
+    'SELECT start_time, end_time, starts_at, ends_at FROM provider_free_slots($1, $2, $3, $4, $5)',
     [providerId, date, durationMinutes, SLOT_STEP_MINUTES, MIN_LEAD_MINUTES],
   );
   return rows;

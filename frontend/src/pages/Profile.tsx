@@ -21,6 +21,7 @@ import {
 import { refreshSession } from "../lib/session";
 import { VerificationDetailsModal } from "../components/VerificationDetailsModal";
 import { features } from "../lib/features";
+import { formatNextAvailable } from "../lib/catalog";
 
 interface Review {
   id: string;
@@ -40,14 +41,7 @@ interface ProviderService {
   base_price: number;
   duration_minutes: number;
   sub_category?: string;
-}
-
-interface AvailabilitySlot {
-  id: string;
-  date: string; // "2026-04-25"
-  start_time: string; // "09:00"
-  end_time: string; // "10:00"
-  is_booked: boolean;
+  next_available: string | null;
 }
 
 interface CompletedBooking {
@@ -101,10 +95,8 @@ export const Profile: React.FC<ProfileProps> = ({
     [],
   );
   const [providerServicesLoading, setProviderServicesLoading] = useState(false);
-  const [availabilitySlots, setAvailabilitySlots] = useState<
-    AvailabilitySlot[]
-  >([]);
-  const [availabilityLoading, setAvailabilityLoading] = useState(false);
+  // Earliest free slot across the provider's services (from GET /api/providers/:id).
+  const [nextAvailable, setNextAvailable] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -281,7 +273,7 @@ export const Profile: React.FC<ProfileProps> = ({
     };
   }, [profile, currentUser, profileId]);
 
-  // Fetch provider's services and upcoming availability for public profile pages
+  // Fetch the provider's services and when they are next free (public profiles)
   useEffect(() => {
     if (!profile || profile.type !== "provider" || profileId === "me") return;
 
@@ -314,9 +306,11 @@ export const Profile: React.FC<ProfileProps> = ({
                 sub_category: svc.sub_category
                   ? String(svc.sub_category)
                   : undefined,
+                next_available: (svc.next_available as string | null) ?? null,
               };
             }),
           );
+          setNextAvailable(data.data.next_available ?? null);
         }
       } catch {
         // non-critical
@@ -325,29 +319,7 @@ export const Profile: React.FC<ProfileProps> = ({
       }
     };
 
-    const loadAvailability = async () => {
-      setAvailabilityLoading(true);
-      try {
-        const res = await fetch(`${API_BASE}/api/availability/${providerId}`);
-        const data = await res.json();
-        if (cancelled) return;
-        if (data.success && Array.isArray(data.data)) {
-          const today = new Date().toISOString().split("T")[0];
-          setAvailabilitySlots(
-            (data.data as AvailabilitySlot[]).filter(
-              (slot) => !slot.is_booked && slot.date >= today,
-            ),
-          );
-        }
-      } catch {
-        // non-critical
-      } finally {
-        if (!cancelled) setAvailabilityLoading(false);
-      }
-    };
-
     loadServices();
-    loadAvailability();
     return () => {
       cancelled = true;
     };
@@ -993,6 +965,9 @@ export const Profile: React.FC<ProfileProps> = ({
                             <p className="text-xs text-slate-500 mt-1 line-clamp-2">
                               {svc.description}
                             </p>
+                            <p className="text-xs text-emerald-700 font-medium mt-1">
+                              Next: {formatNextAvailable(svc.next_available)}
+                            </p>
                           </div>
                           <div className="flex-shrink-0 text-right">
                             <p className="text-sm font-bold text-slate-900">
@@ -1024,50 +999,21 @@ export const Profile: React.FC<ProfileProps> = ({
                     </h2>
                   </div>
 
-                  {availabilityLoading && (
+                  {providerServicesLoading ? (
                     <div className="flex justify-center py-6">
                       <Loader2 className="h-6 w-6 text-teal-500 animate-spin" />
                     </div>
-                  )}
-
-                  {!availabilityLoading && availabilitySlots.length === 0 && (
-                    <div className="flex flex-col items-center justify-center py-6 text-center bg-slate-50 rounded-2xl">
-                      <p className="text-slate-500 font-medium text-sm">
-                        No upcoming availability
+                  ) : (
+                    <div className="p-4 bg-teal-50 border border-teal-100 rounded-2xl">
+                      <p className="text-xs font-bold text-teal-700 uppercase tracking-wider">
+                        Next opening
                       </p>
-                      <p className="text-slate-400 text-xs mt-1">
-                        This provider hasn't set future slots yet.
+                      <p className="text-lg font-bold text-slate-900 mt-1">
+                        {formatNextAvailable(nextAvailable)}
                       </p>
-                    </div>
-                  )}
-
-                  {!availabilityLoading && availabilitySlots.length > 0 && (
-                    <div className="flex flex-wrap gap-2">
-                      {availabilitySlots.slice(0, 12).map((slot) => (
-                        <div
-                          key={slot.id}
-                          className="flex flex-col items-center px-3 py-2 bg-teal-50 border border-teal-100 rounded-xl text-center"
-                        >
-                          <span className="text-xs font-bold text-teal-800">
-                            {new Date(
-                              slot.date + "T00:00:00",
-                            ).toLocaleDateString("en-US", {
-                              month: "short",
-                              day: "numeric",
-                            })}
-                          </span>
-                          <span className="text-xs text-teal-600 font-medium">
-                            {slot.start_time} – {slot.end_time}
-                          </span>
-                        </div>
-                      ))}
-                      {availabilitySlots.length > 12 && (
-                        <div className="flex items-center px-3 py-2 bg-slate-50 border border-slate-100 rounded-xl">
-                          <span className="text-xs text-slate-500 font-medium">
-                            +{availabilitySlots.length - 12} more
-                          </span>
-                        </div>
-                      )}
+                      <p className="text-xs text-slate-500 mt-1">
+                        Shown in your time zone. Pick an exact time when you book.
+                      </p>
                     </div>
                   )}
                 </div>

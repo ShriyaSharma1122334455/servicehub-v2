@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { ServiceCategory } from "../../types";
 import type { User, Provider } from "../../types";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Search } from "lucide-react";
 import { ServiceCatalogModal } from "../components/ServiceCatalogModal";
 
 const SERVICE_ICONS: Record<string, string> = {
@@ -33,6 +33,7 @@ interface HomeProps {
 export const Home: React.FC<HomeProps> = ({ onNavigate, user }) => {
   const [categories, setCategories] = useState<BackendCategory[]>([]);
   const [activeCategory, setActiveCategory] = useState<BackendCategory | null>(null);
+  const [heroQuery, setHeroQuery] = useState("");
 
   const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:3000";
 
@@ -75,6 +76,31 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, user }) => {
             Connect with top-rated professionals for cleaning, repairs, and
             design. Instant booking, transparent pricing.
           </p>
+          <form
+            role="search"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const q = heroQuery.trim();
+              onNavigate(q ? `/browse-services?q=${encodeURIComponent(q)}` : "/browse-services");
+            }}
+            className="max-w-xl mx-auto mb-8 flex items-center gap-2 bg-white rounded-full shadow-lg border border-slate-100 pl-5 pr-2 py-2"
+          >
+            <Search className="h-5 w-5 text-slate-400 shrink-0" />
+            <input
+              type="search"
+              aria-label="Search services and providers"
+              placeholder="What do you need? e.g. “leaky sink”"
+              value={heroQuery}
+              onChange={(e) => setHeroQuery(e.target.value)}
+              className="flex-1 bg-transparent text-base text-slate-800 placeholder-slate-400 focus:outline-none"
+            />
+            <button
+              type="submit"
+              className="bg-teal-600 text-white px-5 py-2.5 rounded-full font-bold text-sm hover:bg-teal-700 transition-colors"
+            >
+              Search
+            </button>
+          </form>
           <div className="flex flex-col sm:flex-row justify-center gap-4">
             {!user ? (
               <button
