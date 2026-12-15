@@ -418,3 +418,57 @@ expected the old Supabase secrets, and `npm test` never exited, so CI would have
 Checked live: `/api/chatbot`, `/api/complaints`, `/api/verification`, `/api/addresses`,
 `/api/providers` → 501; health still `up/up`. In the browser: no "Forgot password?", no chat
 bubble, no Support button; `/verify` shows "Page Coming Soon"; Maya's dashboard works.
+
+## 2026-12-11 — Reviews on PostgreSQL (branch `feat/reviews`)
+
+**Problem.** The review endpoints and the provider profile page still ran the old Supabase
+code, so customers couldn't rate a visit and profile pages couldn't load. The UI's review form
+also never appeared: it filtered bookings on `b.provider_id`, but the bookings API returns
+`b.provider.id`.
+
+**What changed:**
+
+| Piece | File | Change |
+|---|---|---|
+| Reviews API | `backend/src/controllers/reviewController.js` | rewritten on PostgreSQL, zod validation |
+| Provider profile | `backend/src/controllers/providerController.js` | `GET /api/providers/:id` on PostgreSQL, cached |
+| Booking shape | `bookingController.js`, `customerDashboardController.js` | `review`, `providerId`, `reviewed` |
+| Review form | `frontend/src/pages/Profile.tsx` | correct filter, "for your … on …", refresh after submit, provider replies |
+| Review prompt | `frontend/src/pages/CustomerDashboard.tsx` | "How did it go?" card |
+| Tests | `backend/src/tests/reviews.integration.test.js` | 11 tests on the real database |
+
+**Concepts worth remembering:**
+- **Let the database enforce the rules.** The schema from 0004 already says: `UNIQUE
+  (booking_id)` (one review per booking); a composite foreign key `(booking_id, reviewer_id)
+  → bookings (id, customer_id)` (only the booking's customer can review it); a trigger that
+  rejects bookings that aren't completed. The API just translates the errors: `23505` →
+  409 ALREADY_REVIEWED, `23514` → 409 NOT_COMPLETED. Checking in JavaScript first ("has
+  this booking been reviewed?") would leave a gap between the check and the insert, which two
+  requests at once could both slip through. The test fires 3 reviews at once: exactly one 201.
+- **`INSERT … SELECT` for ownership.** The new row is built *from the booking*, filtered by
+  `customer_id = me`. Someone else's booking matches zero rows → 404, the same answer as a
+  booking that doesn't exist, so ids can't be probed. The provider id comes from the booking,
+  never from the client.
+- **Counters instead of AVG.** `providers.rating_count` and `rating_sum` are kept by a
+  trigger using `count = count + 1`, which is atomic. Showing a rating is one row read
+  (`sum / count`), not an average over every review each time a profile loads. The total for
+  pagination comes from the same counter instead of `COUNT(*)`.
+- **Cache invalidation on write.** Reads are cached (provider profile 30 s, service reviews
+  60 s). After a review we delete the affected keys (`catalog:provider*`, `reviews:*`)
+  instead of waiting for them to expire, so the rating updates straight away: 5.0 → 4.5 in the
+  browser right after submitting.
+- **Don't leak contact details.** The old profile endpoint returned the provider's email to
+  anyone. The public profile now has only what the page shows.
+- **Test cleanup and triggers.** Tests delete their bookings with triggers off (the history log
+  is append-only). Reviews are deleted *before* that, with triggers on, so the rating trigger
+  takes the test stars back off Pat's counters. Otherwise each run would shift his rating.
+
+**Testing:** 11 new integration tests; full suite 210/210; backend and frontend lint,
+type-check and build pass. Checked in the browser as Maya: the dashboard shows "How did it go?"
+for a completed, unreviewed visit → "Leave a review" opens Rivera Plumbing → the form says
+"For your Drain cleaning on Dec 21, 2026" → 4 stars + comment → rating 5.0 → 4.5, Reviews (2),
+the card disappears from the dashboard. Okafor's profile shows his reply under Omar's review.
+
+**Found, not fixed here:** the profile's *Availability* section calls
+`/api/availability/:id` without `date` and `service_id`, so it gets 400 and shows nothing.
+That section is replaced by "Next available" (next on the roadmap).

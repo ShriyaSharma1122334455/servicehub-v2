@@ -24,7 +24,10 @@ const BOOKING_SELECT = `
          json_build_object('id', s.id, 'name', s.name, 'slug', s.slug)                   AS service,
          json_build_object('id', p.user_id, 'business_name', p.business_name,
                            'time_zone', p.time_zone)                                     AS provider,
-         json_build_object('id', cu.id, 'full_name', cu.full_name)                       AS customer
+         json_build_object('id', cu.id, 'full_name', cu.full_name)                       AS customer,
+         -- null until the customer reviews it (one review per booking)
+         (SELECT json_build_object('id', r.id, 'rating', r.rating, 'comment', r.comment)
+            FROM reviews r WHERE r.booking_id = b.id)                                     AS review
     FROM bookings b
     JOIN provider_services ps ON ps.id = b.provider_service_id
     JOIN services s           ON s.id  = ps.service_id

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FC } from "react";
-import { AlertCircle, RefreshCw, ChevronDown } from "lucide-react";
+import { AlertCircle, RefreshCw, ChevronDown, Star } from "lucide-react";
 import type { User, Provider } from "../../types";
 import { StatsCards } from "../components/StatsCards";
 import type { CustomerStats } from "../components/StatsCards";
@@ -46,6 +46,8 @@ interface BookingItem {
   id: string;
   serviceName: string | null;
   providerName: string | null;
+  providerId: string;
+  reviewed: boolean;
   date: string;
   status: BookingStatus;
 }
@@ -79,6 +81,7 @@ export const CustomerDashboard: FC<CustomerDashboardProps> = ({
   const [error, setError]                     = useState<string | null>(null);
   const [retryKey, setRetryKey]               = useState(0);
   const [warnHours, setWarnHours]             = useState("48");
+  const [toReview, setToReview]               = useState<BookingItem[]>([]);
 
   // Stats — fetched on mount and explicit retry only
   useEffect(() => {
@@ -111,6 +114,22 @@ export const CustomerDashboard: FC<CustomerDashboardProps> = ({
       })
       .catch(() => { setError("Network error. Please check your connection."); setBookings([]); })
       .finally(() => setBookingsLoading(false));
+  }, [token, retryKey]);
+
+  // Completed visits not reviewed yet — shown as a "rate your visit" prompt.
+  // Failure here is non-critical: the card just doesn't appear.
+  useEffect(() => {
+    if (!token) return;
+    fetch(`${API_BASE}/api/dashboard/customer?status=completed`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((r) => r.json())
+      .then((json) => {
+        if (Array.isArray(json.bookings)) {
+          setToReview((json.bookings as BookingItem[]).filter((b) => !b.reviewed));
+        }
+      })
+      .catch(() => {});
   }, [token, retryKey]);
 
   const handleRetry = () => { setError(null); setRetryKey((k) => k + 1); };
@@ -169,6 +188,40 @@ export const CustomerDashboard: FC<CustomerDashboardProps> = ({
 
         {/* ── Stats cards ──────────────────────────────────────────────────────── */}
         <StatsCards stats={stats} loading={statsLoading} />
+
+        {/* ── Rate your recent visits ──────────────────────────────────────────── */}
+        {toReview.length > 0 && (
+          <div className="bg-white rounded-2xl border border-amber-100 shadow-sm p-6">
+            <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+              <Star size={18} className="fill-amber-400 text-amber-400" />
+              How did it go?
+            </h2>
+            <p className="text-sm text-slate-500 mt-0.5 mb-4">
+              Rate your recent visits. Reviews help other customers choose.
+            </p>
+            <ul className="divide-y divide-slate-50">
+              {toReview.slice(0, 3).map((b) => (
+                <li key={b.id} className="py-3 flex items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-slate-900 text-sm truncate">
+                      {b.serviceName ?? "Service"}
+                    </p>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {b.providerName ?? "Provider"} · {formatDate(b.date)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate(`/profile/${b.providerId}?type=provider`)}
+                    className="shrink-0 px-4 py-2 rounded-lg bg-amber-500 text-white text-sm font-semibold hover:bg-amber-600 transition-colors shadow-sm"
+                  >
+                    Leave a review
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {/* ── Two-column: schedule + warning timeframe ─────────────────────────── */}
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
