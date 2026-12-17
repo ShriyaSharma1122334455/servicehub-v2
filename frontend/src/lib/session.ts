@@ -10,7 +10,13 @@
 // • A timer refreshes the token a minute before it expires, and `authFetch`
 //   refreshes and retries once if the API still answers TOKEN_EXPIRED.
 
-export const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:3000";
+// Where the API lives. Every page imports this one value.
+// • VITE_API_BASE_URL set (even to "") → use it as is.
+// • Not set, `npm run dev` → the local Docker API on port 3000.
+// • Not set, production build → "" = same site: the host forwards /api/* to
+//   the API, so the browser sees one origin and the login cookie is first-party.
+export const API_BASE =
+  import.meta.env.VITE_API_BASE_URL ?? (import.meta.env.DEV ? "http://localhost:3000" : "");
 
 export type AuthUser = {
   id: string;

@@ -5,8 +5,8 @@ import { StatsCards } from "../components/StatsCards";
 import type { CustomerStats } from "../components/StatsCards";
 import { StatusBadge } from "../components/StatusBadge";
 import type { BookingStatus } from "../components/StatusBadge";
+import { API_BASE } from "../lib/session";
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:3000";
 
 const EMPTY_STATS: CustomerStats = {
   total: 0,

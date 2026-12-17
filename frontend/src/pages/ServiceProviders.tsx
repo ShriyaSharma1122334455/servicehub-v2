@@ -15,6 +15,7 @@ import {
   toCatalogService,
   type CatalogService,
 } from "../lib/catalog";
+import { API_BASE } from "../lib/session";
 
 interface ServiceReview {
   id: string;
@@ -123,7 +124,6 @@ export const ServiceProviders: React.FC<ServiceProvidersProps> = ({
   const isCustomer =
     !!user && String(user.role).toLowerCase() === "customer";
 
-  const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:3000";
 
   useEffect(() => {
     const controller = new AbortController();
@@ -170,7 +170,7 @@ export const ServiceProviders: React.FC<ServiceProvidersProps> = ({
 
     load();
     return () => controller.abort();
-  }, [serviceId, API_BASE]);
+  }, [serviceId]);
 
   // Fetch aggregate reviews for this service (SER-82)
   useEffect(() => {
@@ -200,7 +200,7 @@ export const ServiceProviders: React.FC<ServiceProvidersProps> = ({
     }
     loadServiceReviews();
     return () => controller.abort();
-  }, [serviceId, API_BASE]);
+  }, [serviceId]);
 
   const categorySlug = service?.category?.slug ?? "";
   const categoryIcon = CATEGORY_EMOJI[categorySlug] ?? "🔧";

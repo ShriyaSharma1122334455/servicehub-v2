@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FC } from "reac
 import { Calendar, Loader2, AlertCircle, ChevronLeft, ChevronRight } from "lucide-react";
 import type { User, Provider } from "../../types";
 import { UserRole } from "../../types";
+import { API_BASE } from "../lib/session";
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:3000";
 
 interface DashboardStats {
   total_bookings: number;

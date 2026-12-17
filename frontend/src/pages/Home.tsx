@@ -3,6 +3,7 @@ import { ServiceCategory } from "../../types";
 import type { User, Provider } from "../../types";
 import { ArrowRight, Search } from "lucide-react";
 import { ServiceCatalogModal } from "../components/ServiceCatalogModal";
+import { API_BASE } from "../lib/session";
 
 const SERVICE_ICONS: Record<string, string> = {
   [ServiceCategory.CLEANING]: "✨",
@@ -35,7 +36,6 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, user }) => {
   const [activeCategory, setActiveCategory] = useState<BackendCategory | null>(null);
   const [heroQuery, setHeroQuery] = useState("");
 
-  const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:3000";
 
   useEffect(() => {
     const controller = new AbortController();
@@ -52,7 +52,7 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, user }) => {
         }
       });
     return () => controller.abort();
-  }, [API_BASE]);
+  }, []);
 
   const handleCategoryClick = (displayName: string) => {
     const slug = SLUG_MAP[displayName];

@@ -1,30 +1,41 @@
 import { createClient } from '@supabase/supabase-js';
 import dotenv from 'dotenv';
 dotenv.config();
-const supabaseUrl      = process.env.SUPABASE_URL;
-const serviceRoleKey   = process.env.SUPABASE_SERVICE_ROLE_KEY;
-if (!supabaseUrl)    throw new Error('❌ Missing SUPABASE_URL in .env');
-if (!serviceRoleKey) throw new Error('❌ Missing SUPABASE_SERVICE_ROLE_KEY in .env');
-// SUPABASE_ANON_KEY is only needed by the frontend client; the backend uses the service role key.
 
-const supabase = createClient(supabaseUrl, serviceRoleKey, {
-  auth: {
-    persistSession: false,    // backend has no session to persist
-    autoRefreshToken: false,  // no token refresh needed server-side
-  }
-});
+// ── Legacy Supabase client ────────────────────────────────────────────────
+// Only the features still switched off (chatbot, complaints, ID verification,
+// addresses, service editing — all answer 501) use this. Everything live runs
+// on PostgreSQL. So Supabase is optional: production doesn't have it, and a
+// missing key must not stop the server from starting.
+//
+// Without SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY this exports a placeholder
+// that throws a clear error only if old code actually tries to use it.
+const supabaseUrl    = process.env.SUPABASE_URL;
+const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-// ── Health check function ─────────────────────────────────────────────────
-// Call this on server startup to verify Supabase is reachable
-export const checkSupabaseConnection = async () => {
-  try {
-    const { error } = await supabase.from('users').select('id').limit(1);
-    if (error) throw error;
-    console.log('✅ Supabase connected successfully');
-  } catch (err) {
-    console.error('❌ Supabase connection failed:', err.message);
-    process.exit(1); // same behaviour as your old MongoDB connectDB
-  }
-};
+export const isSupabaseConfigured = Boolean(supabaseUrl && serviceRoleKey);
+
+function notConfigured() {
+  return new Proxy({}, {
+    get(_target, prop) {
+      // Lets `await import(...)`, logging and similar code inspect the
+      // object without tripping the error.
+      if (prop === 'then' || typeof prop === 'symbol') return undefined;
+      throw new Error(
+        `Supabase is not configured (tried to use supabase.${String(prop)}). ` +
+        'This feature is switched off until it moves to PostgreSQL.',
+      );
+    },
+  });
+}
+
+const supabase = isSupabaseConfigured
+  ? createClient(supabaseUrl, serviceRoleKey, {
+      auth: {
+        persistSession:   false,   // backend has no session to persist
+        autoRefreshToken: false,   // no token refresh needed server-side
+      },
+    })
+  : notConfigured();
 
 export default supabase;

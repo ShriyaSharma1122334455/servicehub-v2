@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import fetchApi from "../../lib/api";
-import { getAccessToken } from "../../lib/session";
+import { API_BASE, getAccessToken } from "../../lib/session";
 import { toUserMessage } from "../../utils/errorMessages";
 import {
   Camera,
@@ -34,7 +34,6 @@ interface SubmitResponse {
   status?: string;
 }
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:3000";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];

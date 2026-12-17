@@ -1,0 +1,2 @@
+# Real secrets live only on the server.
+.env

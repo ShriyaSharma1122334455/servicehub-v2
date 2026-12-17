@@ -29,5 +29,11 @@ COPY --chown=node:node db/migrations ./db/migrations
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD node -e "fetch('http://localhost:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
-CMD ["node", "src/server.js"]
+  CMD node -e "fetch('http://localhost:${PORT:-3000}/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+# Apply pending migrations, then start the API. Hosts without a "pre-deploy"
+# step (e.g. Render's free plan) still get the schema updated on every
+# deploy. Safe with several instances: the migrator holds a Postgres advisory
+# lock, so only one applies a migration and the others wait and skip it.
+# `exec` replaces the shell with node, so node itself receives SIGTERM and
+# the graceful shutdown in server.js runs.
+CMD ["sh", "-c", "node src/scripts/migrate.js && exec node src/server.js"]

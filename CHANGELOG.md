@@ -3,6 +3,32 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#16] Ready for AWS: production fixes, rehearsal and deploy guide — 2026-12-17
+- **Server starts without Supabase.** `config/supabase.js` used to crash startup when
+  `SUPABASE_URL` was missing; production has no Supabase. It's now optional. Only the
+  switched-off features (which answer 501) would use it, and they get a clear error.
+- **Migrations run on every start.** The production image runs `migrate.js` before the server
+  (the migrator's advisory lock keeps several instances safe). Hosts with no "pre-deploy" step
+  still get the schema updated.
+- **One API address for the frontend.** 12 files each had their own copy; all now import
+  `API_BASE` from `lib/session.ts`. Production builds default to the same site (`/api/...`), so
+  the login cookie is first-party.
+- **Website container:** `frontend/Dockerfile` (build, then nginx) and `nginx.conf.template`.
+  nginx serves the site, forwards `/api/` to the backend, caches hashed assets for a year and
+  never caches `index.html`.
+- **Production rehearsal:** `docker compose --profile prod up` runs the production images
+  locally with production-only settings at http://localhost:8090. Search, login, reload, booking
+  and provider accept all passed.
+- **AWS deployment kit (`deploy/aws/`):** a Compose file for one EC2 server (API, Postgres,
+  Redis; only the API is reachable, and only through CloudFront), `deploy.sh` (pull, rebuild,
+  upload the site to S3, refresh CloudFront), `backup.sh` (nightly `pg_dump` streamed to S3),
+  `.env.example`.
+- **Guide:** [`docs/deploy-aws.md`](docs/deploy-aws.md), every console step with the reason
+  behind it. About $17/month, paid from a new account's free credits.
+- **Tested locally:** the AWS stack migrated an empty database, loaded the seed, served search,
+  and a backup was restored into a scratch database (10 users, 7 bookings back). Backend tests
+  218 passed (6 Redis tests skipped without Redis); frontend lint, type-check and build pass.
+
 ## [#15] Search, filters and "next available" — 2026-12-15
 - **Added `GET /api/search`**: finds bookable offers (provider × service) by text, with typos
   tolerated ("plumbr", "clening", "water heatr"). Matches service, category and provider names

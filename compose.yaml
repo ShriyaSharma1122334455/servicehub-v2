@@ -60,6 +60,49 @@ services:
       redis:
         condition: service_healthy
 
+  # ── Production rehearsal (only with --profile prod) ─────────────────────────
+  # The same two containers we deploy: the production backend image and the
+  # website (nginx + built React app, forwarding /api to the backend).
+  # Only the variables production will have — no backend/.env — so anything
+  # that still depends on a dev-only setting fails here, not after deploying.
+  #   docker compose --profile prod up -d --build   →  http://localhost:8090
+  api-prod:
+    profiles: ["prod"]
+    build:
+      context: ./backend
+      target: production
+    container_name: servicehub-api-prod
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgres://servicehub:servicehub_dev_password@postgres:5432/servicehub_dev
+      REDIS_URL: redis://redis:6379
+      # Local-only value. Real deployments get a random secret from the host.
+      JWT_SECRET: local-rehearsal-secret-not-used-anywhere-real-0000
+      # The site and the API share one origin, so the browser's Origin header
+      # is the site's own address.
+      CORS_ORIGIN: http://localhost:8090
+      COOKIE_SAMESITE: lax
+      TRUST_PROXY: 1
+    stop_grace_period: 15s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  web-prod:
+    profiles: ["prod"]
+    build:
+      context: ./frontend
+    container_name: servicehub-web-prod
+    environment:
+      API_UPSTREAM: http://api-prod:3000
+    ports:
+      - "8090:80"
+    depends_on:
+      - api-prod
+
   # ── Load testing (only with --profile loadtest) ─────────────────────────────
   # Several copies of the production backend behind an nginx load balancer,
   # plus k6 to generate traffic. See loadtest/README.md.

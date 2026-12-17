@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { X, Clock, DollarSign, ChevronRight, Star, Search, User as UserIcon } from "lucide-react";
 import type { User, Provider } from "../../types";
 import { formatStartingPrice, toCatalogService } from "../lib/catalog";
+import { API_BASE } from "../lib/session";
 
 /** A catalog service from GET /api/services, ready for display. */
 interface ServiceRow {
@@ -85,7 +86,6 @@ export const ServiceCatalogModal: React.FC<ServiceCatalogModalProps> = ({
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
 
-  const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:3000";
 
   // Debounce: wait 350ms after user stops typing
   useEffect(() => {
@@ -119,7 +119,7 @@ export const ServiceCatalogModal: React.FC<ServiceCatalogModalProps> = ({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [categoryId, debouncedSearch, API_BASE]);
+  }, [categoryId, debouncedSearch]);
 
   // Close on Escape key
   useEffect(() => {

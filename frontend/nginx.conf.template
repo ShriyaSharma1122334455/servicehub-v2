@@ -1,0 +1,38 @@
+# Website + API on one origin.
+#   /api/*  → the Node backend (${API_UPSTREAM})
+#   other   → the built React files
+# One origin means the login cookie is first-party and the browser needs no CORS
+# preflight. API_UPSTREAM is set per environment (Compose locally, AWS later).
+
+server {
+  listen 80;
+  server_tokens off;
+
+  root  /usr/share/nginx/html;
+  index index.html;
+
+  gzip on;
+  gzip_types text/css application/javascript application/json image/svg+xml;
+
+  location /api/ {
+    proxy_pass ${API_UPSTREAM};
+    proxy_http_version 1.1;
+    proxy_set_header Host              $host;
+    proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 30s;
+    client_max_body_size 10m;           # photo uploads
+  }
+
+  # Vite puts a content hash in every asset name, so they can be cached forever.
+  location /assets/ {
+    expires 1y;
+    add_header Cache-Control "public, immutable";
+  }
+
+  # index.html must always be fresh, or users keep an old app after a deploy.
+  location / {
+    add_header Cache-Control "no-cache";
+    try_files $uri /index.html;
+  }
+}
