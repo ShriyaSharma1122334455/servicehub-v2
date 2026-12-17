@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import type { BackendProvider } from "../services/profile";
 import { ArrowLeft, User as UserIcon, Star, Loader2, Search, X } from "lucide-react";
+import { API_BASE } from "../lib/session";
 
 interface ProvidersListProps {
   onNavigate: (path: string) => void;
@@ -18,7 +19,6 @@ export const ProvidersList: React.FC<ProvidersListProps> = ({ onNavigate }) => {
   const [selectedCategory, setSelectedCategory] = useState("");
   const [minRating, setMinRating] = useState("");
 
-  const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:3000";
 
   // Load categories once for the dropdown
   useEffect(() => {
@@ -28,7 +28,7 @@ export const ProvidersList: React.FC<ProvidersListProps> = ({ onNavigate }) => {
         if (data.success && Array.isArray(data.data)) setCategories(data.data);
       })
       .catch(() => {});
-  }, [API_BASE]);
+  }, []);
 
   // Debounce search term 350ms
   useEffect(() => {
@@ -76,7 +76,7 @@ export const ProvidersList: React.FC<ProvidersListProps> = ({ onNavigate }) => {
 
     load();
     return () => { cancelled = true; };
-  }, [debouncedSearch, selectedCategory, minRating, API_BASE]);
+  }, [debouncedSearch, selectedCategory, minRating]);
 
   const clearFilters = () => {
     setSearchTerm("");

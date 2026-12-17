@@ -18,7 +18,7 @@ import {
   VerificationBadge,
   type VerificationStatusType,
 } from "../components/VerificationBadge";
-import { refreshSession } from "../lib/session";
+import { API_BASE, refreshSession } from "../lib/session";
 import { VerificationDetailsModal } from "../components/VerificationDetailsModal";
 import { features } from "../lib/features";
 import { formatNextAvailable } from "../lib/catalog";
@@ -280,8 +280,6 @@ export const Profile: React.FC<ProfileProps> = ({
     const providerId = profile.data.id;
     if (!providerId) return;
 
-    const API_BASE =
-      import.meta.env.VITE_API_BASE_URL || "http://localhost:3000";
     let cancelled = false;
 
     const loadServices = async () => {

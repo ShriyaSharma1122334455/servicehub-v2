@@ -539,3 +539,60 @@ Checked in the browser:
 4. "Available today" in the evening → the empty state explains why.
 5. Provider cards and the profile show "Tomorrow, 9:00 AM".
 6. "Book" on a result opens the booking modal for that provider and service.
+
+---
+
+## 2026-12-17 — Getting ready for AWS (branch `feat/deploy`)
+
+**Problem.** Everything worked on my machine, but nothing had ever run the way production
+would: no `.env` full of dev keys, a built website instead of Vite's dev server, a real
+domain with HTTPS. Deploying straight away would mean debugging on a live server.
+
+**What changed.**
+1. **Started the server with only production's settings, and it crashed.** `config/supabase.js`
+   threw at import time without `SUPABASE_URL`. Only switched-off features use Supabase now,
+   so the client became optional. Without the keys it exports a stand-in that throws a clear
+   error only if old code actually calls it.
+2. **Migrations run on startup.** Free and cheap hosts often have no "run before deploy" step.
+   The image's command is now `migrate.js && exec node server.js`. `exec` matters: it
+   replaces the shell, so node receives Docker's SIGTERM and the graceful shutdown still runs.
+   Several instances starting together are safe, because the migrator takes a Postgres
+   advisory lock first.
+3. **One `API_BASE`.** 12 files each had `import.meta.env.VITE_API_BASE_URL || "http://localhost:3000"`.
+   Now there's one value in `lib/session.ts`: dev → localhost:3000, production → `""` (same site).
+4. **A website container.** Build with Node, then serve with nginx, which also forwards `/api/`
+   to the backend.
+5. **A production rehearsal** (`--profile prod` in `compose.yaml`) and the **AWS kit**
+   (`deploy/aws/`: Compose file, `deploy.sh`, `backup.sh`) with the guide `docs/deploy-aws.md`.
+
+**Concepts worth remembering.**
+- **Rehearse production locally.** Same images, same settings, nothing from `.env`. This found
+  the Supabase crash in seconds; on a server it would have been a crash loop and an hour of
+  log-reading.
+- **Same origin beats CORS.** If the site and API live on different domains, the login cookie is
+  a *third-party* cookie, which Safari blocks and Chrome is phasing out. Putting a proxy in front
+  (nginx locally, CloudFront on AWS) that sends `/api/*` to the API makes it one site, so the
+  cookie is first-party and `SameSite=Lax` works. Note: browsers still send an `Origin` header
+  on same-site POSTs, so `CORS_ORIGIN` must be the site's own address.
+- **Cache by file name.** Vite puts a content hash in every asset name, so assets can be cached
+  for a year (`immutable`). `index.html` is the one file that must never be cached, or users keep
+  the old app after a deploy.
+- **Choosing AWS pieces by cost.** The free plan gives credits, not free servers. Postgres on
+  RDS would cost about as much as the server itself, so for a demo it runs in Docker on the same
+  EC2 server, with nightly `pg_dump` backups to S3. RDS goes in the system design doc as the
+  next step. Other cost traps: every public IPv4 address costs money (~$3.60/month), and
+  T-instances default to "Unlimited" CPU credits, which can bill extra (set them to Standard).
+- **Security without keys.** The EC2 server gets an IAM *role* (temporary credentials, only the
+  two buckets it needs), we connect with Session Manager (no SSH port, no key file), and its
+  firewall accepts port 80 only from CloudFront's address list.
+- **A backup only counts once you've restored it.** I restored a dump into a scratch database to
+  prove the backup actually works.
+
+**Testing.**
+- Production rehearsal at localhost:8090: home page, deep links, login, staying logged in after
+  a reload, typo search, booking (201), provider accept (200), all catalog APIs, security
+  headers, rate limits keyed by the real client IP, no server errors.
+- AWS Compose stack locally: an empty database migrated itself (6 migrations), the seed loaded,
+  search worked, and a backup restored (10 users, 7 bookings). The website build had no
+  `localhost` in the bundle.
+- Backend: 218 tests passed, 6 Redis tests skipped. Frontend lint, type-check and build pass.

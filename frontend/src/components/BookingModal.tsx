@@ -10,6 +10,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { readDamagePrefill, clearDamagePrefill } from "../lib/damagePrefill";
+import { API_BASE } from "../lib/session";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -45,7 +46,6 @@ interface BookingModalProps {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:3000";
 
 /** Format a Date as YYYY-MM-DD in local time */
 function toLocalDate(d: Date): string {

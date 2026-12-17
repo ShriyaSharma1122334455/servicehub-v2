@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { CheckCircle, Calendar, Clock, User, Loader2, ArrowLeft, Home } from "lucide-react";
+import { API_BASE } from "../lib/session";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -19,7 +20,6 @@ interface BookingConfirmationProps {
   onNavigate: (path: string) => void;
 }
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:3000";
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string }> = {
   pending:   { label: "Pending Provider Acceptance", color: "text-amber-700",  bg: "bg-amber-50 border-amber-100" },

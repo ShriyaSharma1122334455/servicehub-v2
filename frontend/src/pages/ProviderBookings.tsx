@@ -12,6 +12,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { formatCents } from "../lib/catalog";
+import { API_BASE } from "../lib/session";
 
 interface BookingRow {
   id: string;
@@ -35,7 +36,6 @@ interface ProviderBookingsProps {
   onNavigate: (path: string) => void;
 }
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:3000";
 
 const STATUS_CONFIG: Record<
   string,

@@ -39,7 +39,8 @@ problem → measurement before → change → measurement after.
 - [ ] **Provider week calendar**
 
 ### Ship
-- [ ] **Deployment**: database, Redis, backend, worker, frontend, VDA
+- [ ] **Deployment**: database, Redis, backend, worker, frontend, VDA. *Kit and guide done
+  (#16, AWS: EC2 + S3 + CloudFront); going live next.*
 - [ ] **Load test re-run** with Redis before/after numbers
 - [ ] **`docs/system-design.md`**: architecture, plus "how it scales"
 - [ ] **Polish + demo seed data**
@@ -56,8 +57,8 @@ problem → measurement before → change → measurement after.
 | Dec 9–10 | Redis · cleanup · CI | CI first, so it checks every later PR |
 | Dec 11 | Reviews | |
 | Dec 12–13 | Search bar + filters + "Next available" | Done Dec 15 (#15), 2 days late |
-| Dec 14–15 | **First deployment (core)** | Early, so hosting surprises leave time to fix |
-| Dec 16 | Queue + worker | |
+| Dec 14–15 | **First deployment (core)** | Kit + AWS guide Dec 17 (#16); going live Dec 17–18, ~3 days late |
+| Dec 16 | Queue + worker | Now on AWS SQS; moves to Dec 19 |
 | Dec 17–18 | VDA in Docker + photo-based quote | |
 | Dec 19–20 | Live booking timeline | |
 | Dec 21 | Book again + job details / price estimate | |
