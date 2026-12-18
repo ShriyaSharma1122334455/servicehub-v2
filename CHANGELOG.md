@@ -3,6 +3,31 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#19] VDA in Docker; photo assessment works without Supabase — 2026-12-18
+- **VDA container.** New `visual-damage-assessment/Dockerfile`: Python 3.13 slim, `libmagic1`
+  for real file-type checks, runs as a non-root user, health check on `/health`. Image ~300 MB.
+- **Leaner requirements.** `requirements.txt` now lists only what the service imports (it had
+  ~100 pinned packages, including LangChain, that nothing used). Test tools moved to
+  `requirements-dev.txt`.
+- **Fixed a false startup warning** ("anti-spoofing may be degraded"). The libmagic self-test
+  used only the 8-byte PNG signature, which libmagic 5.4x no longer recognizes. It now probes
+  with a complete 1×1 PNG. The file-type check itself was working all along.
+- **Catalog matching moved to Postgres.** After the AI assessment, the backend picks matching
+  services. That step still read the catalog from Supabase (switched off), so the photo page
+  broke after the AI step. It now queries Postgres, and only returns services some active
+  provider offers, priced "from" the lowest offer, so every suggestion can be booked.
+- **Gemini key in a header.** Service ranking sent the API key in the URL (`?key=`); URLs end up
+  in logs. It's now in the `x-goog-api-key` header.
+- **Internal HTTP allowed in production**, for one-word Docker hostnames like `http://vda:8000`.
+  Outside hosts and `localhost` still need HTTPS.
+- **Compose.** `vda` joins the dev stack (port 8000) and the AWS stack (no public port; only the
+  API can reach it, limited to 2 model calls at once). `deploy.sh` creates the shared
+  `VDA_SERVICE_API_KEY` on the server, and Compose refuses to start without it instead of
+  starting a broken API.
+- **Guide Step 15:** a free Gemini API key from Google AI Studio.
+- **Tests:** 4 new (internal-HTTP rules, API key not in the URL); matching tests now mock
+  Postgres. Backend **243/243**, VDA **65/65**.
+
 ## [#18] Queue + worker on Amazon SQS, and in-app notifications — 2026-12-18
 - **Every booking change is now an event.** A database trigger (migration 0007) turns each
   `booking_events` row into an outbox message (`booking.status_changed`), in the same

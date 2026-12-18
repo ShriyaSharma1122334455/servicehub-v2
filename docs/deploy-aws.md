@@ -23,6 +23,8 @@ Each step says **what** to do and **why**, so you learn the AWS pieces as you go
                          │   ├── /*      ──► S3 bucket: the built React website   │
                          │   └── /api/*  ──► EC2 server (port 80, CloudFront only)│
                          │                      Docker: api · redis · postgres    │
+                         │                              worker ──► SQS (Step 14)  │
+                         │                              vda ──► Gemini (Step 15)  │
                          │                         │                              │
                          │                         └─ nightly pg_dump ──► S3      │
                          └────────────────────────────────────────────────────────┘
@@ -528,6 +530,50 @@ they failed; use **Start DLQ redrive** in the SQS console to retry them after a 
 
 ---
 
+## Step 15 — Photo assessment (Gemini API key)
+
+Customers can upload a photo of a problem (a leak, a crack, pests) and get an
+AI assessment, a price range, and the services that fit, ready to book. A small
+Python service (**VDA**) runs next to the API on the same server. It has no
+public port: only the API can call it, with a shared token that `deploy.sh`
+creates. The AI model is **Gemma 4 via Google's Gemini API**, on the free tier.
+
+1. Go to **https://aistudio.google.com/apikey**, sign in with your Google
+   account → **Create API key** → choose or create a Google Cloud project → copy
+   the key (it starts with `AIza`).
+   - **Free tier:** no card needed, with per-minute and per-day request limits.
+     That's plenty for a demo.
+   - **Good to know:** on the free tier, Google may use what you send it to
+     improve its products. Fine for demo photos; for real customers you'd turn
+     on billing (paid tier), which changes that.
+2. On the server:
+
+```bash
+cd ~/servicehub/deploy/aws && nano .env
+```
+
+   Set `GEMINI_API_KEY=` to your key. Leave `VDA_SERVICE_API_KEY` alone:
+   `deploy.sh` fills it in. Save, then:
+
+```bash
+./deploy.sh
+docker compose ps vda                     # "Up … (healthy)"
+```
+
+   *If the first `./deploy.sh` after updating says `Run ./deploy.sh again; it
+   creates VDA_SERVICE_API_KEY`, do exactly that. The run that pulled the new
+   code was still using the old copy of the script.*
+3. Try it: sign in as a customer → **Home** → the photo assessment card →
+   upload a photo → you get a summary, a price range and up to 3 services →
+   **Book** fills in the job description for you.
+
+**Without a key** everything else works; the photo page shows "temporarily
+unavailable". **`API key not valid`** in `docker compose logs vda`: the key
+was deleted or mistyped; create a new one. **Too many requests (429):** the
+free tier's per-minute limit; wait a minute.
+
+---
+
 ## Day to day
 
 **Deploy a new version** (after merging a PR):
@@ -544,6 +590,7 @@ do this on every merge.)*
 ```bash
 docker compose logs -f api            # live API logs (Ctrl+C to stop)
 docker compose logs -f worker         # background worker: relayed / handled messages
+docker compose logs -f vda            # photo assessments (Gemini errors show here)
 docker compose ps                     # are all containers up and healthy?
 free -h && df -h /                    # memory and disk
 ```

@@ -57,6 +57,30 @@ describe('VDA Security - Startup Configuration', () => {
     );
   });
 
+  it('refuses plain HTTP to an outside host in production', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.VDA_SERVICE_URL = 'http://vda.internal.test';
+    process.env.VDA_SERVICE_API_KEY = 'a-long-enough-service-key';
+
+    expect(() => validateVdaServiceConfig()).toThrow('process.exit:1');
+  });
+
+  it('allows plain HTTP to a container on the same Docker network in production', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.VDA_SERVICE_URL = 'http://vda:8000';
+    process.env.VDA_SERVICE_API_KEY = 'a-long-enough-service-key';
+
+    expect(() => validateVdaServiceConfig()).not.toThrow();
+  });
+
+  it('still refuses localhost in production', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.VDA_SERVICE_URL = 'http://localhost:8000';
+    process.env.VDA_SERVICE_API_KEY = 'a-long-enough-service-key';
+
+    expect(() => validateVdaServiceConfig()).toThrow('process.exit:1');
+  });
+
   it('exits startup when VDA_REQUIRE_AUTH has an invalid value', () => {
     process.env.NODE_ENV = 'development';
     process.env.VDA_REQUIRE_AUTH = 'maybe';

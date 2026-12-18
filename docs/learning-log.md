@@ -697,3 +697,59 @@ for it, and if it fails, either the booking fails too or the work is silently lo
   the panel cleared the badge.
 - AWS Compose stack locally: the worker waits for the API's migrations, runs inline without a
   queue (16 seed events → 16 notifications), and stops cleanly on SIGTERM in 1.4 s.
+
+---
+
+## 2026-12-18 — VDA in Docker (branch `feat/vda-docker`)
+
+**Problem.** The photo assessment service (VDA, Python) only ran from a local virtualenv, so it
+couldn't be deployed. And the page was broken anyway: after the AI step, the backend looked up
+matching services in Supabase, which we switched off during the Postgres move.
+
+**What changed.**
+1. A Dockerfile for VDA.
+2. Catalog matching reads Postgres.
+3. VDA is in both Compose stacks: dev, and AWS with no public port.
+4. Guide Step 15 covers the Gemini key.
+
+**Concepts worth remembering.**
+- **Only install what you import.** The old `requirements.txt` was a `pip freeze` of a laptop:
+  ~100 packages, including LangChain, which nothing used. Every extra package means a bigger
+  image, a slower build, and more security alerts. Now: runtime dependencies in one file, test
+  tools in another (`-r requirements.txt` + pytest).
+- **Docker layer caching.** `COPY requirements.txt` → `pip install` → `COPY *.py`. Editing code
+  reuses the cached install layer, so rebuilds take seconds.
+- **Native libraries behind Python packages.** `python-magic` is a thin wrapper around the C
+  library libmagic. `pip` can't install that; the image needs `apt-get install libmagic1`.
+- **Test your self-tests.** The startup probe warned "anti-spoofing may be degraded" on every
+  boot, and it was the probe that was wrong: newer libmagic needs a PNG's first chunk, not just
+  its 8-byte signature. A warning that's always on teaches everyone to ignore warnings. Checked
+  inside the container: real JPEG → `image/jpeg`, PHP pretending to be an image → `text/x-php`.
+- **Private networks inside one server.** Compose puts every service on a private network where
+  they find each other by name (`http://vda:8000`). VDA publishes no port, so the internet can't
+  reach it at all, not even with the token. HTTPS protects traffic crossing networks; this never
+  leaves the machine, so the startup check now allows plain HTTP for one-word Docker names only.
+- **Fail before you break things.** `${VDA_SERVICE_API_KEY:?message}` makes Compose stop *before*
+  touching running containers if the token is missing, instead of replacing a working API with
+  one that exits at startup. `deploy.sh` then generates the token (idempotent: create once, keep
+  it after).
+- **A script can't update itself mid-run.** `deploy.sh` runs `git pull`, but bash keeps executing
+  the copy it already opened. So the first deploy after this change still runs the old script,
+  hence the "run it again" message.
+- **Secrets don't belong in URLs.** Proxies, logs and error reports record URLs. API keys go in
+  headers (`x-goog-api-key`).
+- **Recommend only what can be booked.** The catalog query joins active providers' offers, so a
+  suggestion never leads to "no providers for this service".
+
+**Testing.**
+- Image builds. The container is healthy, runs as user `vda`, and refuses `/assess` without the
+  token (401). VDA's own tests: 65/65.
+- Backend: 243/243. New tests cover the internal-HTTP rules and the API key staying out of the
+  URL; matching tests mock Postgres instead of Supabase.
+- Postgres matching on the real seed: "water leaking from the pipe under the sink" → Leak repair
+  (from $85), Drain cleaning, Water heater service.
+- AWS stack locally with throwaway secrets: all 5 containers healthy, ~185 MB RAM in total (the
+  server has 2 GB). The production API accepts `http://vda:8000`, and VDA has no host port.
+  Without a Gemini key the customer gets a clean 503, and VDA logs the reason.
+- Not yet verified: a real model answer. The local Gemini key had been revoked ("API key not
+  valid"), so this needs a new key.

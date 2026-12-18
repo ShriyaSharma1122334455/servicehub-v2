@@ -1,4 +1,4 @@
-import supabase from '../config/supabase.js';
+import { query } from '../config/database.js';
 import { sanitizeTaskInput, sanitizeAssessmentText } from '../utils/promptSanitizer.js';
 
 /** Max services returned to the client after matchmaking (short list). */
@@ -10,6 +10,7 @@ const MAX_CATALOG_FOR_AI = 100;
 const GEMINI_API_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 /** @typedef {{ id: string, name: string, description: string | null, base_price: number, duration_minutes: number, category: { slug: string, name: string } | null }} MatchedService */
+/** @typedef {MatchedService} CatalogRow  one row of the bookable catalog (same shape) */
 
 const SLUG_HINTS = [
   { slug: 'plumbing', patterns: [/plumb/, /pipe/, /drain/, /toilet/, /faucet/, /leak/, /water heater/, /sink/, /sewer/, /clog/] },
@@ -34,7 +35,7 @@ Use at most 5 ids; you may return fewer if only a few are relevant.`;
 
 /**
  * @param {string} corpus
- * @param {import('@supabase/supabase-js').GenericRow[]} rows
+ * @param {CatalogRow[]} rows
  */
 function scoreRowsForHeuristic(corpus, rows) {
   return rows.map((row) => {
@@ -70,7 +71,7 @@ function scoreRowsForHeuristic(corpus, rows) {
 }
 
 /**
- * @param {import('@supabase/supabase-js').GenericRow[]} rows
+ * @param {CatalogRow[]} rows
  * @param {string} corpus
  * @returns {MatchedService[]}
  */
@@ -96,7 +97,7 @@ function heuristicPick(rows, corpus) {
 }
 
 /**
- * @param {import('@supabase/supabase-js').GenericRow[]} rows
+ * @param {CatalogRow[]} rows
  * @param {string} corpus
  */
 function topCandidatesForAi(rows, corpus) {
@@ -114,7 +115,7 @@ function truncateDesc(s, maxLen) {
 }
 
 /**
- * @param {import('@supabase/supabase-js').GenericRow[]} candidateRows
+ * @param {CatalogRow[]} candidateRows
  * @param {string} assessment
  * @param {string} recommendation
  * @param {string} task
@@ -154,10 +155,12 @@ async function gemmaRankServiceIds(candidateRows, assessment, recommendation, ta
 
   let response;
   try {
-    response = await fetch(`${GEMINI_API_BASE_URL}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+    // Key in a header, not the URL: URLs end up in logs and error messages.
+    response = await fetch(`${GEMINI_API_BASE_URL}/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
       },
       body: JSON.stringify({
         contents: [
@@ -217,7 +220,7 @@ async function gemmaRankServiceIds(candidateRows, assessment, recommendation, ta
 
 /**
  * @param {string[]} orderedIds
- * @param {Map<string, import('@supabase/supabase-js').GenericRow>} idToRow
+ * @param {Map<string, CatalogRow>} idToRow
  * @param {MatchedService[]} backfill
  */
 function mapIdsToServices(orderedIds, idToRow, backfill) {
@@ -254,7 +257,31 @@ function mapIdsToServices(orderedIds, idToRow, backfill) {
 }
 
 /**
- * Rank catalog services using VDA text + optional user task (read-only Supabase).
+ * Active services that at least one active provider offers, so every
+ * recommendation can actually be booked. base_price is the lowest offer
+ * ("from $X"); duration is the catalog default.
+ * @returns {Promise<CatalogRow[]>}
+ */
+export async function loadBookableCatalog() {
+  const { rows } = await query(
+    `SELECT s.id::text AS id, s.name, s.description,
+            min(ps.price_cents) / 100.0 AS base_price,
+            s.default_duration_minutes AS duration_minutes,
+            json_build_object('slug', c.slug, 'name', c.name) AS category
+       FROM services s
+       JOIN categories c ON c.id = s.category_id
+       JOIN provider_services ps ON ps.service_id = s.id AND ps.is_active
+       JOIN providers p ON p.user_id = ps.provider_id AND p.is_active
+      WHERE s.is_active
+      GROUP BY s.id, c.id
+      ORDER BY c.id, s.sort_order, s.id
+      LIMIT 200`,
+  );
+  return rows.map((r) => ({ ...r, base_price: Number(r.base_price) }));
+}
+
+/**
+ * Rank catalog services using VDA text + optional user task (read-only).
  * Uses Gemma via Gemini API (GEMINI_API_KEY / GOOGLE_API_KEY) for AI ordering when configured;
  * otherwise heuristic only.
  * @param {{ assessment?: string, recommendation?: string }} vda
@@ -266,18 +293,15 @@ export async function matchAssessmentToCatalog(vda, task = '') {
   const recommendation = vda?.recommendation ?? '';
   const corpus = `${task} ${assessment} ${recommendation}`.toLowerCase();
 
-  const { data: rows, error } = await supabase
-    .from('services')
-    .select('id, name, description, base_price, duration_minutes, category:categories(slug, name)')
-    .eq('is_active', true)
-    .limit(200);
-
-  if (error) {
-    console.error('catalogMatchmaking query error:', error.message);
+  let rows;
+  try {
+    rows = await loadBookableCatalog();
+  } catch (err) {
+    console.error('catalogMatchmaking query error:', err.message);
     return { recommended_services: [] };
   }
 
-  if (!rows?.length) {
+  if (!rows.length) {
     return { recommended_services: [] };
   }
 

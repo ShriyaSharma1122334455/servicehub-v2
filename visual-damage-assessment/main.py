@@ -29,8 +29,14 @@ logger = logging.getLogger(__name__)
 # and the failure only surfaces on the first call. Probe once at startup
 # with a known PNG header so a misconfigured image (no libmagic installed)
 # fails loudly at boot instead of silently bypassing our anti-spoofing check.
+# The probe is a complete 1x1 PNG: libmagic 5.4x needs the IHDR chunk too,
+# and answers "application/octet-stream" for the 8-byte signature alone.
+_PROBE_PNG = bytes.fromhex(
+    "89504e470d0a1a0a0000000d49484452000000010000000108000000003a7e9b55"
+    "0000000a49444154789c636000000002000148afa4710000000049454e44ae426082"
+)
 try:
-    _probe = magic.from_buffer(b"\x89PNG\r\n\x1a\n", mime=True)
+    _probe = magic.from_buffer(_PROBE_PNG, mime=True)
     if _probe != "image/png":
         logger.warning(
             "libmagic probe returned unexpected MIME '%s'; anti-spoofing may be degraded",
