@@ -3,6 +3,7 @@
 // One function per topic. Each must be safe to run twice for the same
 // message (queues deliver at least once).
 import { query } from '../config/database.js';
+import { assessmentRequested } from './assessmentHandler.js';
 
 // "Thu, Dec 17, 9:00 AM" in the provider's time zone (where the job happens).
 export function formatWhen(date, timeZone) {
@@ -79,6 +80,7 @@ async function bookingStatusChanged(payload) {
 
 export const handlers = {
   'booking.status_changed': bookingStatusChanged,
+  'assessment.requested': assessmentRequested,
 };
 
 // Runs the handler for one message ({ id, topic, payload }). An unknown topic

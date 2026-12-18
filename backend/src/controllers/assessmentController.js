@@ -5,6 +5,7 @@ import { buildNegotiationQuote } from '../utils/quoteEstimator.js';
 import { retryWithBackoff } from '../utils/retryWithBackoff.js';
 import { validateAndSanitizeVdaResponse } from '../utils/vdaResponseValidator.js';
 import { sanitizeTaskInput } from '../utils/promptSanitizer.js';
+import { decodeHtmlEntities } from '../utils/htmlEntities.js';
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const TASK_MAX_LENGTH = 500;
@@ -253,21 +254,6 @@ export const assessVisualDamage = async (req, res) => {
 function jobSection(title, body) {
   if (!body || String(body).trim() === '') return '';
   return `${title}:\n${String(body).trim()}`;
-}
-
-/**
- * Decode a small, known-safe set of HTML entities escaped by vdaResponseValidator.
- * @param {string} text
- * @returns {string}
- */
-function decodeHtmlEntities(text) {
-  if (typeof text !== 'string' || text.length === 0) return '';
-  return text
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#x27;/g, "'");
 }
 
 export default { assessVisualDamage };
