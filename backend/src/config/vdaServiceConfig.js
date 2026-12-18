@@ -42,15 +42,19 @@ export function validateVdaServiceConfig() {
   }
 
   // Require HTTPS in production
-  if (nodeEnv === 'production' && protocol === 'http:') {
-    console.error('❌ VDA_SERVICE_URL must use HTTPS in production');
+  // A one-word hostname (e.g. "vda") is a container on the same Docker network:
+  // the traffic never leaves the server, so plain HTTP is fine there.
+  const isInternalHost = !parsedUrl.hostname.includes('.') && parsedUrl.hostname !== 'localhost';
+
+  if (nodeEnv === 'production' && protocol === 'http:' && !isInternalHost) {
+    console.error('❌ VDA_SERVICE_URL must use HTTPS in production (or an internal Docker name like http://vda:8000)');
     console.error('   Current URL:', vdaUrl);
     console.error('   Using HTTP in production could expose API tokens to interception');
     process.exit(1);
   }
 
   // Warn about HTTP in non-production
-  if (nodeEnv !== 'production' && protocol === 'http:') {
+  if (nodeEnv !== 'production' && protocol === 'http:' && !isInternalHost) {
     console.warn('⚠️  VDA_SERVICE_URL uses HTTP (not HTTPS)');
     console.warn('   This is acceptable in development but must be HTTPS in production');
   }

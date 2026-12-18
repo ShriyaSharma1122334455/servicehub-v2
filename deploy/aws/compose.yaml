@@ -72,6 +72,12 @@ services:
       # CloudFront is the one proxy in front: trust its X-Forwarded-For so rate
       # limits count real visitors, not CloudFront's servers.
       TRUST_PROXY: 1
+      # Photo assessment: the VDA container, by its Compose name (plain HTTP
+      # is fine, the traffic never leaves this server). deploy.sh creates the
+      # shared token. GEMINI_API_KEY ranks matching services (optional).
+      VDA_SERVICE_URL: http://vda:8000
+      VDA_SERVICE_API_KEY: ${VDA_SERVICE_API_KEY:?Run ./deploy.sh again; it creates VDA_SERVICE_API_KEY}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     ports:
       # Only CloudFront can reach port 80: the EC2 security group allows
       # CloudFront's address list and nothing else.
@@ -81,6 +87,22 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      vda:
+        condition: service_started
+    logging: *logging
+
+  # Visual damage assessment (Python). No ports: only the API can reach it,
+  # over the private Compose network. Without GEMINI_API_KEY it still starts;
+  # assessments then fail with a clear message.
+  vda:
+    build: ../../visual-damage-assessment
+    image: servicehub-vda
+    restart: unless-stopped
+    environment:
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      VDA_SERVICE_API_KEY: ${VDA_SERVICE_API_KEY:?Run ./deploy.sh again; it creates VDA_SERVICE_API_KEY}
+      VDA_REQUIRE_AUTH: "true"
+      VDA_ASSESS_CONCURRENCY: 2     # small server: at most 2 model calls at once
     logging: *logging
 
   # Background worker: outbox → SQS → notifications. Same image as the API,

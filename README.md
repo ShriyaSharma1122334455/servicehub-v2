@@ -95,7 +95,8 @@ What works on the rebuilt stack today, and what is being moved over.
 | Live on AWS: https://dapg4srre2igy.cloudfront.net | ✅ Done |
 | Background jobs: outbox → Amazon SQS (with dead-letter queue) → worker; in-app notifications (bell icon) | ✅ Done |
 | Provider profiles and offers management | 🔜 After reviews |
-| AI damage assessment (VDA service) | 🔜 Being connected |
+| AI photo assessment (VDA service in Docker, Gemini API; suggests bookable services) | ✅ Done |
+| Photo on a booking, assessed in the background for the provider | 🔜 Next |
 | Live booking timeline, photo-based quotes, calendar | 🔜 Planned ([roadmap](docs/roadmap.md)) |
 | Identity verification, complaints, chatbot, profile editing, password reset, payments | ⏸️ Switched off for now (API returns 501, UI hidden) |
 

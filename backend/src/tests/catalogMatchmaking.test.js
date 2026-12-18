@@ -1,7 +1,7 @@
 /**
  * Tests for catalogMatchmaking.js
  *
- * Mocks: supabase config (DB queries), global.fetch (Gemini API).
+ * Mocks: the database query, global.fetch (Gemini API).
  * No real network or database calls are made.
  */
 
@@ -9,21 +9,11 @@ import { jest, describe, it, expect, beforeEach } from '@jest/globals';
 
 process.env.NODE_ENV = 'test';
 
-// ── Mock Supabase before the service module is imported ───────────────────
-const mockLimit = jest.fn();
-const mockSupabase = {
-  from: jest.fn(() => ({
-    select: jest.fn(() => ({
-      eq: jest.fn(() => ({
-        limit: mockLimit,
-      })),
-    })),
-  })),
-};
+// ── Mock the database before the service module is imported ──────────────
+const mockQuery = jest.fn();
 
-await jest.unstable_mockModule('../config/supabase.js', () => ({
-  default: mockSupabase,
-  checkSupabaseConnection: jest.fn(),
+await jest.unstable_mockModule('../config/database.js', () => ({
+  query: mockQuery,
 }));
 
 const { matchAssessmentToCatalog, MAX_RECOMMENDED_SERVICES } =
@@ -38,7 +28,6 @@ const ROWS = [
     base_price: 150,
     duration_minutes: 90,
     category: { slug: 'plumbing', name: 'Plumbing' },
-    is_active: true,
   },
   {
     id: '2',
@@ -47,7 +36,6 @@ const ROWS = [
     base_price: 300,
     duration_minutes: 240,
     category: { slug: 'painting', name: 'Painting' },
-    is_active: true,
   },
   {
     id: '3',
@@ -56,7 +44,6 @@ const ROWS = [
     base_price: 250,
     duration_minutes: 120,
     category: { slug: 'electrical', name: 'Electrical' },
-    is_active: true,
   },
 ];
 
@@ -68,17 +55,17 @@ beforeEach(() => {
 });
 
 // ═════════════════════════════════════════════════════════════════════════
-// 1. Supabase error handling
+// 1. Database error handling
 // ═════════════════════════════════════════════════════════════════════════
-describe('matchAssessmentToCatalog — Supabase failures', () => {
-  it('returns empty list when Supabase returns an error', async () => {
-    mockLimit.mockResolvedValue({ data: null, error: { message: 'DB connection refused' } });
+describe('matchAssessmentToCatalog — database failures', () => {
+  it('returns empty list when the catalog query fails', async () => {
+    mockQuery.mockRejectedValue(new Error('DB connection refused'));
     const result = await matchAssessmentToCatalog({ assessment: 'leak', recommendation: 'fix' });
     expect(result.recommended_services).toEqual([]);
   });
 
   it('returns empty list when catalog has no active services', async () => {
-    mockLimit.mockResolvedValue({ data: [], error: null });
+    mockQuery.mockResolvedValue({ rows: [] });
     const result = await matchAssessmentToCatalog({ assessment: 'damage' });
     expect(result.recommended_services).toEqual([]);
   });
@@ -89,7 +76,7 @@ describe('matchAssessmentToCatalog — Supabase failures', () => {
 // ═════════════════════════════════════════════════════════════════════════
 describe('matchAssessmentToCatalog — heuristic ranking', () => {
   beforeEach(() => {
-    mockLimit.mockResolvedValue({ data: ROWS, error: null });
+    mockQuery.mockResolvedValue({ rows: ROWS });
   });
 
   it('returns at most MAX_RECOMMENDED_SERVICES results', async () => {
@@ -135,7 +122,7 @@ describe('matchAssessmentToCatalog — heuristic ranking', () => {
 describe('matchAssessmentToCatalog — AI ranking', () => {
   beforeEach(() => {
     process.env.GEMINI_API_KEY = 'test-gemini-key';
-    mockLimit.mockResolvedValue({ data: ROWS, error: null });
+    mockQuery.mockResolvedValue({ rows: ROWS });
   });
 
   it('uses AI-ranked IDs when Gemma returns a valid response', async () => {
@@ -154,6 +141,20 @@ describe('matchAssessmentToCatalog — AI ranking', () => {
 
     expect(result.recommended_services[0].id).toBe('1');
     expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends the API key in a header, never in the URL (URLs get logged)', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: jest.fn().mockResolvedValue({
+        candidates: [{ content: { parts: [{ text: '{"service_ids":["1"]}' }] } }],
+      }),
+    });
+    await matchAssessmentToCatalog({ assessment: 'leak' }, 'plumbing');
+
+    const [url, init] = global.fetch.mock.calls[0];
+    expect(url).not.toContain('test-gemini-key');
+    expect(init.headers['x-goog-api-key']).toBe('test-gemini-key');
   });
 
   it('falls back to heuristics when Gemma fetch throws a network error', async () => {

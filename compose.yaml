@@ -74,6 +74,18 @@ services:
       sqs:
         condition: service_started
 
+  # Visual damage assessment (Python, FastAPI + Gemini API). Reads its keys
+  # from visual-damage-assessment/.env (GEMINI_API_KEY, VDA_SERVICE_API_KEY).
+  vda:
+    build: ./visual-damage-assessment
+    container_name: servicehub-vda
+    env_file:
+      - ./visual-damage-assessment/.env
+    environment:
+      VDA_REQUIRE_AUTH: "true"
+    ports:
+      - "8000:8000"
+
   backend:
     build:
       context: ./backend
@@ -87,6 +99,9 @@ services:
       PORT: 3000
       DATABASE_URL: postgres://servicehub:servicehub_dev_password@postgres:5432/servicehub_dev
       REDIS_URL: redis://redis:6379
+      # The VDA container by its Compose name. VDA_SERVICE_API_KEY comes from
+      # backend/.env and must match the one in visual-damage-assessment/.env.
+      VDA_SERVICE_URL: http://vda:8000
     ports:
       - "3000:3000"
     volumes:

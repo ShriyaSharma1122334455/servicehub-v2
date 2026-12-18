@@ -44,7 +44,7 @@ See `.env.example` for a complete template.
 
 1. **Install dependencies:**
    ```bash
-   pip install -r requirements.txt
+   pip install -r requirements-dev.txt   # runtime + test tools
    ```
 
 2. **Configure environment:**
@@ -62,7 +62,7 @@ See `.env.example` for a complete template.
 
 **Development:**
 ```bash
-docker compose -f docker-compose-dev.yml up --build
+docker compose up -d vda     # from the repo root (see compose.yaml)
 ```
 
 **Production:**
@@ -177,10 +177,10 @@ from a phone camera.
 visual-damage-assessment/
 ├── main.py                  # FastAPI application entry point
 ├── gemini_vision.py         # Gemini / Gemma 4 vision integration
-├── requirements.txt         # Production dependencies
+├── requirements.txt         # Runtime dependencies (used by the Dockerfile)
+├── requirements-dev.txt     # + pytest, coverage, reload
 ├── pytest.ini               # Test configuration
 ├── Dockerfile               # Production container image
-├── docker-compose-dev.yml   # Development environment
 ├── .env.example             # Environment variable template
 ├── README.md                # This file
 ├── API.md                   # API documentation

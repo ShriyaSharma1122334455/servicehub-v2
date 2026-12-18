@@ -23,7 +23,7 @@ problem → measurement before → change → measurement after.
 
 ### Core flow
 - [x] **Reviews**: rate a completed booking; the rating shows on the provider. *Done: #14*
-- [ ] **VDA in Docker**, connected to the backend
+- [x] **VDA in Docker**, connected to the backend. *Done: #19 (dev + AWS)*
 
 ### Features
 - [x] **Search bar + filters**: Postgres full-text + trigram fuzzy matching; filter by price,
@@ -40,8 +40,8 @@ problem → measurement before → change → measurement after.
 - [ ] **Provider week calendar**
 
 ### Ship
-- [x] **Deployment**: database, Redis, backend, worker, frontend. *Live Dec 18 on AWS (#16, #17);
-  VDA joins with the photo quote.*
+- [x] **Deployment**: database, Redis, backend, worker, frontend, VDA. *Live Dec 18 on AWS
+  (#16, #17); VDA added in #19.*
 - [ ] **Load test re-run** with Redis before/after numbers
 - [ ] **`docs/system-design.md`**: architecture, plus "how it scales"
 - [ ] **Polish + demo seed data**
@@ -60,7 +60,7 @@ problem → measurement before → change → measurement after.
 | Dec 12–13 | Search bar + filters + "Next available" | Done Dec 15 (#15), 2 days late |
 | Dec 14–15 | **First deployment (core)** | Live Dec 18 on AWS (#16, #17), 3 days late |
 | Dec 16 | Queue + worker | Done Dec 18 on AWS SQS (#18), 2 days late |
-| Dec 17–18 | VDA in Docker + photo-based quote | |
+| Dec 17–18 | VDA in Docker + photo-based quote | VDA in Docker done Dec 18 (#19); photo quote next |
 | Dec 19–20 | Live booking timeline | |
 | Dec 21 | Book again + job details / price estimate | |
 | Dec 22–23 | Provider week calendar | ✂️ Cut line: first to drop if behind |
