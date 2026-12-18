@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { UserRole } from "../../types";
 import { Menu, X, LogOut, MessageCircle } from "lucide-react";
+import { NotificationBell } from "./NotificationBell";
 
 interface NavbarProps {
   user: { name: string; role: UserRole; avatar?: string } | null;
@@ -32,6 +33,11 @@ export const Navbar: React.FC<NavbarProps> = ({
   const getHomePath = () => {
     return user?.role === UserRole.PROVIDER ? "/dashboard" : "/";
   };
+
+  // Notifications are about bookings: providers manage theirs on
+  // /my-bookings, customers see theirs on the dashboard.
+  const openBookings = () =>
+    onNavigate(user?.role === UserRole.PROVIDER ? "/my-bookings" : "/dashboard");
 
   return (
     <nav className="sticky top-4 z-50 px-4 mb-4">
@@ -85,6 +91,12 @@ export const Navbar: React.FC<NavbarProps> = ({
               </span>
             </div>
           </div>
+
+          {/* Right side. One bell for every screen size: a second copy inside
+              the mobile menu would still mount (CSS only hides it) and poll
+              the API twice. */}
+          <div className="flex items-center gap-2">
+          {user && <NotificationBell onOpenBookings={openBookings} />}
 
           {/* Right Actions */}
           <div className="hidden md:flex items-center gap-2">
@@ -145,6 +157,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               {isOpen ? <X size={24} /> : <Menu size={24} />}
             </button>
+          </div>
           </div>
         </div>
       </div>

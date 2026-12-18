@@ -142,10 +142,12 @@ describeIfDb('availability and bookings (real database)', () => {
     );
     expect(events.rows).toEqual([{ from_status: null, to_status: 'pending', actor_user_id: MAYA.id }]);
 
+    // The trigger queued exactly one message for the queue, in the same transaction.
     const outbox = await query(
-      "SELECT topic FROM outbox WHERE payload->>'booking_id' = $1", [mayaBookingId],
+      "SELECT topic, payload->>'to_status' AS to_status FROM outbox WHERE payload->>'booking_id' = $1",
+      [mayaBookingId],
     );
-    expect(outbox.rows).toEqual([{ topic: 'email.booking_requested' }]);
+    expect(outbox.rows).toEqual([{ topic: 'booking.status_changed', to_status: 'pending' }]);
   });
 
   it('removes the booked time from availability (including overlapping starts)', async () => {

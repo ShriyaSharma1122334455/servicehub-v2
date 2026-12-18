@@ -19,6 +19,7 @@ import reviewRoutes from './routes/reviewRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import availabilityRoutes from './routes/availabilityRoutes.js';
 import searchRoutes from './routes/searchRoutes.js';
+import notificationRoutes from './routes/notificationRoutes.js';
 import { notAvailable } from './middleware/notAvailable.js';
 import assessmentRoutes  from './routes/assessmentRoutes.js';
 import dashboardRoutes   from './routes/dashboardRoutes.js';
@@ -135,6 +136,7 @@ app.use('/api/reviews',      reviewRoutes);
 app.use('/api/assessments',  assessmentRoutes);
 app.use('/api/availability', availabilityRoutes);
 app.use('/api/search',       searchLimiter, searchRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // Features not moved to PostgreSQL yet answer 501 (see middleware/notAvailable.js).
 for (const path of ['/api/chatbot', '/api/complaints', '/api/verification', '/api/addresses']) {

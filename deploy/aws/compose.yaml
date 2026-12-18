@@ -83,5 +83,31 @@ services:
         condition: service_healthy
     logging: *logging
 
+  # Background worker: outbox → SQS → notifications. Same image as the API,
+  # different command. Without QUEUE_URL it still runs, handling messages
+  # directly ("inline"), so the app works before the queue exists.
+  worker:
+    build:
+      context: ../../backend
+      target: production
+    image: servicehub-api   # same image as the API (built once, cached)
+    restart: unless-stopped
+    command: ["node", "src/worker.js"]
+    stop_grace_period: 15s
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://servicehub:${POSTGRES_PASSWORD}@postgres:5432/servicehub
+      DB_POOL_MAX: 3
+      QUEUE_URL: ${QUEUE_URL:-}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      # No AWS keys: the SDK gets temporary credentials from the server's IAM
+      # role (needs metadata hop limit 2 for containers, see the guide).
+    healthcheck:
+      disable: true   # the image's check calls the API; the worker has no HTTP port
+    depends_on:
+      api:
+        condition: service_healthy   # the API applies migrations first
+    logging: *logging
+
 volumes:
   pgdata:

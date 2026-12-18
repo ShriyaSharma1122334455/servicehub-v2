@@ -23,6 +23,11 @@
 
 BEGIN;
 
+-- "Today" means today in New York, where every seeded provider works. Without
+-- this, current_date is the server's UTC date, which is already tomorrow
+-- between 7 PM and midnight New York time, so bookings landed a day off.
+SET LOCAL TIME ZONE 'America/New_York';
+
 -- ── Users ───────────────────────────────────────────────────────────────────
 INSERT INTO users (id, email, email_verified_at, password_hash, full_name, phone, dob, role) VALUES
   ('01900000-0000-7000-8000-00000000a001', 'admin@example.com',       now(), '$argon2id$v=19$m=19456,t=2,p=1$RWn+GXVNn82ZETDBAYzO/Q$mTuujKxlx0gqWoA0JvDqHmmKC8BFdY5iDGhuKnXbPRA', 'Alex Admin',   '+12015550100', '1988-03-14', 'admin'),
@@ -248,8 +253,8 @@ INSERT INTO auth_tokens (user_id, purpose, token_hash, expires_at) VALUES
 -- ── Outbox ──────────────────────────────────────────────────────────────────
 INSERT INTO outbox (topic, payload, status, attempts, available_at, sent_at) VALUES
   ('email.booking_confirmed', '{"booking_id": "01900000-0000-7000-8000-00000000e004"}', 'sent', 1, now() - interval '1 hour', now() - interval '1 hour'),
-  ('email.review_request',    '{"booking_id": "01900000-0000-7000-8000-00000000e003"}', 'sent', 1, now() - interval '2 days', now() - interval '2 days'),
-  ('email.booking_reminder',  '{"booking_id": "01900000-0000-7000-8000-00000000e004"}', 'pending', 0,
-   (SELECT lower(scheduled_period) - interval '24 hours' FROM bookings WHERE id = '01900000-0000-7000-8000-00000000e004'), NULL);
+  ('email.review_request',    '{"booking_id": "01900000-0000-7000-8000-00000000e003"}', 'sent', 1, now() - interval '2 days', now() - interval '2 days');
+-- No pending rows here: the worker would pick them up. The bookings above
+-- already queued their own 'booking.status_changed' messages (0007 trigger).
 
 COMMIT;

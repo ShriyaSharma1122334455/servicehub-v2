@@ -12,7 +12,8 @@ problem → measurement before → change → measurement after.
 ### Foundations (system design)
 - [x] **Redis**: rate limits shared by every instance (each instance counted on its own
       before this), plus a catalog cache. *Done: #12*
-- [ ] **Queue + worker**: drain the outbox, with retries and a dead-letter queue
+- [x] **Queue + worker**: drain the outbox, with retries and a dead-letter queue. *Done: #18
+  (Amazon SQS; first job: in-app notifications)*
       (SQS-style; BullMQ/Redis locally)
 - [ ] **Hardening**: deadlock and serialization retries, idempotency keys, security headers,
       CORS allowlist
@@ -39,8 +40,8 @@ problem → measurement before → change → measurement after.
 - [ ] **Provider week calendar**
 
 ### Ship
-- [ ] **Deployment**: database, Redis, backend, worker, frontend, VDA. *Kit and guide done
-  (#16, AWS: EC2 + S3 + CloudFront); going live next.*
+- [x] **Deployment**: database, Redis, backend, worker, frontend. *Live Dec 18 on AWS (#16, #17);
+  VDA joins with the photo quote.*
 - [ ] **Load test re-run** with Redis before/after numbers
 - [ ] **`docs/system-design.md`**: architecture, plus "how it scales"
 - [ ] **Polish + demo seed data**
@@ -57,8 +58,8 @@ problem → measurement before → change → measurement after.
 | Dec 9–10 | Redis · cleanup · CI | CI first, so it checks every later PR |
 | Dec 11 | Reviews | |
 | Dec 12–13 | Search bar + filters + "Next available" | Done Dec 15 (#15), 2 days late |
-| Dec 14–15 | **First deployment (core)** | Kit + AWS guide Dec 17 (#16); going live Dec 17–18, ~3 days late |
-| Dec 16 | Queue + worker | Now on AWS SQS; moves to Dec 19 |
+| Dec 14–15 | **First deployment (core)** | Live Dec 18 on AWS (#16, #17), 3 days late |
+| Dec 16 | Queue + worker | Done Dec 18 on AWS SQS (#18), 2 days late |
 | Dec 17–18 | VDA in Docker + photo-based quote | |
 | Dec 19–20 | Live booking timeline | |
 | Dec 21 | Book again + job details / price estimate | |
