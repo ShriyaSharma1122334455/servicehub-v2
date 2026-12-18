@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { X, Clock, DollarSign, ChevronRight, Star, Search, User as UserIcon } from "lucide-react";
 import type { User, Provider } from "../../types";
 import { formatStartingPrice, toCatalogService } from "../lib/catalog";
-import { API_BASE } from "../lib/session";
+import { apiUrl } from "../lib/session";
 
 /** A catalog service from GET /api/services, ready for display. */
 interface ServiceRow {
@@ -98,7 +98,7 @@ export const ServiceCatalogModal: React.FC<ServiceCatalogModalProps> = ({
     setLoading(true);
     setError(false);
 
-    const url = new URL(`${API_BASE}/api/services`);
+    const url = apiUrl("/api/services");
     url.searchParams.set("category", categoryId);
     if (debouncedSearch) url.searchParams.set("search", debouncedSearch);
 

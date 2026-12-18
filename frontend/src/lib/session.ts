@@ -18,6 +18,15 @@
 export const API_BASE =
   import.meta.env.VITE_API_BASE_URL ?? (import.meta.env.DEV ? "http://localhost:3000" : "");
 
+// A URL object for an API path, e.g. apiUrl("/api/services"), ready for
+// `.searchParams.set(...)`. Use this instead of `new URL(`${API_BASE}…`)`:
+// in production API_BASE is "" and `new URL("/api/services")` throws
+// "Invalid URL" — a relative address needs a base. With the page's own
+// origin as the base, relative and absolute API_BASE both work.
+export function apiUrl(path: string): URL {
+  return new URL(`${API_BASE}${path}`, window.location.origin);
+}
+
 export type AuthUser = {
   id: string;
   email: string;

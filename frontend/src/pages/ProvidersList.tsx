@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import type { BackendProvider } from "../services/profile";
 import { ArrowLeft, User as UserIcon, Star, Loader2, Search, X } from "lucide-react";
-import { API_BASE } from "../lib/session";
+import { API_BASE, apiUrl } from "../lib/session";
 
 interface ProvidersListProps {
   onNavigate: (path: string) => void;
@@ -46,7 +46,7 @@ export const ProvidersList: React.FC<ProvidersListProps> = ({ onNavigate }) => {
 
       try {
         const hasFilter = debouncedSearch || selectedCategory || minRating;
-        const url = new URL(`${API_BASE}/api/providers${hasFilter ? "/search" : ""}`);
+        const url = apiUrl(`/api/providers${hasFilter ? "/search" : ""}`);
         if (debouncedSearch)    url.searchParams.set("search", debouncedSearch);
         if (selectedCategory)   url.searchParams.set("category", selectedCategory);
         if (minRating)          url.searchParams.set("minRating", minRating);

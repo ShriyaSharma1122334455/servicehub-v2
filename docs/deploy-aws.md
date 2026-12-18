@@ -377,6 +377,7 @@ On `https://dxxxx.cloudfront.net`:
 
 - [ ] The home page loads with a padlock (HTTPS).
 - [ ] Searching `plumbr` finds the plumbing services.
+- [ ] Clicking a category on the home page (e.g. Electrical) opens its list of services.
 - [ ] Log in as a customer, reload the page, and you're still logged in (the cookie works).
 - [ ] Book a slot; the confirmation page shows it.
 - [ ] Log in as that provider (**Provider** tab); the request shows and **Accept** works.

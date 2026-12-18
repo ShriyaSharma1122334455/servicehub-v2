@@ -596,3 +596,33 @@ domain with HTTPS. Deploying straight away would mean debugging on a live server
   search worked, and a backup restored (10 users, 7 bookings). The website build had no
   `localhost` in the bundle.
 - Backend: 218 tests passed, 6 Redis tests skipped. Frontend lint, type-check and build pass.
+
+---
+
+## 2026-12-18 — Live-site bug: categories crashed (branch `fix/live-site`)
+
+**Problem.** Minutes after going live, clicking **Electrical** on the home page gave a blank
+white page. The browser console showed `TypeError: Failed to construct 'URL': Invalid URL`.
+
+**Cause.** PR #16 made the API address relative in production (`API_BASE = ""`, so calls go
+to `/api/...` on the same site). Most code builds addresses by joining strings, which works.
+Two places used `new URL(`${API_BASE}/api/services`)` so they could add query parameters,
+and `new URL("/api/services")` throws: a relative address means nothing without a base. React
+has no error boundary here, so one exception unmounted the whole app, hence the blank page.
+
+**Fix.** `apiUrl(path)` = `new URL(API_BASE + path, window.location.origin)`. With an absolute
+`API_BASE` the base is ignored; with `""` it becomes the site's own address. Both cases work.
+
+**Concepts worth remembering.**
+- **A rehearsal only catches what you click.** The local production rehearsal used the same
+  relative `/api` as the live site and *would* have shown this bug, but I never opened a category
+  there. A written smoke-test checklist (now in the guide's Step 12) beats clicking around.
+- **Reproduce first, on the real thing.** I reproduced it on the live site, read the console
+  error, then searched the code for `new URL(`. There were only two places, both fixed.
+- **One error can blank the whole React app.** Without an error boundary, an exception while
+  rendering takes everything down. Adding an error boundary ("Something went wrong — reload") is
+  on the hardening list.
+
+**Testing.** Production rehearsal at localhost:8090: Electrical opens with 4 services, and
+searching "panel" inside it sends `?category=2&search=panel` and shows Panel upgrade. Lint and
+type-check pass.
