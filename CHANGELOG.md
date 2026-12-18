@@ -3,6 +3,40 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#18] Queue + worker on Amazon SQS, and in-app notifications — 2026-12-18
+- **Every booking change is now an event.** A database trigger (migration 0007) turns each
+  `booking_events` row into an outbox message (`booking.status_changed`), in the same
+  transaction as the change. The booking controller no longer writes to the outbox itself.
+- **Worker (`src/worker.js`)**, its own container:
+  - The **relay** moves due outbox rows to SQS in batches of 10 (`FOR UPDATE SKIP LOCKED`).
+    A failed send is retried with backoff (2, 4, 8 … s, at most 5 min); after 10 attempts
+    the row is marked `failed`.
+  - The **consumer** long-polls SQS (20 s), runs the handler and deletes the message only
+    after success. A message that fails 5 times goes to the **dead-letter queue**.
+  - Without `QUEUE_URL` it runs **inline** (no queue, same retries), so local dev and a
+    fresh server work before SQS exists.
+- **First job: notifications.** New table `notifications` (one per person per event; the
+  unique key makes duplicate deliveries harmless). It tells the other side, never the person
+  who acted: requested → provider; accepted, declined, completed → customer; cancelled → the
+  other party. Times are in the provider's time zone.
+- **API:** `GET /api/notifications` (20 newest + unread count) and
+  `POST /api/notifications/read`.
+- **UI:** a bell in the navbar with an unread badge and a list. It checks every 30 s and when
+  you return to the tab, and opening it marks everything read. One bell for all screen sizes.
+- **Local SQS:** ElasticMQ (same API as SQS) and the worker in `compose.yaml`; queue setup in
+  `docker/elasticmq.conf`, with a dead-letter queue like production.
+- **AWS:** the worker joins `deploy/aws/compose.yaml`; guide Step 14 covers the queue, DLQ,
+  IAM permissions and the metadata hop limit for containers. The guide also adds the deploy key
+  and the "log in again after joining the docker group" step.
+- **Cleanup:** migration 0007 closes old `email.*` outbox rows that nothing would ever send.
+  The seed no longer creates a pending one.
+- **Fixed a time-zone bug in the seed:** it used the UTC date, so between 7 PM and midnight
+  New York time bookings landed a day off and a dashboard test failed. The seed now runs in New
+  York time.
+- **Tests:** 15 new (who gets notified, backoff, trigger, relay, retries, partial batch
+  failure, duplicate delivery, unknown topic, notifications API, and against ElasticMQ: SQS
+  round trip and dead-letter redrive). Full suite **239/239** with Postgres, Redis and SQS.
+
 ## [#17] Fix: home page categories crashed on the live site — 2026-12-18
 - **Bug:** on the live site, clicking any category on the home page (e.g. Electrical) showed a
   blank page. Error: `Failed to construct 'URL': Invalid URL`.

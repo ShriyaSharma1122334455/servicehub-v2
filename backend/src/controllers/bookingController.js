@@ -134,13 +134,8 @@ export const createBooking = async (req, res) => {
          address.latitude, address.longitude, address.id, input.notes ?? null],
       );
       const bookingId = created[0].id;
-
-      // 5. Queue the "new booking request" email in the same transaction
-      //    (outbox pattern): it's sent only if the booking really exists.
-      await client.query(
-        "INSERT INTO outbox (topic, payload) VALUES ('email.booking_requested', $1)",
-        [JSON.stringify({ booking_id: bookingId })],
-      );
+      // No outbox insert here: database triggers record the booking event and
+      // queue 'booking.status_changed' in this same transaction (0003, 0007).
 
       return { status: 201, booking: await fetchBooking(bookingId, client) };
     }, { actorId: req.user.id });

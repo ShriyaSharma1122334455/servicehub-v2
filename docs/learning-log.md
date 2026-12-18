@@ -626,3 +626,74 @@ has no error boundary here, so one exception unmounted the whole app, hence the 
 **Testing.** Production rehearsal at localhost:8090: Electrical opens with 4 services, and
 searching "panel" inside it sends `?category=2&search=panel` and shows Panel upgrade. Lint and
 type-check pass.
+
+---
+
+## 2026-12-18 — Queue + worker on Amazon SQS (branch `feat/queue`)
+
+**Problem.** Some work shouldn't happen inside a web request: telling the provider about a new
+booking, later analysing photos or sending emails. If it runs in the request, the user waits
+for it, and if it fails, either the booking fails too or the work is silently lost. The
+`outbox` table had existed since the schema PR, but nothing ever read it.
+
+**What changed.**
+1. **A trigger writes the event.** Every `booking_events` row (one per status change, from an
+   existing trigger) now also inserts an outbox message, in the same transaction. No code path
+   can forget it, and a rolled-back change never announces anything.
+2. **Relay:** outbox → SQS. It takes up to 10 due rows with `FOR UPDATE SKIP LOCKED`, sends
+   them in one `SendMessageBatch`, and marks each row `sent`, or schedules a retry with
+   exponential backoff.
+3. **Consumer:** SQS → handler. It long-polls (waits up to 20 s for messages) and deletes a
+   message only after its handler succeeded.
+4. **First handler: notifications**, shown under a new bell icon.
+5. **ElasticMQ** locally (same API as SQS) and **Amazon SQS** on AWS, with a dead-letter queue
+   in both.
+
+**Concepts worth remembering.**
+- **The dual-write problem.** "Save to the database" and "send to the queue" are two systems;
+  no transaction covers both. Crash between them and you either lose the message or announce
+  something that never happened. **Outbox pattern:** write the message into a table in the
+  *same* transaction, then a relay forwards it. The database guarantees the two go together.
+- **At-least-once delivery.** If SQS accepted a batch but we crash before marking it sent, it's
+  sent again. If a handler finishes but the delete fails, it's handled again. So handlers must
+  be **idempotent**: `notifications` has `UNIQUE (source_event_id, user_id)` and inserts with
+  `ON CONFLICT DO NOTHING`. A test delivers the same message twice and expects one notification.
+- **Visibility timeout + dead-letter queue.** SQS doesn't remove a message when it's received;
+  it hides it for 30 s. Deleted in time = done; not deleted = it reappears (a retry). After 5
+  receives, the queue's *redrive policy* moves it to the DLQ, so one bad message can't loop
+  forever or block the others. Tested for real against ElasticMQ.
+- **SKIP LOCKED.** Several relays can share one table safely: each locks its own rows and skips
+  rows another has locked. It's the standard way to use Postgres as a job queue.
+- **Backoff.** When SQS is down, retrying every second just hammers it. 2, 4, 8 … seconds up to
+  5 minutes gives it room to recover. After 10 tries a human looks at it (`status = 'failed'`).
+- **Long polling.** "Any messages?" every second would be ~2.6M requests a month. Waiting up to
+  20 s per request is ~130k, inside the always-free tier.
+- **Containers and the instance role.** On EC2 the SDK gets temporary credentials from the
+  metadata service. A Docker container is one network hop further away, so the hop limit must
+  be 2, or the credentials request never comes back.
+- **A test can be wrong about time.** A dashboard test failed only in the evening: the seed used
+  the UTC date (already "tomorrow" after 7 PM in New York) while the app uses New York's. One
+  `SET LOCAL TIME ZONE` in the seed fixed it.
+- **Hidden ≠ not mounted.** The navbar had a mobile copy of the bell hidden with CSS. It still
+  mounted and polled the API, so there was double traffic. Now one bell serves every screen size.
+
+**Testing.**
+- 15 new tests in `queue.integration.test.js`:
+  - who is notified for each status, and the time-zone formatting
+  - backoff numbers
+  - the trigger (one message per change)
+  - relay + handler end to end
+  - retries and giving up after 10
+  - a batch where only some sends fail
+  - duplicate delivery
+  - unknown topic
+  - the notifications API (your own only; mark all read)
+  - against ElasticMQ: a real SQS round trip, and a message moving to the DLQ after 2 failed
+    receives
+- Full suite 239/239 with Postgres, Redis and SQS (stop the dev worker first, or it races the
+  tests for outbox rows).
+- Browser: Pat's bell showed "2 unread" from the seed. After a new booking by Maya, "New
+  booking request … just now" arrived within seconds, through outbox → SQS → worker. Opening
+  the panel cleared the badge.
+- AWS Compose stack locally: the worker waits for the API's migrations, runs inline without a
+  queue (16 seed events → 16 notifications), and stops cleanly on SIGTERM in 1.4 s.

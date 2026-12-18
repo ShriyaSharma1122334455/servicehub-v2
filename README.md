@@ -92,11 +92,11 @@ What works on the rebuilt stack today, and what is being moved over.
 | Reviews: rate a completed visit, rating on the provider profile, provider replies shown | ✅ Done |
 | Search: typo-tolerant (full-text + trigram), filters, sorting, "next available" on cards and profiles | ✅ Done |
 | Deployment kit: production rehearsal, AWS setup (EC2 + S3 + CloudFront), backups, [guide](docs/deploy-aws.md) | ✅ Done |
-| Deployment (first live version on AWS) | 🔄 In progress |
+| Live on AWS: https://dapg4srre2igy.cloudfront.net | ✅ Done |
+| Background jobs: outbox → Amazon SQS (with dead-letter queue) → worker; in-app notifications (bell icon) | ✅ Done |
 | Provider profiles and offers management | 🔜 After reviews |
 | AI damage assessment (VDA service) | 🔜 Being connected |
-| Search bar, live booking timeline, photo-based quotes, calendar | 🔜 Planned ([roadmap](docs/roadmap.md)) |
-| Deployment (live demo) | 🔜 Planned for Dec 2026 |
+| Live booking timeline, photo-based quotes, calendar | 🔜 Planned ([roadmap](docs/roadmap.md)) |
 | Identity verification, complaints, chatbot, profile editing, password reset, payments | ⏸️ Switched off for now (API returns 501, UI hidden) |
 
 Features still on the original Supabase code are switched off: their API answers `501 Not Available` and the UI hides them (switches in [`frontend/src/lib/features.ts`](frontend/src/lib/features.ts)). The single-provider profile and reviews are moved over next. The full plan and timeline to the grant deadline is in [`docs/roadmap.md`](docs/roadmap.md).

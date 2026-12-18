@@ -256,19 +256,45 @@ sudo snap install aws-cli --classic
 ```
 
 5. Log out and back in so the `docker` group applies: type `exit`, then
-   `sudo -iu ubuntu` again. Check that everything installed:
+   `sudo -iu ubuntu` again. **Don't skip this.** Group changes only apply to
+   a new login, and without it Docker answers "permission denied". Check that
+   everything installed:
 
 ```bash
+groups                      # must include "docker"
 docker compose version && aws --version && aws sts get-caller-identity
 ```
 
 The last command should print `"Arn": "...assumed-role/servicehub-ec2/..."`.
 That proves the server is using the IAM role, with no keys.
 
-6. Get the code and create the secrets file:
+6. Let the server read the repository. While the repo is **private**, GitHub
+   won't accept a password for `git clone` (it stopped in 2021). Give the server
+   a **deploy key** instead: an SSH key that can only *read* this one repo.
 
 ```bash
-git clone https://github.com/ShriyaSharma1122334455/servicehub-v2.git ~/servicehub
+ssh-keygen -t ed25519 -C "servicehub-ec2" -f ~/.ssh/github_deploy -N ""
+cat ~/.ssh/github_deploy.pub
+```
+
+   Copy the printed line (the *public* half, safe to share). On GitHub: the repo
+   → **Settings** → **Deploy keys** → **Add deploy key**, title `servicehub-ec2`,
+   paste it, leave **Allow write access** unticked → **Add key**. Then:
+
+```bash
+printf 'Host github.com\n  IdentityFile ~/.ssh/github_deploy\n  IdentitiesOnly yes\n' >> ~/.ssh/config
+chmod 600 ~/.ssh/config
+ssh-keyscan github.com >> ~/.ssh/known_hosts
+ssh -T git@github.com        # "Hi …/servicehub-v2! You've successfully authenticated"
+```
+
+   (Once the repo is public, the plain `https://` clone works too, and the key
+   does no harm.)
+
+7. Get the code and create the secrets file:
+
+```bash
+git clone git@github.com:ShriyaSharma1122334455/servicehub-v2.git ~/servicehub
 cd ~/servicehub/deploy/aws
 cp .env.example .env
 sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" .env
@@ -283,7 +309,7 @@ In `nano`, fill in `SITE_BUCKET` and `BACKUP_BUCKET` with your bucket names. Set
 **Why generate secrets on the server:** they never pass through your laptop, the
 chat or GitHub. Nobody else ever sees them.
 
-7. Start everything. The first build takes ~5–8 minutes:
+8. Start everything. The first build takes ~5–8 minutes:
 
 ```bash
 ./deploy.sh
@@ -411,6 +437,95 @@ docker compose exec -T postgres psql -U servicehub -d restore_test -c "select co
 docker compose exec -T postgres dropdb -U servicehub restore_test && rm /tmp/test.dump
 ```
 
+## Step 14 — The queue (SQS) for background work
+
+When a booking changes (requested, accepted, declined, cancelled, completed),
+the people involved get a notification under the bell icon. The work is done
+off to the side, by a **worker**, so web requests never wait for it:
+
+```
+API: booking changes ─► outbox table (same transaction)
+Worker: outbox ─► SQS queue ─► handler ─► notifications table ─► bell icon
+                      └─ fails 5 times ─► dead-letter queue (DLQ), for a human
+```
+
+The worker already runs since the last deploy. Without a queue it hands
+messages straight to the handler ("inline"). This step puts SQS in between.
+
+**Why bother with a queue?** It *decouples* the two sides. If notifications
+break, bookings keep working and messages wait safely in the queue. If a
+message keeps failing, it's parked in the DLQ instead of blocking the rest. And
+more workers can be added later without touching the API. **Cost:** SQS gives
+1 million requests a month free, always; the worker uses ~130,000.
+
+1. **SQS** (search bar) → **Create queue** → type **Standard**, name
+   `servicehub-events-dlq`. Under **Configuration**, set **Message retention
+   period** to **14 days** (the maximum: time to look into failures) → **Create queue**.
+2. **Create queue** again → **Standard**, name `servicehub-events`:
+   - **Visibility timeout:** `30 seconds`. A received message is hidden this
+     long; if the worker doesn't delete it in time (failed or crashed), it
+     reappears and is retried.
+   - **Receive message wait time:** `20 seconds` (long polling: far fewer requests).
+   - **Dead-letter queue:** **Enabled** → choose `servicehub-events-dlq`,
+     **Maximum receives** `5`.
+   - Leave encryption on the default (**SSE-SQS**, free) → **Create queue**.
+3. Open `servicehub-events` and copy its **URL** and **ARN**.
+4. Let the server use this queue (and only this one). **IAM** → **Roles** →
+   `servicehub-ec2` → `servicehub-s3` → **Edit** → add a statement with your ARN:
+
+```json
+    {
+      "Sid": "UseEventQueue",
+      "Effect": "Allow",
+      "Action": [
+        "sqs:SendMessage",
+        "sqs:ReceiveMessage",
+        "sqs:DeleteMessage",
+        "sqs:ChangeMessageVisibility",
+        "sqs:GetQueueAttributes"
+      ],
+      "Resource": "arn:aws:sqs:us-east-1:ACCOUNT-ID:servicehub-events"
+    }
+```
+
+   (`SendMessage` also covers sending in batches.)
+5. Let containers use the IAM role. **EC2** → select `servicehub` → **Actions**
+   → **Instance settings** → **Modify instance metadata options** → keep
+   **IMDSv2: Required**, set **Metadata response hop limit** to **2** → **Save**.
+   *Why:* the AWS SDK gets the role's temporary credentials from the server's
+   metadata service. A Docker container is one network hop further away than
+   the server itself, and with the default limit of 1 the answer never reaches it.
+6. On the server:
+
+```bash
+cd ~/servicehub/deploy/aws && nano .env
+```
+
+   Set `QUEUE_URL=` to the queue URL from step 3 and check `AWS_REGION=us-east-1`.
+   Save, then:
+
+```bash
+./deploy.sh
+docker compose logs --tail 5 worker
+```
+
+   You should see `🛠️  Worker started (SQS queue)`. *(It says "inline" if
+   `QUEUE_URL` is empty.)*
+7. Try it: book something as a customer, then sign in as that provider. Within
+   ~30 seconds the bell shows **New booking request**. Accept it, and the
+   customer's bell shows **… accepted your booking**. In the SQS console, the
+   queue's **Monitoring** tab shows the messages going through.
+
+**Optional, and good to know: alert when something lands in the DLQ.**
+**CloudWatch** → **Alarms** → **Create alarm** → metric **SQS** →
+`servicehub-events-dlq` → `ApproximateNumberOfMessagesVisible`, threshold
+**> 0**, notify your email via a new SNS topic. (10 alarms are free.)
+
+**If the worker logs `Could not load credentials`:** the hop limit (step 5)
+isn't 2 yet. **`AccessDenied`:** the queue ARN in the IAM statement doesn't
+match. **Messages pile up in the DLQ:** `docker compose logs worker` shows why
+they failed; use **Start DLQ redrive** in the SQS console to retry them after a fix.
+
 ---
 
 ## Day to day
@@ -428,6 +543,7 @@ do this on every merge.)*
 
 ```bash
 docker compose logs -f api            # live API logs (Ctrl+C to stop)
+docker compose logs -f worker         # background worker: relayed / handled messages
 docker compose ps                     # are all containers up and healthy?
 free -h && df -h /                    # memory and disk
 ```
@@ -464,8 +580,8 @@ empty and delete both buckets.
 
 ## What's next (and what to say in interviews)
 
-- **Phase 2:** an SQS queue + worker for booking events, and GitHub Actions
-  deploying on every merge, using OIDC so GitHub needs no AWS keys.
+- **Next:** GitHub Actions deploying on every merge, using OIDC so GitHub needs
+  no AWS keys. (The SQS queue + worker is Step 14.)
 - **How it would scale:** move Postgres to RDS (managed backups, failover, read
   replicas) and Redis to ElastiCache; run several API containers on ECS behind a
   load balancer. The app is already stateless (sessions in Postgres, cache in
