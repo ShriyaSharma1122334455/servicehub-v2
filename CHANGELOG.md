@@ -3,6 +3,20 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#17] Fix: home page categories crashed on the live site — 2026-12-18
+- **Bug:** on the live site, clicking any category on the home page (e.g. Electrical) showed a
+  blank page. Error: `Failed to construct 'URL': Invalid URL`.
+- **Cause (introduced in #16):** production now calls the API at a relative address
+  (`/api/...`). Two places built the address with `new URL(`${API_BASE}/api/...`)`, and
+  `new URL()` rejects a relative address unless it's also given a base. Locally `API_BASE` was
+  still `http://localhost:3000`, so it never failed there.
+- **Fix:** a new helper `apiUrl(path)` in `lib/session.ts` uses the page's own address as the
+  base. It works with a relative or an absolute `API_BASE`. Used in `ServiceCatalogModal` and
+  `ProvidersList`.
+- **Tested:** in the production rehearsal (same relative `/api` as the live site), the Electrical
+  category opens with 4 services, and the search inside it works. Lint and type-check pass. The
+  deploy guide's checklist now includes opening a category.
+
 ## [#16] Ready for AWS: production fixes, rehearsal and deploy guide — 2026-12-17
 - **Server starts without Supabase.** `config/supabase.js` used to crash startup when
   `SUPABASE_URL` was missing; production has no Supabase. It's now optional. Only the
