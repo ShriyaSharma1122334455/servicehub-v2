@@ -186,6 +186,19 @@ class TestSuccessfulAssessment:
         called_goal = mock_assess.call_args[0][2]
         assert isinstance(called_goal, str) and len(called_goal) > 0
 
+    def test_passes_the_backup_model_by_default(self, client, auth_headers, jpeg_bytes):
+        with patch("main.assess_image", return_value=GOOD_RESULT) as mock_assess:
+            client.post(
+                "/assess",
+                files={"image": ("img.jpg", jpeg_bytes, "image/jpeg")},
+                headers=auth_headers,
+            )
+        import main as main_module
+        main_model, backup_model = mock_assess.call_args[0][3:5]
+        assert main_model == main_module._VISION_MODEL
+        assert backup_model == main_module._FALLBACK_MODEL
+        assert backup_model  # a backup is on unless VDA_FALLBACK_MODEL=none
+
 
 # ═════════════════════════════════════════════════════════════════════════
 # 6. Image safety (decompression bomb guard)

@@ -753,3 +753,55 @@ matching services in Supabase, which we switched off during the Postgres move.
   Without a Gemini key the customer gets a clean 503, and VDA logs the reason.
 - Not yet verified: a real model answer. The local Gemini key had been revoked ("API key not
   valid"), so this needs a new key.
+
+---
+
+## 2026-12-18 — Faster, more reliable photo assessment (branch `feat/vda-flash-lite`)
+
+**Problem.** Photo assessments were slow (up to 75 s) and often failed with "temporarily
+unavailable". The Gemini key was fine. The model wasn't: Gemma 4 gets very little free-tier
+capacity, and Google kept answering 503 "this model is currently experiencing high demand".
+
+**What changed.**
+1. Measured before choosing: the same photo, 3 calls per model, straight to Google.
+   - Flash-Lite: 3/3 in 1–8 s
+   - Flash: 0/3
+   - Gemma: 2/3
+2. Flash-Lite became the default, with Gemma as a one-time backup.
+3. The backend's service-ranking call got the same switch, plus a time limit.
+
+**Concepts worth remembering.**
+- **Measure, don't guess.** "Flash" sounds like the obvious pick, but in our test it failed every
+  time while Flash-Lite never did. Three timed calls per option settled it in a minute.
+- **Pin exact model names.** `gemini-flash-lite-latest` pointed at `gemini-3.5-flash-lite` that
+  day, but "latest" can change without warning. We use the exact name so behavior only changes
+  when we change it.
+- **Which errors to retry.** Retry when *another attempt could succeed*: busy (5xx), rate-limited
+  (429), too slow (timeout). Don't retry what fails the same every time (a bad key, a malformed
+  request). That only adds waiting. Tests pin both cases.
+- **Fallback to a different provider path, not the same one.** Retrying a busy model usually hits
+  the same busy model. Trying a *different* model spreads the risk: in testing, Gemma answered
+  once when Flash-Lite was busy.
+- **Every outside call needs a timeout.** The ranking call had none, so one hung request could
+  hold the customer's page for as long as Google liked. Now: 15 s, then keyword ranking.
+  `AbortSignal.timeout(ms)` is built into Node's `fetch`.
+- **Silent fallbacks hide bugs.** The ranking had been failing for a while, and nobody noticed
+  because it quietly fell back to keyword order. The clue was a wrong-looking result (Water heater
+  service above Leak repair for a leak), and the logs confirmed it. The log lines now say "using
+  keyword ranking" so the fallback is visible.
+- **Containers read `.env` when they're created**, not on restart of the app inside. After
+  changing a key: `docker compose up -d --force-recreate <service>`. A token changed in both files
+  but loaded by only one container looks exactly like a wrong token (401).
+- **Libraries' hidden defaults.** We checked whether Google's SDK retries on its own (it would
+  multiply our retries). It doesn't unless asked: `retry_options=None` means one attempt.
+
+**Testing.**
+- 11 new tests:
+  - VDA: default model, backup on 503 / 429 / timeout, no retry on a bad key, both models busy,
+    backup turned off.
+  - Backend: Flash-Lite by default with a time limit, keyword fallback on timeout.
+- Backend 245/245, VDA 74/74.
+- Real API, 5 runs as a customer: 5/5 succeeded in 5–13 s, with Leak repair first every time.
+  Before the ranking fix: 4/5, up to 18 s.
+- Still varies: the 3rd suggestion (sometimes Wiring repair or Standard cleaning for a leak).
+  The ranking model only sees a short text summary; worth improving later.

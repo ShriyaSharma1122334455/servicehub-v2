@@ -1,6 +1,6 @@
 # Visual Damage Assessment API
 
-AI-powered image analysis service that provides professional damage assessments, repair recommendations, and cost estimates using Google's Gemma 4 multimodal models via the Gemini API (Google AI Studio).
+AI-powered image analysis service that provides professional damage assessments, repair recommendations, and cost estimates using Google's Gemini API (Google AI Studio): Gemini Flash-Lite by default, with a Gemma 4 model as backup.
 
 ## Features
 
@@ -14,7 +14,7 @@ AI-powered image analysis service that provides professional damage assessments,
 ## Requirements
 
 - Python 3.11 or higher
-- Google AI Studio / Gemini API key (`GEMINI_API_KEY`) for Gemma 4 vision access
+- Google AI Studio / Gemini API key (`GEMINI_API_KEY`); the free tier is enough
 
 **Environment Variables:**
 Create a `.env` file with the following configuration:
@@ -26,8 +26,9 @@ GEMINI_API_KEY=your_gemini_api_key_here
 # Required: Service authentication token
 VDA_SERVICE_API_KEY=your_secure_token_here
 
-# Optional: Vision model — short key (gemma-4-26b-a4b, gemma-4-31b) or full id (e.g. gemma-4-26b-a4b-it)
-# VDA_VISION_MODEL=gemma-4-26b-a4b
+# Optional: vision model (default gemini-3.5-flash-lite) and the backup tried when it's busy
+# VDA_VISION_MODEL=gemini-3.5-flash-lite
+# VDA_FALLBACK_MODEL=gemma-4-26b-a4b    # "none" = no backup
 
 # Optional: Enable/disable authentication (default: true)
 VDA_REQUIRE_AUTH=true
@@ -146,17 +147,23 @@ pytest tests/test_main.py -v
 **Test Coverage:**
 - 65 tests covering endpoints, image safety, prompt sanitization, rate limiting, and configuration
 - FastAPI endpoint + image-safety + rate-limit tests — `tests/test_main.py` (20 tests)
-- Gemini/Gemma 4 vision logic tests — `tests/test_gemini_vision.py` (36 tests)
+- Gemini vision logic and model fallback tests — `tests/test_gemini_vision.py` (44 tests)
 - Startup / `VDA_REQUIRE_AUTH` validation tests — `tests/test_startup.py` (9 tests)
 
 ## Available models
 
-Hosted Gemma 4 models via the Gemini API:
+All through the Gemini API, with one key:
 
-- `gemma-4-26b-a4b` → `gemma-4-26b-a4b-it` (default) — MoE 26B/A4B, fast and cost-efficient with strong multimodal quality for assessments
-- `gemma-4-31b` → `gemma-4-31b-it` — dense 31B, heavier reasoning option
+- `gemini-3.5-flash-lite` (**default**): fast (~1–8 s per photo in our tests) and reliable on
+  the free tier.
+- `gemma-4-26b-a4b` → `gemma-4-26b-a4b-it` (**backup**): open MoE model. On the free tier it
+  often answers 503 "high demand", so it's only tried when Flash-Lite is busy.
+- `gemma-4-31b` → `gemma-4-31b-it`: dense 31B, slowest.
 
-You can also set `VDA_VISION_MODEL` to a full API model id (e.g. `gemma-4-26b-a4b-it`).
+**Fallback:** if the main model is busy (5xx), rate-limited (429) or slower than 45 s, the
+backup is tried once. Errors every model would give (a bad key, a rejected request) are not
+retried. Set `VDA_VISION_MODEL` / `VDA_FALLBACK_MODEL` to change either; any `gemini-*` or
+`gemma-*` id works.
 
 ## Image pre-processing
 
@@ -176,7 +183,7 @@ from a phone camera.
 ```
 visual-damage-assessment/
 ├── main.py                  # FastAPI application entry point
-├── gemini_vision.py         # Gemini / Gemma 4 vision integration
+├── gemini_vision.py         # Gemini API vision call, model list and fallback
 ├── requirements.txt         # Runtime dependencies (used by the Dockerfile)
 ├── requirements-dev.txt     # + pytest, coverage, reload
 ├── pytest.ini               # Test configuration

@@ -125,7 +125,7 @@ describe('matchAssessmentToCatalog — AI ranking', () => {
     mockQuery.mockResolvedValue({ rows: ROWS });
   });
 
-  it('uses AI-ranked IDs when Gemma returns a valid response', async () => {
+  it('uses AI-ranked IDs when the model returns a valid response', async () => {
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
       json: jest.fn().mockResolvedValue({
@@ -143,6 +143,33 @@ describe('matchAssessmentToCatalog — AI ranking', () => {
     expect(global.fetch).toHaveBeenCalledTimes(1);
   });
 
+  it('ranks with Gemini Flash-Lite by default, with a time limit', async () => {
+    delete process.env.SERVICE_MATCH_MODEL;
+    delete process.env.GEMMA_SERVICE_MATCH_MODEL;
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: jest.fn().mockResolvedValue({
+        candidates: [{ content: { parts: [{ text: '{"service_ids":["1"]}' }] } }],
+      }),
+    });
+    await matchAssessmentToCatalog({ assessment: 'leak' }, 'plumbing');
+
+    const [url, init] = global.fetch.mock.calls[0];
+    expect(url).toContain('/gemini-3.5-flash-lite:generateContent');
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('falls back to keyword ranking when the model is too slow', async () => {
+    const timeout = Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
+    global.fetch = jest.fn().mockRejectedValue(timeout);
+
+    const result = await matchAssessmentToCatalog(
+      { assessment: 'pipe is leaking', recommendation: 'repair pipes' },
+      'plumbing',
+    );
+    expect(result.recommended_services[0].name).toBe('Pipe Repair');
+  });
+
   it('sends the API key in a header, never in the URL (URLs get logged)', async () => {
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
@@ -157,7 +184,7 @@ describe('matchAssessmentToCatalog — AI ranking', () => {
     expect(init.headers['x-goog-api-key']).toBe('test-gemini-key');
   });
 
-  it('falls back to heuristics when Gemma fetch throws a network error', async () => {
+  it('falls back to heuristics when the model fetch throws a network error', async () => {
     global.fetch = jest.fn().mockRejectedValue(new Error('ECONNREFUSED'));
 
     const result = await matchAssessmentToCatalog(
@@ -168,7 +195,7 @@ describe('matchAssessmentToCatalog — AI ranking', () => {
     expect(result.recommended_services.length).toBeGreaterThan(0);
   });
 
-  it('falls back to heuristics when Gemma returns an HTTP error (429)', async () => {
+  it('falls back to heuristics when the model returns an HTTP error (429)', async () => {
     global.fetch = jest.fn().mockResolvedValue({
       ok: false,
       status: 429,
@@ -179,7 +206,7 @@ describe('matchAssessmentToCatalog — AI ranking', () => {
     expect(result.recommended_services.length).toBeGreaterThan(0);
   });
 
-  it('falls back to heuristics when Gemma response JSON is unparseable', async () => {
+  it('falls back to heuristics when the model response JSON is unparseable', async () => {
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
       json: jest.fn().mockResolvedValue({
@@ -192,7 +219,7 @@ describe('matchAssessmentToCatalog — AI ranking', () => {
     expect(result.recommended_services.length).toBeGreaterThan(0);
   });
 
-  it('falls back to heuristics when Gemma returns empty service_ids', async () => {
+  it('falls back to heuristics when the model returns empty service_ids', async () => {
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
       json: jest.fn().mockResolvedValue({
@@ -208,7 +235,7 @@ describe('matchAssessmentToCatalog — AI ranking', () => {
     expect(result.recommended_services.length).toBeGreaterThan(0);
   });
 
-  it('strips markdown fences from Gemma response before parsing', async () => {
+  it('strips markdown fences from the model response before parsing', async () => {
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
       json: jest.fn().mockResolvedValue({

@@ -9,7 +9,11 @@ from unittest.mock import MagicMock, patch
 import pytest
 from PIL import Image
 
+import httpx
+from google.genai import errors as genai_errors
+
 from gemini_vision import (
+    DEFAULT_FALLBACK_MODEL,
     DEFAULT_VISION_MODEL,
     GEMINI_VISION_MODELS,
     _redact_for_logging,
@@ -293,3 +297,78 @@ class TestAssessImage:
         assert result is not None
         called_model = mock_client.models.generate_content.call_args[1]["model"]
         assert called_model == GEMINI_VISION_MODELS[DEFAULT_VISION_MODEL]
+
+
+# ═════════════════════════════════════════════════════════════════════════
+# 5. Model choice and fallback
+# ═════════════════════════════════════════════════════════════════════════
+
+def _busy() -> genai_errors.ServerError:
+    return genai_errors.ServerError(
+        503, {"error": {"code": 503, "message": "high demand", "status": "UNAVAILABLE"}}
+    )
+
+
+class TestModelFallback:
+    PRIMARY = GEMINI_VISION_MODELS[DEFAULT_VISION_MODEL]
+    BACKUP = GEMINI_VISION_MODELS[DEFAULT_FALLBACK_MODEL]
+
+    def _run(self, monkeypatch, side_effect, fallback=DEFAULT_FALLBACK_MODEL):
+        monkeypatch.setenv("GEMINI_API_KEY", "fake-key")
+        mock_client = MagicMock()
+        mock_client.models.generate_content.side_effect = side_effect
+        with patch("gemini_vision.genai.Client", return_value=mock_client):
+            result = assess_image(
+                make_jpeg_bytes(), "image/jpeg", "test", fallback_model=fallback
+            )
+        called = [c[1]["model"] for c in mock_client.models.generate_content.call_args_list]
+        return result, called
+
+    def test_default_is_flash_lite_with_gemma_as_backup(self):
+        assert DEFAULT_VISION_MODEL == "gemini-3.5-flash-lite"
+        assert DEFAULT_FALLBACK_MODEL.startswith("gemma-")
+
+    def test_uses_only_the_main_model_when_it_answers(self, monkeypatch):
+        result, called = self._run(monkeypatch, [_mock_genai_response(VALID_JSON_RESPONSE)])
+        assert result is not None
+        assert called == [self.PRIMARY]
+
+    def test_tries_the_backup_when_the_main_model_is_busy(self, monkeypatch):
+        result, called = self._run(
+            monkeypatch, [_busy(), _mock_genai_response(VALID_JSON_RESPONSE)]
+        )
+        assert result is not None
+        assert called == [self.PRIMARY, self.BACKUP]
+
+    def test_tries_the_backup_when_rate_limited(self, monkeypatch):
+        rate_limited = genai_errors.ClientError(
+            429, {"error": {"code": 429, "message": "quota", "status": "RESOURCE_EXHAUSTED"}}
+        )
+        result, called = self._run(
+            monkeypatch, [rate_limited, _mock_genai_response(VALID_JSON_RESPONSE)]
+        )
+        assert result is not None
+        assert called == [self.PRIMARY, self.BACKUP]
+
+    def test_tries_the_backup_when_the_main_model_times_out(self, monkeypatch):
+        result, called = self._run(
+            monkeypatch,
+            [httpx.ReadTimeout("slow"), _mock_genai_response(VALID_JSON_RESPONSE)],
+        )
+        assert result is not None
+        assert called == [self.PRIMARY, self.BACKUP]
+
+    def test_does_not_retry_errors_every_model_would_give(self, monkeypatch):
+        bad_key = genai_errors.ClientError(
+            400, {"error": {"code": 400, "message": "API key not valid", "status": "INVALID_ARGUMENT"}}
+        )
+        with pytest.raises(genai_errors.ClientError):
+            self._run(monkeypatch, [bad_key, _mock_genai_response(VALID_JSON_RESPONSE)])
+
+    def test_raises_when_both_models_are_busy(self, monkeypatch):
+        with pytest.raises(genai_errors.ServerError):
+            self._run(monkeypatch, [_busy(), _busy()])
+
+    def test_no_backup_means_one_attempt(self, monkeypatch):
+        with pytest.raises(genai_errors.ServerError):
+            self._run(monkeypatch, [_busy(), _mock_genai_response(VALID_JSON_RESPONSE)], fallback=None)

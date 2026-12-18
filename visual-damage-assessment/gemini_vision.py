@@ -13,8 +13,10 @@ import unicodedata
 import warnings
 from typing import Optional
 
+import httpx
 from dotenv import load_dotenv
 from google import genai
+from google.genai import errors as genai_errors
 from google.genai import types
 from PIL import Image, ImageOps
 
@@ -23,10 +25,19 @@ load_dotenv()
 logger = logging.getLogger(__name__)
 
 GEMINI_VISION_MODELS: dict[str, str] = {
+    # Fast and well provisioned on the free tier: ~1-8 s per photo in our tests.
+    "gemini-3.5-flash-lite": "gemini-3.5-flash-lite",
+    # Open models, often "high demand" (503) on the free tier: backups only.
     "gemma-4-31b": "gemma-4-31b-it",
     "gemma-4-26b-a4b": "gemma-4-26b-a4b-it",
 }
-DEFAULT_VISION_MODEL = "gemma-4-26b-a4b"
+DEFAULT_VISION_MODEL = "gemini-3.5-flash-lite"
+# Tried once when the main model is busy, rate-limited or too slow.
+DEFAULT_FALLBACK_MODEL = "gemma-4-26b-a4b"
+
+# Per call. A healthy Flash-Lite answer takes a few seconds; waiting longer
+# mostly means the model is overloaded, and the fallback is the better bet.
+MODEL_TIMEOUT_MS = 45_000
 
 # Longest-edge pixel budget we send to the model. Gemma 4 / Gemini vision
 # tiles at 768 px, so anything above ~1024 px gives diminishing returns while
@@ -101,7 +112,7 @@ def _resolve_model_id(model_key: str) -> str:
     known_ids = set(GEMINI_VISION_MODELS.values())
     if stripped in known_ids:
         return stripped
-    if stripped.startswith("gemma-"):
+    if stripped.startswith(("gemma-", "gemini-")):
         return stripped
 
     logger.warning(
@@ -421,11 +432,24 @@ def _api_key_from_env() -> str:
     return key
 
 
+def _is_busy_error(exc: Exception) -> bool:
+    """
+    Errors that say "this model can't answer right now", where another model
+    may well succeed: overloaded or failing (5xx), rate-limited (429), or too
+    slow (timeout). A bad key or a rejected request fails the same way on every
+    model, so those are not retried.
+    """
+    if isinstance(exc, (httpx.TimeoutException, genai_errors.ServerError)):
+        return True
+    return isinstance(exc, genai_errors.APIError) and getattr(exc, "code", None) == 429
+
+
 def assess_image(
     image_bytes: bytes,
     mime_type: str,
     user_goal: str,
     model: str = DEFAULT_VISION_MODEL,
+    fallback_model: Optional[str] = None,
 ) -> Optional[dict]:
     """
     Run a visual assessment using a Gemini API multimodal model (e.g. Gemma 4).
@@ -435,6 +459,8 @@ def assess_image(
         mime_type:   MIME type string, e.g. "image/jpeg" or "image/png".
         user_goal:   The customer's stated goal or task.
         model:       Key from GEMINI_VISION_MODELS or a full model id (default: DEFAULT_VISION_MODEL).
+        fallback_model: Tried once if `model` is busy, rate-limited or times out.
+                     None (default) = no fallback.
 
     Returns:
         Parsed dict with assessment fields, or None if the model response
@@ -447,37 +473,59 @@ def assess_image(
     if not api_key:
         raise ValueError("GEMINI_API_KEY is not set in environment or .env")
 
-    model_id = _resolve_model_id(model)
+    model_ids = [_resolve_model_id(model)]
+    if fallback_model:
+        fallback_id = _resolve_model_id(fallback_model)
+        if fallback_id not in model_ids:
+            model_ids.append(fallback_id)
     normalized_bytes, out_mime = _normalize_image_bytes(image_bytes, mime_type)
     sanitized_goal = _sanitize_task_input(user_goal)
 
-    # HttpOptions.timeout is in MILLISECONDS (SDK converts to seconds internally).
-    # Gemma 4 31B multimodal inference typically completes in 2-5s; allow 120s
-    # of headroom for slow networks, cold starts, or longer prompts.
+    # HttpOptions.timeout is in MILLISECONDS. The SDK makes one attempt per
+    # call unless asked to retry; we "retry" by moving to the fallback model.
     client = genai.Client(
         api_key=api_key,
-        http_options=types.HttpOptions(timeout=120_000),
+        http_options=types.HttpOptions(timeout=MODEL_TIMEOUT_MS),
     )
 
     # Gemma IT models only support `user` / `model` roles (no `system` role), so
-    # we fold SYSTEM_PROMPT into the user turn rather than using system_instruction.
+    # we fold SYSTEM_PROMPT into the user turn rather than using system_instruction
+    # (works the same for Gemini models).
     # Strict JSON output is enforced via response_mime_type + response_schema;
     # this is the primary defense against image-based prompt injection because
     # any attempt to mutate the output shape is rejected by the provider.
-    response = client.models.generate_content(
-        model=model_id,
-        contents=[
-            types.Part.from_text(
-                text=f"{SYSTEM_PROMPT}\n\nUser's stated goal:\n{sanitized_goal}"
-            ),
-            types.Part.from_bytes(data=normalized_bytes, mime_type=out_mime),
-        ],
-        config=types.GenerateContentConfig(
-            max_output_tokens=1024,
-            response_mime_type="application/json",
-            response_schema=_RESPONSE_SCHEMA,
+    contents = [
+        types.Part.from_text(
+            text=f"{SYSTEM_PROMPT}\n\nUser's stated goal:\n{sanitized_goal}"
         ),
+        types.Part.from_bytes(data=normalized_bytes, mime_type=out_mime),
+    ]
+    config = types.GenerateContentConfig(
+        max_output_tokens=1024,
+        response_mime_type="application/json",
+        response_schema=_RESPONSE_SCHEMA,
     )
+
+    response = None
+    for i, model_id in enumerate(model_ids):
+        try:
+            response = client.models.generate_content(
+                model=model_id, contents=contents, config=config
+            )
+            if i > 0:
+                logger.info("Answered by fallback model %s", model_id)
+            break
+        except Exception as exc:
+            is_last = i == len(model_ids) - 1
+            if is_last or not _is_busy_error(exc):
+                raise
+            logger.warning(
+                "Model %s unavailable (%s: %s); trying %s",
+                model_id,
+                type(exc).__name__,
+                str(exc)[:200],
+                model_ids[i + 1],
+            )
 
     raw = (response.text or "").strip()
     # Fenced output is unexpected under JSON mode but cheap to tolerate.
