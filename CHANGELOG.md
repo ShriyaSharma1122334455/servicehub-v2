@@ -3,6 +3,34 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#20] Photo assessment on Gemini Flash-Lite, with Gemma as backup — 2026-12-18
+- **Why:** Gemma (the old model) is badly under-provisioned on the free tier. In testing it
+  often answered 503 "high demand", and a request could take over a minute.
+- **Measured, same photo, 3 calls each, straight to Google:**
+  - Gemini Flash-Lite: 3 of 3 in 1–8 s
+  - Gemini Flash: 0 of 3 (503s and 90 s timeouts)
+  - Gemma 26B: 2 of 3
+- **VDA:** the default model is now `gemini-3.5-flash-lite` (exact name, not a "latest" alias that
+  can change underneath us).
+  - **Backup:** if it's busy (5xx), rate-limited (429) or slower than 45 s, the backup
+    (`gemma-4-26b-a4b`) is tried once. A bad key or a rejected request fails the same on every
+    model, so those aren't retried.
+  - The per-call timeout went from 120 s to 45 s.
+  - New `VDA_FALLBACK_MODEL` setting (`none` turns it off).
+- **Service ranking (backend):** also moved from Gemma to Flash-Lite, and now has a 15 s time
+  limit. Before, it had none, so one hung call could hold up the whole request.
+  - Gemma's ranking was failing (503s, non-JSON answers), so suggestions silently fell back to
+    keyword order. Example: "Water heater service" ranked above "Leak repair" for a leaking pipe.
+  - New setting name `SERVICE_MATCH_MODEL`; the old `GEMMA_SERVICE_MATCH_MODEL` still works.
+- **Result through the real API, 5 runs:** 5 of 5 succeeded in 5–13 s, with Leak repair first
+  every time (before: 4 of 5, up to 18 s, odd order). The backup model rescued one request when
+  Flash-Lite was busy.
+- **Tests:** 11 new.
+  - VDA: default model, backup on 503 / 429 / timeout, no retry on a bad key, both busy, no
+    backup.
+  - Backend: Flash-Lite by default with a time limit, keyword fallback on timeout.
+  - Totals: backend 245/245, VDA 74/74.
+
 ## [#19] VDA in Docker; photo assessment works without Supabase — 2026-12-18
 - **VDA container.** New `visual-damage-assessment/Dockerfile`: Python 3.13 slim, `libmagic1`
   for real file-type checks, runs as a non-root user, health check on `/health`. Image ~300 MB.

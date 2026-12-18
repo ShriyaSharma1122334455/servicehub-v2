@@ -19,7 +19,12 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from slowapi.util import get_remote_address
 
-from gemini_vision import DEFAULT_VISION_MODEL, ImageValidationError, assess_image
+from gemini_vision import (
+    DEFAULT_FALLBACK_MODEL,
+    DEFAULT_VISION_MODEL,
+    ImageValidationError,
+    assess_image,
+)
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -59,6 +64,9 @@ _MAX_IMAGE_BYTES = 10 * 1024 * 1024  # 10 MB
 _TASK_MAX_LENGTH = 500  # Maximum characters for task description
 _SERVICE_TOKEN = os.getenv("VDA_SERVICE_API_KEY", "").strip()
 _VISION_MODEL = os.getenv("VDA_VISION_MODEL", DEFAULT_VISION_MODEL).strip() or DEFAULT_VISION_MODEL
+# Backup model for when the main one is busy. Set VDA_FALLBACK_MODEL=none to turn off.
+_fallback_env = os.getenv("VDA_FALLBACK_MODEL", DEFAULT_FALLBACK_MODEL).strip()
+_FALLBACK_MODEL = None if _fallback_env.lower() in {"", "none", "off"} else _fallback_env
 
 # Validate VDA_REQUIRE_AUTH with explicit value checking to prevent typos
 _KNOWN_TRUE_VALUES = {"1", "true", "yes", "on"}
@@ -277,7 +285,7 @@ async def assess_damage(
     try:
         async with semaphore:
             result = await asyncio.to_thread(
-                assess_image, contents, image.content_type, task, _VISION_MODEL
+                assess_image, contents, image.content_type, task, _VISION_MODEL, _FALLBACK_MODEL
             )
     except ImageValidationError as exc:
         # Dedicated class for pre-decode safety rejections (dimension / bomb

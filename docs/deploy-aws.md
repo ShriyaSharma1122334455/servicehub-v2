@@ -536,7 +536,8 @@ Customers can upload a photo of a problem (a leak, a crack, pests) and get an
 AI assessment, a price range, and the services that fit, ready to book. A small
 Python service (**VDA**) runs next to the API on the same server. It has no
 public port: only the API can call it, with a shared token that `deploy.sh`
-creates. The AI model is **Gemma 4 via Google's Gemini API**, on the free tier.
+creates. The AI model is **Gemini Flash-Lite** through Google's Gemini API, on the free
+tier, with a Gemma 4 model as backup for when Flash-Lite is busy.
 
 1. Go to **https://aistudio.google.com/apikey**, sign in with your Google
    account → **Create API key** → choose or create a Google Cloud project → copy
@@ -568,7 +569,8 @@ docker compose ps vda                     # "Up … (healthy)"
    **Book** fills in the job description for you.
 
 **Without a key** everything else works; the photo page shows "temporarily
-unavailable". **`API key not valid`** in `docker compose logs vda`: the key
+unavailable". **Speed:** usually 5–15 s per photo. If Flash-Lite is busy, VDA
+tries a Gemma model once (`docker compose logs vda` shows "trying gemma-…"). **`API key not valid`** in `docker compose logs vda`: the key
 was deleted or mistyped; create a new one. **Too many requests (429):** the
 free tier's per-minute limit; wait a minute.
 

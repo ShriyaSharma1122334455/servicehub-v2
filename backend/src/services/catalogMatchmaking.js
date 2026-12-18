@@ -9,6 +9,12 @@ const MAX_CATALOG_FOR_AI = 100;
 
 const GEMINI_API_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 
+/** Ranking model: fast and reliable on the free tier (Gemma was often "busy"). */
+export const DEFAULT_SERVICE_MATCH_MODEL = 'gemini-3.5-flash-lite';
+
+/** Ranking is a nice-to-have: past this, use the keyword ranking instead. */
+export const SERVICE_MATCH_TIMEOUT_MS = 15_000;
+
 /** @typedef {{ id: string, name: string, description: string | null, base_price: number, duration_minutes: number, category: { slug: string, name: string } | null }} MatchedService */
 /** @typedef {MatchedService} CatalogRow  one row of the bookable catalog (same shape) */
 
@@ -121,14 +127,17 @@ function truncateDesc(s, maxLen) {
  * @param {string} task
  * @returns {Promise<string[] | null>}
  */
-async function gemmaRankServiceIds(candidateRows, assessment, recommendation, task) {
+async function aiRankServiceIds(candidateRows, assessment, recommendation, task) {
   const apiKey =
     process.env.GEMINI_API_KEY?.trim() ||
     process.env.GOOGLE_API_KEY?.trim();
   if (!apiKey) return null;
 
+  // GEMMA_SERVICE_MATCH_MODEL is the old name, still honoured.
   const model =
-    process.env.GEMMA_SERVICE_MATCH_MODEL?.trim() || 'gemma-4-26b-a4b-it';
+    process.env.SERVICE_MATCH_MODEL?.trim() ||
+    process.env.GEMMA_SERVICE_MATCH_MODEL?.trim() ||
+    DEFAULT_SERVICE_MATCH_MODEL;
 
   const catalogPayload = candidateRows.map((row) => {
     const cat = row.category;
@@ -162,6 +171,7 @@ async function gemmaRankServiceIds(candidateRows, assessment, recommendation, ta
         'Content-Type': 'application/json',
         'x-goog-api-key': apiKey,
       },
+      signal: AbortSignal.timeout(SERVICE_MATCH_TIMEOUT_MS),
       body: JSON.stringify({
         contents: [
           {
@@ -177,13 +187,13 @@ async function gemmaRankServiceIds(candidateRows, assessment, recommendation, ta
       }),
     });
   } catch (err) {
-    console.error('catalogMatchmaking Gemma fetch error:', err?.message || err);
+    console.error('catalogMatchmaking ranking fetch error (using keyword ranking):', err?.message || err);
     return null;
   }
 
   if (!response.ok) {
     const errText = await response.text().catch(() => '');
-    console.error('catalogMatchmaking Gemma HTTP error:', response.status, errText);
+    console.error('catalogMatchmaking ranking HTTP error (using keyword ranking):', response.status, errText);
     return null;
   }
 
@@ -208,7 +218,7 @@ async function gemmaRankServiceIds(candidateRows, assessment, recommendation, ta
   try {
     parsed = JSON.parse(text);
   } catch {
-    console.error('catalogMatchmaking Gemma JSON parse failed, raw:', text.slice(0, 400));
+    console.error('catalogMatchmaking ranking JSON parse failed (using keyword ranking), raw:', text.slice(0, 400));
     return null;
   }
 
@@ -282,7 +292,7 @@ export async function loadBookableCatalog() {
 
 /**
  * Rank catalog services using VDA text + optional user task (read-only).
- * Uses Gemma via Gemini API (GEMINI_API_KEY / GOOGLE_API_KEY) for AI ordering when configured;
+ * Uses a Gemini API model (GEMINI_API_KEY / GOOGLE_API_KEY) for AI ordering when configured;
  * otherwise heuristic only.
  * @param {{ assessment?: string, recommendation?: string }} vda
  * @param {string} [task]
@@ -309,7 +319,7 @@ export async function matchAssessmentToCatalog(vda, task = '') {
   const candidates = topCandidatesForAi(rows, corpus);
   const idToRow = new Map(rows.map((r) => [String(r.id), r]));
 
-  const aiIds = await gemmaRankServiceIds(candidates, assessment, recommendation, task);
+  const aiIds = await aiRankServiceIds(candidates, assessment, recommendation, task);
   if (aiIds?.length) {
     const merged = mapIdsToServices(aiIds, idToRow, heuristicList);
     if (merged.length > 0) {

@@ -130,7 +130,7 @@ Features still on the original Supabase code are switched off: their API answers
                     │  exclusion constraints       │
                     └──────────────────────────────┘
 
-     Express API ──► Visual Damage Assessment (Python · FastAPI · Gemma vision)
+     Express API ──► Visual Damage Assessment (Python · FastAPI · Gemini vision)
      Express API ──► Identity verification service (Python · FastAPI)
 ```
 
@@ -183,7 +183,7 @@ With 3 instances, PostgreSQL became the bottleneck. Method, raw data and analysi
 | Migrations | Plain SQL + own runner (`npm run db:migrate`) | Schema in git, checksums, one transaction per file |
 | Auth | Own JWT (`jose`) + sessions, argon2id (`@node-rs/argon2`) | No vendor lock-in; full control over security |
 | Validation | zod | Strict input schemas |
-| AI services | Python + FastAPI | Damage assessment (Gemma vision via Gemini API), identity verification |
+| AI services | Python + FastAPI | Damage assessment (Gemini Flash-Lite via Gemini API), identity verification |
 | Chatbot | Groq (Llama 3) / Ollama | Fast responses with the user's own data as context |
 | Containers | Docker, Docker Compose | One command to run everything locally |
 | Load balancing | nginx | Spreads traffic, retries on failure |
