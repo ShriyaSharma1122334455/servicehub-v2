@@ -3,6 +3,25 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#27] Chat assistant on Gemini, with complaint filing — 2026-12-19
+- **`POST /api/chatbot/message`** rebuilt on PostgreSQL + Gemini Flash-Lite (it was old Groq /
+  Supabase code answering 501). Signed-in users only; 30 messages an hour per account (Redis).
+- **Function calling.** The model can call five tools, all read-only and all limited to the
+  signed-in user: `list_my_bookings`, `get_booking_details`, `find_services` (price ranges),
+  `list_my_complaints` and `draft_complaint`. Providers get the first three.
+- **Complaints: the assistant drafts, the customer files.** `draft_complaint` only checks the
+  booking is the customer's and returns a draft; the chat shows it as a card. Pressing "File
+  complaint" calls **`POST /api/complaints`**, which checks everything again and saves it with a
+  reference (`CMP-000123`), a type and a priority from the category (damage → incident, high).
+- The browser keeps the conversation (sessionStorage) and sends the last messages each time; the
+  server stores nothing. At most 4 tool rounds per answer; a busy model gives a friendly 503.
+- **New chat widget** (`Chatbot.tsx`, 705 → ~330 lines, no dummy data): suggestions, the complaint
+  card, errors, "Start a new conversation". `features.chatbot` is on.
+- Uses the existing `GEMINI_API_KEY` (already passed to the API on AWS); optional `CHAT_MODEL`.
+- **Checked:** backend 315/315 (13 new integration tests with a fake model), both lints clean,
+  frontend builds; in the browser as Maya, reported a problem in two messages, filed it
+  (CMP-000006) and asked for its status.
+
 ## [#26] Edit profile — 2026-12-19
 - **`PUT /api/users/me`** rebuilt on PostgreSQL (it was old Supabase code answering 501).
   - Everyone: full name, phone, date of birth. Providers also: business name, "about your

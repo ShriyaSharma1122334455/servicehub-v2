@@ -1,8 +1,7 @@
 // ── Feature switches ──────────────────────────────────────────────────────
-// Features whose backend hasn't moved to PostgreSQL yet. Their API answers
-// 501, so the UI hides them instead of showing broken screens. Flip a switch
-// to true once its backend is rebuilt (see docs/roadmap.md).
+// Turn a feature off here to hide it from the UI (for example, if its
+// backend is down or not deployed yet) without removing any code.
 export const features = {
-  /** AI chat assistant (bottom-right bubble). */
-  chatbot: false,
+  /** AI chat assistant (bottom-right bubble, signed-in users). */
+  chatbot: true,
 } as const;

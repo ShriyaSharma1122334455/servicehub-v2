@@ -22,8 +22,8 @@ import searchRoutes from './routes/searchRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
 import eventRoutes from './routes/eventRoutes.js';
 import addressRoutes from './routes/addressRoutes.js';
+import { chatbotRouter, complaintRouter } from './routes/chatbotRoutes.js';
 import { closeAllStreams } from './live/hub.js';
-import { notAvailable } from './middleware/notAvailable.js';
 import assessmentRoutes  from './routes/assessmentRoutes.js';
 import dashboardRoutes   from './routes/dashboardRoutes.js';
 
@@ -143,10 +143,8 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/events',       eventRoutes);
 app.use('/api/addresses',    addressRoutes);
 
-// Features not moved to PostgreSQL yet answer 501 (see middleware/notAvailable.js).
-for (const path of ['/api/chatbot']) {
-  app.use(path, notAvailable);
-}
+app.use('/api/chatbot',      chatbotRouter);
+app.use('/api/complaints',   complaintRouter);
 
 // ── Utility endpoints ─────────────────────────────────────────────────────
 app.get('/', (_req, res) => {

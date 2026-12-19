@@ -478,12 +478,7 @@ const App = () => {
       />
       <main>{renderContent()}</main>
 
-      {features.chatbot && (
-        <Chatbot
-          user={user}
-          onOpenVisualDamage={() => navigate("/visual-damage")}
-        />
-      )}
+      {features.chatbot && <Chatbot user={user} />}
     </div>
   );
 };

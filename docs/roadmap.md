@@ -40,7 +40,8 @@ problem → measurement before → change → measurement after.
 - [ ] ~~**Provider week calendar**~~ ✂️ Cut on Dec 19: the Dec 22–23 slot goes to edit profile
       and the chatbot (with complaint filing) instead
 - [x] **Edit profile** (moved off Supabase) *Done: #26*
-- [ ] **Chatbot on Gemini, with complaint filing** (replaces the support form, removed in #24)
+- [x] **Chatbot on Gemini, with complaint filing** (replaces the support form, removed in #24)
+      *Done: #27*
 
 ### Ship
 - [x] **Deployment**: database, Redis, backend, worker, frontend, VDA. *Live Dec 18 on AWS

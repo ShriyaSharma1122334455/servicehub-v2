@@ -92,7 +92,7 @@ What works on the rebuilt stack today, and what is being moved over.
 | Live booking timeline: on the way / in progress steps, pushed to open pages (Redis pub/sub + Server-Sent Events) | ✅ Done                                              |
 | Job details + price estimate per service, saved addresses, book again                                            | ✅ Done                                              |
 | Edit profile (name, phone, birthday; providers: business name, about, experience)                                | ✅ Done                                              |
-| Chatbot (with complaint filing)                                                                                  | 🔜 Planned ([roadmap](docs/roadmap.md))              |
+| Chatbot (with complaint filing)                                                                                  | ✅ Done                                              |
 | Provider week calendar                                                                                           | ✂️ Cut (time)                                        |
 | Identity verification, support form, password reset                                                              | ✂️ Removed (out of scope for v2)                     |
 
@@ -179,7 +179,7 @@ With 3 instances, PostgreSQL became the bottleneck. Method, raw data and analysi
 | Auth           | Own JWT (`jose`) + sessions, argon2id (`@node-rs/argon2`) | No vendor lock-in; full control over security                          |
 | Validation     | zod                                                       | Strict input schemas                                                   |
 | AI services    | Python + FastAPI                                          | Damage assessment (Gemini Flash-Lite via Gemini API)                   |
-| Chatbot        | Groq (Llama 3) / Ollama                                   | Fast responses with the user's own data as context                     |
+| Chatbot        | Gemini Flash-Lite, function calling                       | Looks up the user's own data with tools; can't change anything itself  |
 | Containers     | Docker, Docker Compose                                    | One command to run everything locally                                  |
 | Load balancing | nginx                                                     | Spreads traffic, retries on failure                                    |
 | Load testing   | k6                                                        | Scripted, repeatable performance tests with thresholds                 |
@@ -293,7 +293,7 @@ We verify both sides. Not just providers. A homeowner on ServiceHub has also con
 No other home services platform helps the customer figure out what they actually need before they book. We do. Upload a photo, get a recommendation. This reduces wrong bookings, increases satisfaction, and makes the platform genuinely useful even before a booking happens.
 
 **4. Intelligent & Role-Aware Chatbot**
-Our chatbot dynamically pulls a user's role and booking history from the database to provide highly contextual answers. Using the ultra-fast Groq API (Llama 3) with a strict JSON-only schema, it can securely show order status, service catalogs, or platform FAQs without hallucinating data.
+The assistant answers with the signed-in user's real bookings, prices and complaints, which it looks up with tools that only ever read that user's own data. Customers can report a problem in plain words: the assistant drafts the complaint, the customer checks it and presses "File complaint", and gets a reference like CMP-000123 to ask about later. The model can draft but never file, so a confused or tricked model can't act on anyone's behalf.
 
 **5. One platform, zero fragmentation**
 Browse, verify, book, pay, review — everything in one place. No external payment links, no WhatsApp conversations to close the deal, no separate review platforms.
