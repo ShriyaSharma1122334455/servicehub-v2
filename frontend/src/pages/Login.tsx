@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { UserRole } from "../../types";
 import { Lock, Mail, Eye, EyeOff } from "lucide-react";
-import { features } from "../lib/features";
 
 interface LoginProps {
   onLogin: (
@@ -22,11 +21,6 @@ export const Login: React.FC<LoginProps> = ({ onLogin, onRegisterClick }) => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-
-  const [showForgot, setShowForgot] = useState(false);
-  const [forgotEmail, setForgotEmail] = useState("");
-  const [forgotStatus, setForgotStatus] = useState<"idle" | "loading" | "sent" | "error">("idle");
-  const [forgotMessage, setForgotMessage] = useState("");
 
   useEffect(() => {
     if (notification) {
@@ -71,18 +65,6 @@ export const Login: React.FC<LoginProps> = ({ onLogin, onRegisterClick }) => {
       });
       console.error("Login failed:", error);
     }
-  };
-
-  const handleForgotPassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!forgotEmail.trim() || !/^\S+@\S+\.\S+$/.test(forgotEmail)) {
-      setForgotStatus("error");
-      setForgotMessage("Please enter a valid email address.");
-      return;
-    }
-    // Password-reset emails aren't available on the new auth system yet.
-    setForgotStatus("error");
-    setForgotMessage("Password reset by email isn't available yet. Please contact support.");
   };
 
   return (
@@ -211,22 +193,14 @@ export const Login: React.FC<LoginProps> = ({ onLogin, onRegisterClick }) => {
                     className="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-400 hover:text-slate-600 focus:outline-none"
                     tabIndex={-1}
                   >
-                    {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                    {showPassword ? (
+                      <EyeOff className="w-5 h-5" />
+                    ) : (
+                      <Eye className="w-5 h-5" />
+                    )}
                   </button>
                 </div>
               </div>
-
-              {features.passwordReset && (
-              <div className="text-right -mt-2">
-                <button
-                  type="button"
-                  onClick={() => { setShowForgot(true); setForgotStatus("idle"); setForgotMessage(""); setForgotEmail(""); }}
-                  className="text-xs font-semibold text-slate-500 hover:text-slate-900 transition-colors"
-                >
-                  Forgot password?
-                </button>
-              </div>
-              )}
 
               <button
                 type="submit"
@@ -238,58 +212,6 @@ export const Login: React.FC<LoginProps> = ({ onLogin, onRegisterClick }) => {
           </div>
         </div>
       </div>
-      {showForgot && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm px-4">
-          <div className="bg-white rounded-[2.5rem] shadow-2xl w-full max-w-md p-8 relative">
-            <button
-              onClick={() => setShowForgot(false)}
-              className="absolute top-5 right-5 text-slate-400 hover:text-slate-700 transition-colors"
-              aria-label="Close"
-            >
-              <svg className="h-5 w-5 fill-current" viewBox="0 0 20 20">
-                <path d="M14.348 14.849a1.2 1.2 0 0 1-1.697 0L10 11.819l-2.651 3.029a1.2 1.2 0 1 1-1.697-1.697l2.758-3.15-2.759-3.152a1.2 1.2 0 1 1 1.697-1.697L10 8.183l2.651-3.031a1.2 1.2 0 1 1 1.697 1.697l-2.758 3.152 2.758 3.15a1.2 1.2 0 0 1 0 1.698z" />
-              </svg>
-            </button>
-            <h3 className="text-2xl font-bold text-slate-900 mb-2">Reset password</h3>
-            <p className="text-slate-500 text-sm mb-6">
-              Enter your email and we'll send you a link to reset your password.
-            </p>
-            {forgotStatus === "sent" ? (
-              <div className="bg-green-50 border border-green-200 rounded-xl px-4 py-4 text-green-700 text-sm font-medium text-center">
-                {forgotMessage}
-              </div>
-            ) : (
-              <form onSubmit={handleForgotPassword} className="space-y-4">
-                {forgotStatus === "error" && (
-                  <p className="text-red-600 text-sm font-medium text-center bg-red-50 border border-red-200 rounded-xl px-4 py-3">
-                    {forgotMessage}
-                  </p>
-                )}
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                    <Mail className="h-5 w-5 text-slate-300" />
-                  </div>
-                  <input
-                    type="email"
-                    required
-                    value={forgotEmail}
-                    onChange={(e) => setForgotEmail(e.target.value)}
-                    className="glass-input block w-full pl-11 pr-4 py-4 rounded-2xl text-sm font-bold text-slate-900"
-                    placeholder="name@example.com"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={forgotStatus === "loading"}
-                  className="w-full py-4 rounded-full text-base font-bold text-white bg-slate-900 hover:bg-slate-800 transition-all hover:scale-[1.02] active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {forgotStatus === "loading" ? "Sending..." : "Send Reset Link"}
-                </button>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
     </>
   );
 };

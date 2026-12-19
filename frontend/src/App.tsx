@@ -23,12 +23,9 @@ import { VisualDamageAssessment } from "./pages/VisualDamageAssessment";
 import { ServiceProviders } from "./pages/ServiceProviders";
 import { BookingConfirmation } from "./pages/BookingConfirmation";
 import { ProviderBookings } from "./pages/ProviderBookings";
-import { SupportModal } from "./components/SupportModal";
 import { Chatbot } from "./components/Chatbot";
-import { VerifyPage } from "./pages/verify";
 import { EditProfile } from "./pages/EditProfile";
 import { BrowseServices } from "./pages/BrowseServices";
-import { ResetPassword } from "./pages/ResetPassword";
 import { toUserRole } from "./lib/roleUtils";
 import { features } from "./lib/features";
 
@@ -62,7 +59,8 @@ const avatarFor = (name: string) =>
 const toE164 = (phone?: string): string | undefined => {
   const digits = (phone ?? "").replace(/\D/g, "");
   if (digits.length === 10) return `+1${digits}`;
-  if (digits.length >= 11 && digits.length <= 15 && digits[0] !== "0") return `+${digits}`;
+  if (digits.length >= 11 && digits.length <= 15 && digits[0] !== "0")
+    return `+${digits}`;
   return undefined;
 };
 
@@ -71,7 +69,6 @@ const App = () => {
   const [currentPath, setCurrentPath] = useState("/");
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authRestored, setAuthRestored] = useState(false);
-  const [isSupportOpen, setIsSupportOpen] = useState(false);
 
   const [basePath, search] = currentPath.split("?");
   const searchParams = new URLSearchParams(search || "");
@@ -89,7 +86,10 @@ const App = () => {
       const resp = await authFetch(`${API_BASE}/api/users/me`);
       const json = await resp.json().catch(() => ({}));
       if (!resp.ok || !json?.success) {
-        return { success: false, message: json?.error || "Unable to load account profile." };
+        return {
+          success: false,
+          message: json?.error || "Unable to load account profile.",
+        };
       }
       const profile = json.data as MeProfile;
       const name = profile.full_name || profile.email.split("@")[0];
@@ -103,7 +103,10 @@ const App = () => {
       setIsAuthenticated(true);
       return { success: true, role: toUserRole(profile.role) };
     } catch {
-      return { success: false, message: "Unable to load account profile. Please try again." };
+      return {
+        success: false,
+        message: "Unable to load account profile. Please try again.",
+      };
     }
   };
 
@@ -128,7 +131,9 @@ const App = () => {
         setIsAuthenticated(false);
       }
     });
-    return () => { unsubscribe(); };
+    return () => {
+      unsubscribe();
+    };
   }, []); // runs once on mount
 
   useEffect(() => {
@@ -257,20 +262,32 @@ const App = () => {
       const isProvider = String(role).toLowerCase() === "provider";
 
       // Providers pick trades by name ("Plumbing"); the API wants category IDs.
-      let provider: { business_name: string; description?: string; category_ids: number[] } | undefined;
+      let provider:
+        | {
+            business_name: string;
+            description?: string;
+            category_ids: number[];
+          }
+        | undefined;
       if (isProvider && providerMeta) {
         const resp = await fetch(`${API_BASE}/api/categories`);
         const json = await resp.json().catch(() => ({}));
-        const categories: { id: number; name: string; slug: string }[] = json?.data ?? [];
+        const categories: { id: number; name: string; slug: string }[] =
+          json?.data ?? [];
         const idFor = (label: string) =>
-          categories.find((c) =>
-            c.name.toLowerCase() === label.toLowerCase() || c.slug === label.toLowerCase(),
+          categories.find(
+            (c) =>
+              c.name.toLowerCase() === label.toLowerCase() ||
+              c.slug === label.toLowerCase(),
           )?.id;
         const categoryIds = providerMeta.services
           .map((s) => idFor(s.category))
           .filter((id): id is number => typeof id === "number");
         if (categoryIds.length === 0) {
-          return { success: false, message: "Please choose at least one service category." };
+          return {
+            success: false,
+            message: "Please choose at least one service category.",
+          };
         }
         provider = {
           business_name: providerMeta.businessName.trim(),
@@ -299,7 +316,10 @@ const App = () => {
       return { success: true };
     } catch (err) {
       console.error("Register failed", err);
-      return { success: false, message: "An unexpected error occurred. Please try again." };
+      return {
+        success: false,
+        message: "An unexpected error occurred. Please try again.",
+      };
     }
   };
 
@@ -378,7 +398,11 @@ const App = () => {
           user && String(user.role).toLowerCase() === "provider" ? (
             <ProviderBookings token={getToken()} onNavigate={navigate} />
           ) : (
-            <CustomerDashboard user={user} token={getToken()} onNavigate={navigate} />
+            <CustomerDashboard
+              user={user}
+              token={getToken()}
+              onNavigate={navigate}
+            />
           )
         ) : null;
       case "/register":
@@ -407,9 +431,7 @@ const App = () => {
             onNavigate={navigate}
           />
         );
-      case "/verify":
-        if (!features.verification) break;
-        return <VerifyPage userId={user?.id || ""} onNavigate={navigate} />;
+
       case "/faq":
         return (
           <FAQ
@@ -430,17 +452,12 @@ const App = () => {
         }
         return <VisualDamageAssessment onNavigate={navigate} />;
       }
-      case "/reset-password":
-        if (!features.passwordReset) break;
-        return <ResetPassword onNavigate={navigate} />;
     }
 
     // Unknown paths, and pages switched off in lib/features.ts.
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh]">
-        <h2 className="text-2xl font-bold text-slate-800">
-          Page Coming Soon
-        </h2>
+        <h2 className="text-2xl font-bold text-slate-800">Page Coming Soon</h2>
         <button
           onClick={() => navigate("/")}
           className="mt-4 text-teal-600 font-bold hover:underline"
@@ -458,19 +475,8 @@ const App = () => {
         onLogout={handleLogout}
         onNavigate={navigate}
         currentPath={currentPath}
-        onOpenSupport={features.support ? () => setIsSupportOpen(true) : undefined}
       />
       <main>{renderContent()}</main>
-      {features.support && (
-      <SupportModal
-        isOpen={isSupportOpen}
-        onClose={() => setIsSupportOpen(false)}
-        userId={user?.id || "guest"}
-        userRole={
-          (user?.role?.toLowerCase() as "customer" | "provider") || "customer"
-        }
-      />
-      )}
 
       {features.chatbot && (
         <Chatbot

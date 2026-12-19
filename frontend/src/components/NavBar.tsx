@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { UserRole } from "../../types";
-import { Menu, X, LogOut, MessageCircle } from "lucide-react";
+import { Menu, X, LogOut } from "lucide-react";
 import { NotificationBell } from "./NotificationBell";
 
 interface NavbarProps {
@@ -8,8 +8,6 @@ interface NavbarProps {
   onLogout: () => void;
   onNavigate: (path: string) => void;
   currentPath: string;
-  /** Omit to hide the Support buttons (see lib/features.ts). */
-  onOpenSupport?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -17,7 +15,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   onLogout,
   onNavigate,
   currentPath,
-  onOpenSupport,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
 
@@ -37,7 +34,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   // Notifications are about bookings: providers manage theirs on
   // /my-bookings, customers see theirs on the dashboard.
   const openBookings = () =>
-    onNavigate(user?.role === UserRole.PROVIDER ? "/my-bookings" : "/dashboard");
+    onNavigate(
+      user?.role === UserRole.PROVIDER ? "/my-bookings" : "/dashboard",
+    );
 
   return (
     <nav className="sticky top-4 z-50 px-4 mb-4">
@@ -96,68 +95,60 @@ export const Navbar: React.FC<NavbarProps> = ({
               the mobile menu would still mount (CSS only hides it) and poll
               the API twice. */}
           <div className="flex items-center gap-2">
-          {user && <NotificationBell onOpenBookings={openBookings} />}
+            {user && <NotificationBell onOpenBookings={openBookings} />}
 
-          {/* Right Actions */}
-          <div className="hidden md:flex items-center gap-2">
-            {user ? (
-              <div className="flex items-center gap-4 bg-white/40 pl-2 pr-4 py-1.5 rounded-full border border-white/60">
-                <button
-                  onClick={() => onNavigate("/profile/me")}
-                  className="flex items-center gap-2 hover:opacity-80 transition-opacity"
-                >
-                  <img
-                    src={user.avatar}
-                    alt=""
-                    className="w-8 h-8 rounded-full border border-white shadow-sm"
-                  />
-                  <span className="text-sm font-bold text-slate-800">
-                    {user.name}
-                  </span>
-                </button>
-                {onOpenSupport && (
+            {/* Right Actions */}
+            <div className="hidden md:flex items-center gap-2">
+              {user ? (
+                <div className="flex items-center gap-4 bg-white/40 pl-2 pr-4 py-1.5 rounded-full border border-white/60">
                   <button
-                    onClick={onOpenSupport}
-                    className="p-2 hover:bg-teal-50 text-teal-600 rounded-full transition-colors"
-                    title="Support"
+                    onClick={() => onNavigate("/profile/me")}
+                    className="flex items-center gap-2 hover:opacity-80 transition-opacity"
                   >
-                    <MessageCircle size={18} />
+                    <img
+                      src={user.avatar}
+                      alt=""
+                      className="w-8 h-8 rounded-full border border-white shadow-sm"
+                    />
+                    <span className="text-sm font-bold text-slate-800">
+                      {user.name}
+                    </span>
                   </button>
-                )}
-                <button
-                  onClick={onLogout}
-                  className="p-2 hover:bg-red-50 text-red-500 rounded-full transition-colors"
-                >
-                  <LogOut size={18} />
-                </button>
-              </div>
-            ) : (
-              <>
-                <button
-                  onClick={() => onNavigate("/login")}
-                  className="text-slate-600 hover:text-slate-900 px-6 py-2.5 rounded-full text-sm font-semibold transition-all hover:bg-slate-100"
-                >
-                  Log In
-                </button>
-                <button
-                  onClick={() => onNavigate("/register")}
-                  className="bg-slate-900 text-white px-6 py-2.5 rounded-full text-sm font-semibold hover:bg-slate-800 hover:scale-105 transition-all shadow-lg shadow-slate-900/20"
-                >
-                  Get Started
-                </button>
-              </>
-            )}
-          </div>
 
-          {/* Mobile menu button */}
-          <div className="flex items-center md:hidden">
-            <button
-              onClick={() => setIsOpen(!isOpen)}
-              className="inline-flex items-center justify-center p-2 rounded-full text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-            >
-              {isOpen ? <X size={24} /> : <Menu size={24} />}
-            </button>
-          </div>
+                  <button
+                    onClick={onLogout}
+                    className="p-2 hover:bg-red-50 text-red-500 rounded-full transition-colors"
+                  >
+                    <LogOut size={18} />
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <button
+                    onClick={() => onNavigate("/login")}
+                    className="text-slate-600 hover:text-slate-900 px-6 py-2.5 rounded-full text-sm font-semibold transition-all hover:bg-slate-100"
+                  >
+                    Log In
+                  </button>
+                  <button
+                    onClick={() => onNavigate("/register")}
+                    className="bg-slate-900 text-white px-6 py-2.5 rounded-full text-sm font-semibold hover:bg-slate-800 hover:scale-105 transition-all shadow-lg shadow-slate-900/20"
+                  >
+                    Get Started
+                  </button>
+                </>
+              )}
+            </div>
+
+            {/* Mobile menu button */}
+            <div className="flex items-center md:hidden">
+              <button
+                onClick={() => setIsOpen(!isOpen)}
+                className="inline-flex items-center justify-center p-2 rounded-full text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+              >
+                {isOpen ? <X size={24} /> : <Menu size={24} />}
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -170,13 +161,19 @@ export const Navbar: React.FC<NavbarProps> = ({
               <>
                 <div
                   className="block px-4 py-3 rounded-2xl text-base font-semibold text-slate-700 hover:bg-slate-50"
-                  onClick={() => { onNavigate("/dashboard"); setIsOpen(false); }}
+                  onClick={() => {
+                    onNavigate("/dashboard");
+                    setIsOpen(false);
+                  }}
                 >
                   Dashboard
                 </div>
                 <div
                   className="block px-4 py-3 rounded-2xl text-base font-semibold text-slate-700 hover:bg-slate-50"
-                  onClick={() => { onNavigate("/browse-services"); setIsOpen(false); }}
+                  onClick={() => {
+                    onNavigate("/browse-services");
+                    setIsOpen(false);
+                  }}
                 >
                   Browse Services
                 </div>
@@ -184,7 +181,10 @@ export const Navbar: React.FC<NavbarProps> = ({
             ) : (
               <div
                 className="block px-4 py-3 rounded-2xl text-base font-semibold text-slate-700 hover:bg-slate-50"
-                onClick={() => { onNavigate(getHomePath()); setIsOpen(false); }}
+                onClick={() => {
+                  onNavigate(getHomePath());
+                  setIsOpen(false);
+                }}
               >
                 Home
               </div>
@@ -209,17 +209,6 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               Help
             </div>
-            {user && onOpenSupport && (
-              <div
-                className="block px-4 py-3 rounded-2xl text-base font-semibold text-teal-600 hover:bg-teal-50"
-                onClick={() => {
-                  onOpenSupport();
-                  setIsOpen(false);
-                }}
-              >
-                Support
-              </div>
-            )}
             <div className="h-px bg-slate-200 my-2"></div>
             {user ? (
               <div

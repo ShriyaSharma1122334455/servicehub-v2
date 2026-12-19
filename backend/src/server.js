@@ -142,7 +142,7 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/events',       eventRoutes);
 
 // Features not moved to PostgreSQL yet answer 501 (see middleware/notAvailable.js).
-for (const path of ['/api/chatbot', '/api/complaints', '/api/verification', '/api/addresses']) {
+for (const path of ['/api/chatbot', '/api/addresses']) {
   app.use(path, notAvailable);
 }
 

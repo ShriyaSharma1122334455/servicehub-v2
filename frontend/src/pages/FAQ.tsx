@@ -42,11 +42,6 @@ const faqData: FAQSection[] = [
         answer:
           "If a provider fails to show up for your appointment, please submit a complaint through the 'Support' button in your dashboard. Our support team will investigate the issue and process a full refund if applicable.",
       },
-      {
-        question: "Are all service providers verified?",
-        answer:
-          "Yes! Every provider on ServiceHub goes through a multi-step verification process that includes ID verification, face matching, and a background check against the National Sex Offender Public Website (NSOPW). You can trust that the professionals you invite into your home have been thoroughly screened.",
-      },
     ],
   },
   {
@@ -61,7 +56,7 @@ const faqData: FAQSection[] = [
       {
         question: "What does the verification process involve?",
         answer:
-          "Verification involves three steps: (1) Uploading a valid US government-issued ID, (2) Taking a selfie for face matching against your ID, and (3) An automated background check against the NSOPW registry. Once verified, a badge will appear on your profile.",
+          "Providers are reviewed and marked Verified by the ServiceHub team. This includes background checks, license verification (if applicable), and confirmation of your service offerings. You will receive an email notification once your account is verified.",
       },
       {
         question: "How do I manage my bookings?",
@@ -102,7 +97,7 @@ const faqData: FAQSection[] = [
       {
         question: "How do I contact support?",
         answer:
-          "You can reach our support team by clicking the 'Support' button in your dashboard after logging in. Fill out the complaint or inquiry form and our team will respond within 24 hours.",
+          "You can report it through the ServiceHub assistant (chat bubble) in the bottom-right corner of the dashboard) or email us at",
       },
       {
         question: "What is the platform commission?",
