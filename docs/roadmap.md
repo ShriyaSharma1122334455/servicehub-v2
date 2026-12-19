@@ -32,7 +32,7 @@ problem → measurement before → change → measurement after.
       Availability section, which calls `/api/availability/:id` without a date)
 - [x] **Photo-based quote**: VDA analyzes the customer's photos in the background; the provider
       sees the assessment before accepting
-- [ ] **Live booking timeline**: *On the way* and *In progress* steps, pushed live (Redis
+- [x] **Live booking timeline**: *On the way* and *In progress* steps, pushed live (Redis
       pub/sub + Server-Sent Events)
 - [ ] **Book again**
 - [ ] **Job details + price estimate**: per-service details (rooms, connections…) as validated
@@ -61,7 +61,7 @@ problem → measurement before → change → measurement after.
 | Dec 14–15 | **First deployment (core)** | Live Dec 18 on AWS (#16, #17), 3 days late |
 | Dec 16 | Queue + worker | Done Dec 18 on AWS SQS (#18), 2 days late |
 | Dec 17–18 | VDA in Docker + photo-based quote | Both done Dec 18 (#19, #20, #21) |
-| Dec 19–20 | Live booking timeline | |
+| Dec 19–20 | Live booking timeline | Done Dec 19 (#22) |
 | Dec 21 | Book again + job details / price estimate | |
 | Dec 22–23 | Provider week calendar | ✂️ Cut line: first to drop if behind |
 | Dec 24 | Hardening + security pass | |

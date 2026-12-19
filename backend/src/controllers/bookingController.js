@@ -3,6 +3,11 @@ import { query, withTransaction } from '../config/database.js';
 import { checkSlotBookable } from '../services/availability.js';
 import { parsePagination } from '../utils/pagination.js';
 
+const BOOKING_STATUSES = ['pending', 'confirmed', 'on_the_way', 'in_progress', 'completed', 'cancelled', 'declined'];
+// For messages people read ("already on the way", not "already on_the_way").
+const LABEL = { on_the_way: 'on the way', in_progress: 'in progress' };
+const label = (status) => LABEL[status] ?? status;
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // ── Response shape ────────────────────────────────────────────────────────
@@ -20,7 +25,10 @@ const BOOKING_SELECT = `
            'line1', b.address_line1, 'line2', b.address_line2, 'city', b.address_city,
            'state', b.address_state, 'postal_code', b.address_postal_code
          )                                          AS address,
-         b.created_at, b.confirmed_at, b.completed_at, b.cancelled_at,
+         b.created_at, b.confirmed_at, b.on_the_way_at, b.started_at, b.completed_at, b.cancelled_at,
+         -- every status change, oldest first: the booking's timeline
+         (SELECT json_agg(json_build_object('status', e.to_status, 'at', e.created_at) ORDER BY e.id)
+            FROM booking_events e WHERE e.booking_id = b.id)                             AS timeline,
          json_build_object('id', s.id, 'name', s.name, 'slug', s.slug)                   AS service,
          json_build_object('id', p.user_id, 'business_name', p.business_name,
                            'time_zone', p.time_zone)                                     AS provider,
@@ -178,7 +186,7 @@ export const createBooking = async (req, res) => {
 export const listBookings = async (req, res) => {
   try {
     const { page, limit, offset } = parsePagination(req.query);
-    const status = ['pending', 'confirmed', 'completed', 'cancelled', 'declined'].includes(req.query.status)
+    const status = BOOKING_STATUSES.includes(req.query.status)
       ? req.query.status
       : null;
     const column = req.user.role === 'provider' ? 'b.provider_id' : 'b.customer_id';
@@ -212,9 +220,10 @@ export const getBooking = async (req, res) => {
 };
 
 // ── Status changes ────────────────────────────────────────────────────────
-// The database trigger enforces which changes are allowed
-// (pending → confirmed/declined/cancelled, confirmed → completed/cancelled),
-// fills in the timestamps, and logs each change with who made it.
+// The database trigger enforces which changes are allowed (migration 0010:
+// pending → confirmed → on_the_way → in_progress → completed, plus declining
+// and cancelling), fills in the timestamps, and logs each change with who made
+// it. That log (booking_events) feeds notifications and live updates.
 function statusChange({ to, who, needsReason = false }) {
   return async (req, res) => {
     const parsed = reasonSchema.safeParse(req.body ?? {});
@@ -232,7 +241,7 @@ function statusChange({ to, who, needsReason = false }) {
         const isCustomer = booking?.customer_id === req.user.id;
         const allowed = booking && ((who.includes('provider') && isProvider) || (who.includes('customer') && isCustomer));
         if (!allowed) return { status: 404, error: 'Booking not found' };
-        if (booking.status === to) return { status: 409, error: `This booking is already ${to}.` };
+        if (booking.status === to) return { status: 409, error: `This booking is already ${label(to)}.` };
 
         const reason = parsed.data.reason
           ?? (needsReason ? (isProvider ? 'Declined by provider' : 'Cancelled by customer') : null);
@@ -246,7 +255,7 @@ function statusChange({ to, who, needsReason = false }) {
           );
         } catch (err) {
           if (err.code === '23514') {
-            return { status: 409, error: `A ${booking.status} booking can't be changed to ${to}.` };
+            return { status: 409, error: `A booking that's ${label(booking.status)} can't be changed to ${label(to)}.` };
           }
           throw err;
         }
@@ -268,9 +277,14 @@ export const acceptBooking   = statusChange({ to: 'confirmed', who: ['provider']
 export const rejectBooking   = statusChange({ to: 'declined',  who: ['provider'], needsReason: true });
 // PUT /api/bookings/:id/complete  provider: confirmed → completed
 export const completeBooking = statusChange({ to: 'completed', who: ['provider'] });
+// PUT /api/bookings/:id/on-the-way  provider: confirmed → on_the_way
+export const onTheWayBooking = statusChange({ to: 'on_the_way', who: ['provider'] });
+// PUT /api/bookings/:id/start       provider: confirmed/on_the_way → in_progress
+export const startBooking    = statusChange({ to: 'in_progress', who: ['provider'] });
 // PUT /api/bookings/:id/cancel    customer or provider: pending/confirmed → cancelled
 export const cancelBooking   = statusChange({ to: 'cancelled', who: ['customer', 'provider'], needsReason: true });
 
 export default {
   createBooking, listBookings, getBooking, acceptBooking, rejectBooking, completeBooking, cancelBooking,
+  onTheWayBooking, startBooking,
 };

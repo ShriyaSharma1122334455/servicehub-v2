@@ -3,6 +3,41 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#22] Live booking timeline — 2026-12-19
+- **Two new steps** between accepted and done:
+  - **On the way:** the provider taps "On my way".
+  - **In progress:** the provider taps "Start job".
+  - Providers can skip "on the way". Either side can still cancel while the provider is on the
+    way. Once work has started, the booking can only be completed.
+  - The database enforces the order (migrations 0009 and 0010), and new endpoints
+    `PUT /api/bookings/:id/on-the-way` and `/start` drive it.
+  - The customer gets a notification at each step.
+- **Live updates:** pages change within about a second, with no refresh.
+  - **Customer:** the booking page is now a tracking page with a timeline (Requested → Accepted →
+    On the way → Working on it → Done) and a heading that matches the current step. Dashboard
+    rows open it.
+  - **Provider:** the bookings list shows new requests, cancellations and photo assessments as
+    they happen.
+  - **Both:** the notification bell updates at once (the 30-second poll stays as a fallback).
+- **How:** the worker already turns each booking change into notifications. Now it also
+  publishes a tiny message (booking id and status only) to Redis on channel `user:<id>`. Each API
+  process keeps the open streams (`GET /api/events`, Server-Sent Events) for its own users and
+  forwards the message. Pages then reload through the normal API, so permissions are checked as
+  usual.
+  - A heartbeat every 15 s keeps CloudFront from closing quiet streams.
+  - `Cache-Control: no-transform` keeps compression from buffering events.
+  - Streams are closed on shutdown, so restarts stay fast. Browsers reconnect and re-sync on
+    their own.
+  - If Redis is down, the stream answers 503 and pages fall back to polling.
+- **One definition of "takes the time slot":** `booking_holds_slot()`, used by the
+  no-double-booking constraint, free-slot search and availability. A job in progress keeps its
+  slot.
+- **Deploy:** the AWS worker gets `REDIS_URL` (in compose; nothing to do in the console).
+- **Tests:** 14 new (all steps, refused steps, who may press what, slot still taken, streams:
+  headers, login, only your own events, worker → both sides, closed streams forgotten). Backend
+  270/270. Checked in the browser: the customer's page updated live, kept working through an API
+  restart, and the provider's buttons work.
+
 ## [#21] Photo on a booking, assessed in the background for the provider — 2026-12-18
 - **Customers** can attach one photo (JPEG/PNG, up to 5 MB) when they book. Optional.
 - **Providers** see the photo on the booking card with the AI's assessment: what's wrong, what to

@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from "react";
-import { CheckCircle, Calendar, Clock, User, Loader2, ArrowLeft, Home } from "lucide-react";
-import { API_BASE } from "../lib/session";
+import React, { useState, useEffect, useCallback } from "react";
+import { CheckCircle, Calendar, Clock, User, Loader2, ArrowLeft, Home, Truck, Wrench, XCircle } from "lucide-react";
+import { API_BASE, authFetch } from "../lib/session";
+import { useLiveEvents } from "../lib/liveEvents";
+import { BookingTimeline, type TimelineEntry } from "../components/BookingTimeline";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -12,6 +14,7 @@ interface BookingDetail {
   notes?: string | null;
   service?: { name: string; base_price?: number } | null;
   provider?: { business_name: string } | null;
+  timeline?: TimelineEntry[] | null;
 }
 
 interface BookingConfirmationProps {
@@ -24,9 +27,23 @@ interface BookingConfirmationProps {
 const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string }> = {
   pending:   { label: "Pending Provider Acceptance", color: "text-amber-700",  bg: "bg-amber-50 border-amber-100" },
   confirmed: { label: "Confirmed",                   color: "text-teal-700",   bg: "bg-teal-50 border-teal-100" },
+  on_the_way:  { label: "Provider on the way",       color: "text-sky-700",    bg: "bg-sky-50 border-sky-100" },
+  in_progress: { label: "Work in progress",          color: "text-violet-700", bg: "bg-violet-50 border-violet-100" },
   cancelled: { label: "Cancelled",                   color: "text-red-700",    bg: "bg-red-50 border-red-100" },
   declined:  { label: "Declined by Provider",        color: "text-red-700",    bg: "bg-red-50 border-red-100" },
   completed: { label: "Completed",                   color: "text-slate-700",  bg: "bg-slate-50 border-slate-200" },
+};
+
+// The heading follows the booking as it moves along (this page is also where
+// the customer tracks it, live).
+const HERO: Record<string, { title: string; text: string; icon: React.ReactNode }> = {
+  pending:     { title: "Booking Requested!", text: "Your booking has been submitted and is awaiting provider confirmation.", icon: <CheckCircle className="w-10 h-10 text-teal-600" /> },
+  confirmed:   { title: "Booking Confirmed",  text: "Your provider accepted. We'll show it here the moment they're on the way.", icon: <CheckCircle className="w-10 h-10 text-teal-600" /> },
+  on_the_way:  { title: "On the way",         text: "Your provider is heading to you now.", icon: <Truck className="w-10 h-10 text-sky-600" /> },
+  in_progress: { title: "Work in progress",   text: "Your provider has started the job.", icon: <Wrench className="w-10 h-10 text-violet-600" /> },
+  completed:   { title: "All done",           text: "The job is complete. Thanks for using ServiceHub!", icon: <CheckCircle className="w-10 h-10 text-teal-600" /> },
+  declined:    { title: "Booking declined",   text: "The provider can't take this booking. Try another time or provider.", icon: <XCircle className="w-10 h-10 text-red-500" /> },
+  cancelled:   { title: "Booking cancelled",  text: "This booking was cancelled.", icon: <XCircle className="w-10 h-10 text-red-500" /> },
 };
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -40,34 +57,31 @@ export const BookingConfirmation: React.FC<BookingConfirmationProps> = ({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
+  // quiet = a live refresh: keep showing the page while it reloads.
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) setLoading(true);
+    try {
+      const res = await authFetch(`${API_BASE}/api/bookings/${bookingId}`);
+      const json = await res.json();
+      if (json.success && json.data) setBooking(json.data as BookingDetail);
+      else if (!quiet) setError(true);
+    } catch {
+      if (!quiet) setError(true);
+    } finally {
+      if (!quiet) setLoading(false);
+    }
+  }, [bookingId]);
+
   useEffect(() => {
     if (!bookingId) return;
-    let cancelled = false;
+    const first = setTimeout(() => void load(), 0);
+    return () => clearTimeout(first);
+  }, [bookingId, token, load]);
 
-    async function load() {
-      setLoading(true);
-      try {
-        const res = await fetch(`${API_BASE}/api/bookings/${bookingId}`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        const json = await res.json();
-        if (!cancelled) {
-          if (json.success && json.data) {
-            setBooking(json.data as BookingDetail);
-          } else {
-            setError(true);
-          }
-        }
-      } catch {
-        if (!cancelled) setError(true);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
-    load();
-    return () => { cancelled = true; };
-  }, [bookingId, token]);
+  // Live: reload when the provider moves this booking along.
+  useLiveEvents((e) => {
+    if ((e.type === "booking" && e.booking_id === bookingId) || e.type === "resync") void load(true);
+  });
 
   // ── Loading ────────────────────────────────────────────────────────────────
   if (loading) {
@@ -104,6 +118,7 @@ export const BookingConfirmation: React.FC<BookingConfirmationProps> = ({
 
   const scheduled = new Date(booking.scheduled_at);
   const statusCfg = STATUS_CONFIG[booking.status] ?? STATUS_CONFIG["pending"];
+  const hero = HERO[booking.status] ?? HERO.pending;
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
@@ -113,12 +128,10 @@ export const BookingConfirmation: React.FC<BookingConfirmationProps> = ({
         {/* Success hero */}
         <div className="glass-panel rounded-[2.5rem] p-8 text-center">
           <div className="w-20 h-20 rounded-full bg-teal-50 flex items-center justify-center mx-auto mb-4 shadow-md shadow-teal-100">
-            <CheckCircle className="w-10 h-10 text-teal-600" />
+            {hero.icon}
           </div>
-          <h1 className="text-2xl font-extrabold text-slate-900 mb-1">Booking Requested!</h1>
-          <p className="text-slate-500 text-sm">
-            Your booking has been submitted and is awaiting provider confirmation.
-          </p>
+          <h1 className="text-2xl font-extrabold text-slate-900 mb-1" aria-live="polite">{hero.title}</h1>
+          <p className="text-slate-500 text-sm">{hero.text}</p>
         </div>
 
         {/* Status badge */}
@@ -126,6 +139,12 @@ export const BookingConfirmation: React.FC<BookingConfirmationProps> = ({
           <span className={`text-sm font-bold ${statusCfg.color}`}>
             Status: {statusCfg.label}
           </span>
+        </div>
+
+        {/* Progress, updated live */}
+        <div className="glass-panel rounded-[2rem] px-6 py-5">
+          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-4">Progress</p>
+          <BookingTimeline status={booking.status} timeline={booking.timeline} />
         </div>
 
         {/* Booking details card */}

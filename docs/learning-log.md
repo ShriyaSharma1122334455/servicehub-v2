@@ -864,3 +864,76 @@ takes 5–15 s (sometimes a minute), far too long to make the customer wait whil
   assessment on the booking card.
 - Later: the AI writes to "you" (the customer) even though the provider reads it. A provider-side
   prompt would read better.
+
+## 2026-12-19 — Live booking timeline (branch `feat/live-timeline`)
+
+**Problem.** After a provider accepted, the customer had no idea what was happening until the job
+was marked done, and every page needed a refresh to show changes.
+
+**What changed.**
+1. Two new booking steps, **on the way** and **in progress**, enforced by the database.
+2. The worker publishes every booking change to Redis (`user:<id>` channels).
+3. `GET /api/events` keeps a Server-Sent Events stream open per browser tab and forwards those
+   messages.
+4. The customer's booking page became a live tracking page. The provider's list, the dashboard
+   and the bell update by themselves.
+
+**Concepts worth remembering.**
+- **Server-Sent Events (SSE)** is one HTTP response that never ends. The server writes
+  `event: booking` / `data: {...}` blocks, separated by a blank line. It's simpler than
+  WebSockets when only the server talks (WebSockets are two-way and need their own protocol), and
+  it's plain HTTP, so CloudFront passes it through.
+- **Pub/sub fans out across servers.** With two API instances, the customer's stream may be on A
+  and the provider's click on B. Redis pub/sub connects them: whoever changes something publishes
+  to `user:<id>`, and every instance holding that user's stream receives it. Each instance only
+  subscribes to the users connected to it. Pub/sub doesn't store anything: if nobody is
+  listening, the message is gone. That's fine here, because Postgres has the truth.
+- **Send a "something changed" signal, not the data.** Events carry only an id and a status. The
+  page reloads through the normal API, which checks who may see what. A mis-routed event leaks
+  nothing, and there's one code path for "what does this booking look like".
+- **Proxies and buffering.** Anything between the server and the browser may hold bytes back:
+  - Our own `compression()` middleware would gzip and buffer events. `Cache-Control:
+    no-transform` tells it (and other proxies) to leave the response alone.
+  - nginx buffers too, unless it gets `X-Accel-Buffering: no`.
+  - CloudFront closes a response if no byte arrives for 30 s. A comment line (`: ping`) every 15 s
+    keeps it alive.
+- **Reconnects lose events.** After any drop the client reconnects (backing off 2 s → 4 s → … up
+  to 60 s) and tells every page to **re-sync** (reload). A missed message then costs one extra
+  request, not wrong data. The old 30 s polling stays as the last safety net.
+- **Long-lived connections and shutdown.** `server.close()` waits for open connections, and a
+  stream never finishes by itself. So shutdown closes every stream first. Restarting the API took
+  1 s instead of hitting the 8 s timeout, and the browser reconnected by itself.
+- **Postgres enum values and transactions.** A value added with `ALTER TYPE … ADD VALUE` can't be
+  used in the same transaction. Our migration runner wraps each file in one transaction, so
+  adding the values (0009) and using them (0010) are separate files.
+- **One definition, used everywhere.** "Which bookings take their time slot" was written out in
+  three places (`IN ('pending', 'confirmed')`). Adding statuses would have meant finding all of
+  them. Now it's one SQL function, `booking_holds_slot()`, which must be `IMMUTABLE` because a
+  constraint uses it.
+- **Races in small code.** Two tabs connecting at the same instant could each open a Redis
+  subscriber, so the connection is shared as a promise. A tab closing while its subscription is
+  still being set up would leave a dead stream, so we check `req.destroyed` after the `await`.
+- **TypeScript caught a real bug.** `onClick={fetchBookings}` passes the click event as the first
+  argument, and the event is truthy, so the Refresh button would have silently skipped its
+  spinner (`quiet = true`). The fix: `onClick={() => fetchBookings()}`.
+- **Test cleanup order matters.** Two `describe` blocks shared Redis and the database, and the
+  first block's `afterAll` closed them before the second ran. One top-level `afterAll` fixed it.
+
+**Testing.**
+- 14 new integration tests:
+  - steps: the full path, skipping "on the way", out of order (409 with a readable message), who
+    may press what, cancel while on the way
+  - slots: an in-progress job still takes its slot
+  - dashboard: on the way and in progress count as upcoming
+  - streams: headers (no compression), login required, a user gets only their own events, a
+    worker-handled change reaches both sides, closed streams are forgotten
+- Backend 270/270, frontend lint and types clean.
+- With `curl`, holding a stream open as the customer while the provider went through every step:
+  each event arrived about 0.5–1 s after the click.
+- In the browser, as the customer:
+  - the tracking page switched to "On the way" with no reload, and the bell count went up
+  - after restarting the API container, it reconnected and caught up to "Work in progress"
+- As the provider: "On my way" → the card shows "On the way" with only "Start job" left.
+- Known: Jest prints "did not exit one second after the test run" because of a short timer
+  inside the Redis library. It was already there before this branch (the untouched Redis test
+  shows it alone), and Jest still exits.

@@ -10,10 +10,13 @@ import {
   User,
   Search,
   AlertCircle,
+  Truck,
+  Wrench,
 } from "lucide-react";
 import { formatCents } from "../lib/catalog";
 import { API_BASE } from "../lib/session";
 import { PhotoAssessment, type BookingAssessment } from "../components/PhotoAssessment";
+import { useLiveEvents } from "../lib/liveEvents";
 
 interface BookingRow {
   id: string;
@@ -54,6 +57,16 @@ const STATUS_CONFIG: Record<
     dot: "bg-teal-500",
     badge: "bg-teal-50 text-teal-700 border-teal-100",
   },
+  on_the_way: {
+    label: "On the way",
+    dot: "bg-sky-500",
+    badge: "bg-sky-50 text-sky-700 border-sky-100",
+  },
+  in_progress: {
+    label: "In progress",
+    dot: "bg-violet-500",
+    badge: "bg-violet-50 text-violet-700 border-violet-100",
+  },
   cancelled: {
     label: "Cancelled",
     dot: "bg-red-400",
@@ -73,11 +86,22 @@ const STATUS_CONFIG: Record<
 
 const FILTERS = ["all", "pending", "confirmed", "completed", "cancelled", "declined"] as const;
 
-type BookingAction = "accept" | "reject" | "complete";
+type BookingAction = "accept" | "reject" | "on-the-way" | "start" | "complete";
 type Filter = (typeof FILTERS)[number];
 
-const statusAfter = (action: BookingAction): string =>
-  action === "accept" ? "confirmed" : action === "reject" ? "declined" : "completed";
+// The "Confirmed" tab = accepted and not finished, including jobs you're on
+// the way to or working on.
+const ACTIVE = ["confirmed", "on_the_way", "in_progress"];
+const inFilter = (filter: Filter, status: string) =>
+  filter === "all" || status === filter || (filter === "confirmed" && ACTIVE.includes(status));
+
+const STATUS_AFTER: Record<BookingAction, string> = {
+  accept: "confirmed",
+  reject: "declined",
+  "on-the-way": "on_the_way",
+  start: "in_progress",
+  complete: "completed",
+};
 
 export const ProviderBookings: React.FC<ProviderBookingsProps> = ({
   token,
@@ -95,29 +119,38 @@ export const ProviderBookings: React.FC<ProviderBookingsProps> = ({
     {},
   );
 
-  const fetchBookings = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  // quiet = a live refresh: update the list without the loading spinner.
+  const fetchBookings = useCallback(async (quiet = false) => {
+    if (!quiet) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const res = await fetch(`${API_BASE}/api/bookings`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        setError(json.error || "Failed to load bookings.");
+        if (!quiet) setError(json.error || "Failed to load bookings.");
       } else {
         setBookings(Array.isArray(json.data) ? json.data : []);
       }
     } catch {
-      setError("Network error. Could not load bookings.");
+      if (!quiet) setError("Network error. Could not load bookings.");
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }, [token]);
 
   useEffect(() => {
     fetchBookings();
   }, [fetchBookings]);
+
+  // Live: new requests, cancellations and photo assessments appear without a
+  // refresh. One reload per event is plenty at this list's size.
+  useLiveEvents((e) => {
+    if (e.type === "booking" || e.type === "resync") void fetchBookings(true);
+  });
 
   async function handleAction(bookingId: string, action: BookingAction) {
     setActionLoading((prev) => ({ ...prev, [bookingId]: action }));
@@ -143,7 +176,7 @@ export const ProviderBookings: React.FC<ProviderBookingsProps> = ({
         }));
       } else {
         // Use the status the API returns (confirmed / declined / completed).
-        const newStatus: string = json.data?.status ?? statusAfter(action);
+        const newStatus: string = json.data?.status ?? STATUS_AFTER[action];
         setBookings((prev) =>
           prev.map((b) => (b.id === bookingId ? { ...b, status: newStatus } : b)),
         );
@@ -163,8 +196,7 @@ export const ProviderBookings: React.FC<ProviderBookingsProps> = ({
   const hasSearch = normalizedSearch.length > 0;
 
   const filtered = bookings.filter((booking) => {
-    const matchesStatus = filter === "all" || booking.status === filter;
-    if (!matchesStatus) return false;
+    if (!inFilter(filter, booking.status)) return false;
 
     if (!hasSearch) return true;
 
@@ -175,7 +207,7 @@ export const ProviderBookings: React.FC<ProviderBookingsProps> = ({
 
   const counts = FILTERS.reduce<Record<string, number>>((acc, f) => {
     acc[f] =
-      f === "all" ? bookings.length : bookings.filter((b) => b.status === f).length;
+      bookings.filter((b) => inFilter(f, b.status)).length;
     return acc;
   }, {});
 
@@ -211,7 +243,7 @@ export const ProviderBookings: React.FC<ProviderBookingsProps> = ({
             </div>
           </div>
           <button
-            onClick={fetchBookings}
+            onClick={() => fetchBookings()}
             disabled={loading}
             className="flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-800 font-semibold transition-colors px-3 py-1.5 rounded-full hover:bg-slate-200"
           >
@@ -271,7 +303,7 @@ export const ProviderBookings: React.FC<ProviderBookingsProps> = ({
             <AlertCircle size={40} className="text-red-400 mb-3" />
             <p className="text-slate-700 font-semibold">{error}</p>
             <button
-              onClick={fetchBookings}
+              onClick={() => fetchBookings()}
               className="mt-4 px-5 py-2 bg-slate-900 text-white rounded-full text-sm font-bold hover:bg-slate-800 transition-all"
             >
               Retry
@@ -294,6 +326,8 @@ export const ProviderBookings: React.FC<ProviderBookingsProps> = ({
               const scheduled = new Date(booking.scheduled_at);
               const isPending = booking.status === "pending";
               const isConfirmed = booking.status === "confirmed";
+              const isOnTheWay = booking.status === "on_the_way";
+              const isInProgress = booking.status === "in_progress";
               const addressText = [
                 booking.address?.line1,
                 booking.address?.line2,
@@ -418,12 +452,42 @@ export const ProviderBookings: React.FC<ProviderBookingsProps> = ({
                       </div>
                     )}
 
-                    {isConfirmed && (
-                      <div className="flex pt-1">
+                    {/* Next step for an accepted job. Customers see each one live. */}
+                    {(isConfirmed || isOnTheWay || isInProgress) && (
+                      <div className="flex gap-2 pt-1">
+                        {isConfirmed && (
+                        <button
+                          onClick={() => handleAction(booking.id, "on-the-way")}
+                          disabled={!!rowLoading}
+                          className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-sky-200 text-sky-700 hover:bg-sky-50 font-bold text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          {rowLoading === "on-the-way" ? (
+                            <Loader2 size={14} className="animate-spin" />
+                          ) : (
+                            <Truck size={14} />
+                          )}
+                          On my way
+                        </button>
+                        )}
+                        {(isConfirmed || isOnTheWay) && (
+                        <button
+                          onClick={() => handleAction(booking.id, "start")}
+                          disabled={!!rowLoading}
+                          className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-violet-600 text-white hover:bg-violet-700 font-bold text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          {rowLoading === "start" ? (
+                            <Loader2 size={14} className="animate-spin" />
+                          ) : (
+                            <Wrench size={14} />
+                          )}
+                          Start job
+                        </button>
+                        )}
+                        {isInProgress && (
                         <button
                           onClick={() => handleAction(booking.id, "complete")}
                           disabled={!!rowLoading}
-                          className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-slate-900 text-white font-bold text-sm hover:bg-slate-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                          className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-slate-900 text-white hover:bg-slate-800 font-bold text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                           {rowLoading === "complete" ? (
                             <Loader2 size={14} className="animate-spin" />
@@ -432,6 +496,7 @@ export const ProviderBookings: React.FC<ProviderBookingsProps> = ({
                           )}
                           Mark completed
                         </button>
+                        )}
                       </div>
                     )}
                   </div>

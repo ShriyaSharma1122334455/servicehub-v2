@@ -1,7 +1,12 @@
 import { query } from '../config/database.js';
 
 const BREAKDOWN_LIMIT = 20;
-const CALENDAR_ALLOWED_STATUSES = new Set(['pending', 'confirmed', 'completed', 'cancelled', 'declined']);
+const CALENDAR_ALLOWED_STATUSES = new Set([
+  'pending', 'confirmed', 'on_the_way', 'in_progress', 'completed', 'cancelled', 'declined',
+]);
+// "Confirmed" on the dashboard = accepted and not finished: includes jobs the
+// provider is on the way to or working on.
+const ACTIVE = "('confirmed', 'on_the_way', 'in_progress')";
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function safeTimezone(timezone) {
@@ -75,7 +80,7 @@ export const getProviderDashboard = async (req, res) => {
       query(
         `SELECT count(*)                                                         AS total_bookings,
                 count(*) FILTER (WHERE status = 'pending')                       AS pending,
-                count(*) FILTER (WHERE status = 'confirmed')                     AS confirmed,
+                count(*) FILTER (WHERE status IN ${ACTIVE})                      AS confirmed,
                 count(*) FILTER (WHERE status = 'completed')                     AS completed,
                 count(*) FILTER (WHERE status IN ('cancelled', 'declined'))      AS cancelled,
                 coalesce(sum(price_cents) FILTER (WHERE status = 'completed'), 0) AS earnings_cents
@@ -84,7 +89,7 @@ export const getProviderDashboard = async (req, res) => {
       ),
       query(`${ROW_SELECT} AND b.status = 'pending'
              ORDER BY lower(b.scheduled_period) LIMIT ${BREAKDOWN_LIMIT}`, [req.user.id, timezone]),
-      query(`${ROW_SELECT} AND b.status = 'confirmed'
+      query(`${ROW_SELECT} AND b.status IN ${ACTIVE}
              ORDER BY lower(b.scheduled_period) LIMIT ${BREAKDOWN_LIMIT}`, [req.user.id, timezone]),
       query(
         `${ROW_SELECT}

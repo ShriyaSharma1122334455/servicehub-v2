@@ -6,7 +6,7 @@ import { query } from '../config/database.js';
 //
 //   working hours (in the provider's own time zone)
 //   − time off
-//   − existing pending/confirmed bookings
+//   − bookings that hold their slot (booking_holds_slot(), migration 0010)
 //   − anything starting less than MIN_LEAD_MINUTES from now
 //
 // Slots start every SLOT_STEP_MINUTES and are as long as the job takes.
@@ -24,7 +24,7 @@ const SLOT_IS_FREE = `
                      AND t.period && tstzrange(c.starts_at, c.ends_at, '[)'))
   AND NOT EXISTS (SELECT 1 FROM bookings b
                    WHERE b.provider_id = $1
-                     AND b.status IN ('pending', 'confirmed')
+                     AND booking_holds_slot(b.status)
                      AND b.scheduled_period && tstzrange(c.starts_at, c.ends_at, '[)'))`;
 
 /**

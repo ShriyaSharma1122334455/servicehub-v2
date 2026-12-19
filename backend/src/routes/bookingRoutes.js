@@ -3,7 +3,7 @@ import multer from 'multer';
 import rateLimit from 'express-rate-limit';
 import {
   createBooking, listBookings, getBooking,
-  acceptBooking, rejectBooking, completeBooking, cancelBooking,
+  acceptBooking, rejectBooking, completeBooking, cancelBooking, onTheWayBooking, startBooking,
 } from '../controllers/bookingController.js';
 import { uploadBookingPhoto, getBookingPhoto } from '../controllers/bookingPhotoController.js';
 import { authenticate, requireRole } from '../middleware/authMiddleware.js';
@@ -45,6 +45,8 @@ router.post('/:id/photo',     requireRole('customer'), photoLimiter, acceptPhoto
 router.post('/',              requireRole('customer'), createBooking);
 router.put('/:id/accept',     requireRole('provider'), acceptBooking);
 router.put('/:id/reject',     requireRole('provider'), rejectBooking);
+router.put('/:id/on-the-way', requireRole('provider'), onTheWayBooking);
+router.put('/:id/start',      requireRole('provider'), startBooking);
 router.put('/:id/complete',   requireRole('provider'), completeBooking);
 router.put('/:id/cancel',     cancelBooking);   // customer or provider of the booking
 

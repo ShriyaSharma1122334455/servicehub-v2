@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Bell } from "lucide-react";
 import { API_BASE, authFetch } from "../lib/session";
+import { useLiveEvents } from "../lib/liveEvents";
 
 // The background worker writes notifications when bookings change
 // (backend/src/queue/handlers.js). This bell reads them: it checks every
@@ -50,6 +51,12 @@ export const NotificationBell: React.FC<Props> = ({ onOpenBookings }) => {
       // Offline or the API is restarting: keep what we have, try next time.
     }
   }, []);
+
+  // Live: reload as soon as the server says there's something new (and after
+  // a reconnect, in case we missed it). The 30 s poll stays as a fallback.
+  useLiveEvents((e) => {
+    if (e.type === "notification" || e.type === "resync") void load();
+  });
 
   useEffect(() => {
     const first = setTimeout(load, 0);   // right after mount, then every 30 s

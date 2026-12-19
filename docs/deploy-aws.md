@@ -628,6 +628,7 @@ empty and delete both buckets.
 | API calls give **403** `CORS` errors | `SITE_URL` in `.env` must exactly match the CloudFront address: `https://`, no trailing slash. Run `./deploy.sh` after changing it. |
 | Site shows **AccessDenied** XML | The S3 bucket policy from Step 10.3 is missing. |
 | Old version still showing after a deploy | Hard-refresh (Ctrl+Shift+R). `DISTRIBUTION_ID` must be set so `deploy.sh` refreshes CloudFront. |
+| Pages don't update live (you must refresh to see a booking change) | In the browser's Network tab, look at `/api/events`. **503**: Redis is down (`docker compose ps`). Keeps reconnecting: check the `worker` and `api` logs. Pages still poll as a fallback, so nothing is lost. |
 | Login works but you're logged out on reload | The `/api/*` behavior needs **AllViewerExceptHostHeader** (cookies are only forwarded with it). |
 
 ## What's next (and what to say in interviews)
