@@ -1,21 +1,18 @@
 import React, { useState, useEffect } from "react";
-import { profileService } from "../services/profile";
+import { ArrowLeft, Loader2, Save, User as UserIcon, CheckCircle, AlertCircle, Briefcase } from "lucide-react";
+import { API_BASE, authFetch } from "../lib/session";
 import {
-  ArrowLeft,
-  Loader2,
-  Save,
-  User as UserIcon,
-  CheckCircle,
-  AlertCircle,
-} from "lucide-react";
-import {
-  validateFullName,
-  validatePhoneNumber,
-  validateBio,
-  validateDob,
+  formatUsPhone,
+  validateField,
   validateEditProfileForm,
+  type EditProfileFormData,
   type FormErrors,
+  type ProfileField,
 } from "../lib/profileValidation";
+
+// Edit your own profile (PUT /api/users/me). Everyone: name, phone, date of
+// birth. Providers also: business name, about, years of experience. Only the
+// fields that changed are sent; clearing an optional field sends "".
 
 interface EditProfileProps {
   onNavigate: (path: string) => void;
@@ -23,169 +20,153 @@ interface EditProfileProps {
   onProfileUpdate?: (newName: string) => void;
 }
 
-type FormData = {
-  full_name: string;
-  email: string;
-  phone: string;
-  bio: string;
-  dob: string;
+type Me = {
+  type: "user" | "provider";
+  full_name?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  dob?: string | null;
+  business_name?: string | null;
+  description?: string | null;
+  years_experience?: number | null;
 };
 
-type TouchedFields = Partial<Record<keyof FormData, boolean>>;
+const USER_FIELDS: ProfileField[] = ["full_name", "phone", "dob"];
+const PROVIDER_FIELDS: ProfileField[] = ["business_name", "description", "years_experience"];
 
-export const EditProfile: React.FC<EditProfileProps> = ({
-  onNavigate,
-  currentUser,
-  onProfileUpdate,
-}) => {
+const EMPTY: EditProfileFormData = {
+  full_name: "", phone: "", dob: "", business_name: "", description: "", years_experience: "",
+};
+
+const toForm = (me: Me): EditProfileFormData => ({
+  full_name: me.full_name ?? "",
+  phone: formatUsPhone(me.phone),
+  dob: me.dob ?? "",
+  business_name: me.business_name ?? "",
+  description: me.description ?? "",
+  years_experience: me.years_experience == null ? "" : String(me.years_experience),
+});
+
+const inputClass = (bad: boolean) =>
+  `w-full px-4 py-3 rounded-2xl border text-slate-800 placeholder-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-400 focus:border-transparent transition ${
+    bad ? "border-red-400 bg-red-50" : "border-slate-200 bg-white"
+  }`;
+
+const Label: React.FC<{ htmlFor: string; optional?: boolean; children: React.ReactNode }> = ({ htmlFor, optional, children }) => (
+  <label htmlFor={htmlFor} className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
+    {children}{" "}
+    {optional ? (
+      <span className="text-slate-300 font-normal normal-case">(optional)</span>
+    ) : (
+      <span className="text-red-400">*</span>
+    )}
+  </label>
+);
+
+export const EditProfile: React.FC<EditProfileProps> = ({ onNavigate, currentUser, onProfileUpdate }) => {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [formData, setFormData] = useState<FormData>({
-    full_name: "",
-    email: "",
-    phone: "",
-    bio: "",
-    dob: "",
-  });
-  const [initialData, setInitialData] = useState<FormData | null>(null);
+  const [isProvider, setIsProvider] = useState(false);
+  const [email, setEmail] = useState("");
+  const [formData, setFormData] = useState<EditProfileFormData>(EMPTY);
+  const [initialData, setInitialData] = useState<EditProfileFormData | null>(null);
   const [errors, setErrors] = useState<FormErrors>({});
-  const [touched, setTouched] = useState<TouchedFields>({});
+  const [touched, setTouched] = useState<Partial<Record<ProfileField, boolean>>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const fields = isProvider ? [...USER_FIELDS, ...PROVIDER_FIELDS] : USER_FIELDS;
 
   useEffect(() => {
     if (!currentUser?.email) {
       onNavigate("/login");
       return;
     }
-
     let cancelled = false;
-
-    const loadProfile = async () => {
+    (async () => {
       setLoading(true);
       setLoadError(null);
-      const res = await profileService.getMe();
-      if (cancelled) return;
-      setLoading(false);
-
-      if (!res.success || !res.data) {
-        setLoadError(res.error || "Failed to load profile");
-        return;
+      try {
+        const res = await authFetch(`${API_BASE}/api/users/me`);
+        const json = await res.json();
+        if (cancelled) return;
+        if (!res.ok || !json.success) throw new Error(json.error || "Failed to load profile");
+        const me = json.data as Me;
+        setIsProvider(me.type === "provider");
+        setEmail(me.email ?? currentUser.email ?? "");
+        const initial = toForm(me);
+        setFormData(initial);
+        setInitialData(initial);
+      } catch (err) {
+        if (!cancelled) setLoadError(err instanceof Error ? err.message : "Failed to load profile");
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-
-      // getMe returns either a user or provider shape — both include editable profile fields
-      const d = res.data as {
-        full_name?: string;
-        email?: string;
-        phone?: string;
-        bio?: string;
-        dob?: string;
-      };
-      const initial: FormData = {
-        full_name: d.full_name ?? "",
-        email: d.email ?? currentUser.email ?? "",
-        phone: d.phone ?? "",
-        bio: d.bio ?? "",
-        dob: d.dob ?? "",
-      };
-      setFormData(initial);
-      setInitialData(initial);
-    };
-
-    loadProfile();
+    })();
     return () => { cancelled = true; };
-  // onNavigate is a stable navigation helper — not a data dependency
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // onNavigate is a stable navigation helper — not a data dependency
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUser?.email]);
 
-  const hasChanges =
-    initialData !== null &&
-    (formData.full_name !== initialData.full_name ||
-      formData.phone !== initialData.phone ||
-      formData.bio !== initialData.bio ||
-      formData.dob !== initialData.dob);
+  const changed = initialData ? fields.filter((f) => formData[f].trim() !== initialData[f].trim()) : [];
+  const hasChanges = changed.length > 0;
 
-  const validateField = (name: keyof FormData, value: string): string | undefined => {
-    if (name === "full_name") return validateFullName(value).error;
-    if (name === "phone") return validatePhoneNumber(value).error;
-    if (name === "bio") return validateBio(value).error;
-    if (name === "dob") return validateDob(value).error;
-    return undefined;
-  };
-
-  const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
-  ) => {
-    const { name, value } = e.target;
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    const name = e.target.name as ProfileField;
+    const { value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
     setSuccessMessage(null);
     setSubmitError(null);
-
-    if (touched[name as keyof FormData]) {
-      const fieldError = validateField(name as keyof FormData, value);
-      setErrors((prev) => ({ ...prev, [name]: fieldError }));
-    }
+    if (touched[name]) setErrors((prev) => ({ ...prev, [name]: validateField(name, value) }));
   };
 
-  const handleBlur = (
-    e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>,
-  ) => {
-    const { name, value } = e.target;
+  const handleBlur = (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    const name = e.target.name as ProfileField;
     setTouched((prev) => ({ ...prev, [name]: true }));
-    const fieldError = validateField(name as keyof FormData, value);
-    setErrors((prev) => ({ ...prev, [name]: fieldError }));
+    setErrors((prev) => ({ ...prev, [name]: validateField(name, e.target.value) }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setTouched(Object.fromEntries(fields.map((f) => [f, true])));
+    const { isValid, errors: found } = validateEditProfileForm(formData, fields);
+    setErrors(found);
+    if (!isValid || !initialData) return;
 
-    // Touch all fields to reveal any hidden errors
-    setTouched({ full_name: true, phone: true, bio: true, dob: true });
-
-    const { isValid, errors: validationErrors } = validateEditProfileForm(formData);
-    setErrors(validationErrors);
-    if (!isValid) return;
+    const payload: Record<string, string | number> = {};
+    for (const f of changed) {
+      const v = formData[f].trim();
+      payload[f] = f === "years_experience" && v !== "" ? Number(v) : v;
+    }
 
     setIsSubmitting(true);
     setSubmitError(null);
     setSuccessMessage(null);
-
-    const payload: {
-      full_name?: string;
-      phone?: string;
-      bio?: string;
-      dob?: string;
-    } = {};
-    if (formData.full_name !== initialData?.full_name) payload.full_name = formData.full_name;
-    if (formData.phone !== initialData?.phone) payload.phone = formData.phone;
-    if (formData.bio !== initialData?.bio) payload.bio = formData.bio;
-    if (formData.dob !== initialData?.dob) payload.dob = formData.dob;
-
-    const res = await profileService.updateUserProfile(payload);
-    setIsSubmitting(false);
-
-    if (!res.success) {
-      const apiErr = res as unknown as {
-        error?: string;
-        errors?: FormErrors;
-      };
-      if (apiErr.errors) {
-        setErrors(apiErr.errors);
+    try {
+      const res = await authFetch(`${API_BASE}/api/users/me`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        if (json.errors) setErrors(json.errors as FormErrors);
+        setSubmitError(json.error || "Failed to update profile. Please try again.");
+        return;
       }
-      setSubmitError(apiErr.error || "Failed to update profile. Please try again.");
-      return;
+      // Show what the server saved (e.g. the phone as it formats it).
+      const saved = toForm(json.data as Me);
+      setFormData(saved);
+      setInitialData(saved);
+      setSuccessMessage("Profile updated.");
+      if (payload.full_name !== undefined) onProfileUpdate?.(saved.full_name);
+      setTimeout(() => onNavigate("/profile/me"), 1200);
+    } catch {
+      setSubmitError("Network error. Please check your connection and try again.");
+    } finally {
+      setIsSubmitting(false);
     }
-
-    setSuccessMessage("Profile updated successfully!");
-    setInitialData({ ...formData });
-
-    // Sync the navbar name immediately if full_name changed
-    if (formData.full_name !== initialData?.full_name) {
-      onProfileUpdate?.(formData.full_name);
-    }
-
-    setTimeout(() => onNavigate("/profile/me"), 1500);
   };
 
   if (loading) {
@@ -204,9 +185,7 @@ export const EditProfile: React.FC<EditProfileProps> = ({
           <div className="h-16 w-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
             <AlertCircle className="h-8 w-8 text-red-600" />
           </div>
-          <h2 className="text-2xl font-bold text-slate-900 mb-2">
-            Could Not Load Profile
-          </h2>
+          <h2 className="text-2xl font-bold text-slate-900 mb-2">Could Not Load Profile</h2>
           <p className="text-slate-500 mb-6">{loadError}</p>
           <button
             onClick={() => onNavigate("/profile/me")}
@@ -219,10 +198,17 @@ export const EditProfile: React.FC<EditProfileProps> = ({
     );
   }
 
-  const bioLength = formData.bio.length;
-  const bioColorClass =
-    bioLength > 500 ? "text-red-500" : bioLength > 400 ? "text-amber-500" : "text-slate-400";
+  const showError = (f: ProfileField) => (touched[f] && errors[f] ? errors[f] : undefined);
+  const fieldError = (f: ProfileField) => {
+    const msg = showError(f);
+    return msg ? <p id={`${f}-error`} className="mt-1.5 text-xs text-red-500 font-medium">{msg}</p> : null;
+  };
+  const aria = (f: ProfileField) => ({
+    "aria-invalid": !!showError(f),
+    "aria-describedby": showError(f) ? `${f}-error` : undefined,
+  });
 
+  const aboutLength = formData.description.length;
   const isDisabled = isSubmitting || !hasChanges || Object.values(errors).some(Boolean);
 
   return (
@@ -247,167 +233,106 @@ export const EditProfile: React.FC<EditProfileProps> = ({
           </div>
 
           <form onSubmit={handleSubmit} noValidate className="px-8 py-8 space-y-6">
-            {/* Success banner */}
             {successMessage && (
-              <div className="flex items-center gap-3 p-4 bg-emerald-50 border border-emerald-200 rounded-2xl">
+              <div role="status" className="flex items-center gap-3 p-4 bg-emerald-50 border border-emerald-200 rounded-2xl">
                 <CheckCircle className="h-5 w-5 text-emerald-500 shrink-0" />
                 <p className="text-sm font-semibold text-emerald-700">{successMessage}</p>
               </div>
             )}
-
-            {/* Submit error banner */}
             {submitError && (
-              <div className="flex items-center gap-3 p-4 bg-red-50 border border-red-200 rounded-2xl">
+              <div role="alert" className="flex items-center gap-3 p-4 bg-red-50 border border-red-200 rounded-2xl">
                 <AlertCircle className="h-5 w-5 text-red-500 shrink-0" />
                 <p className="text-sm font-semibold text-red-700">{submitError}</p>
               </div>
             )}
 
-            {/* Full Name */}
             <div>
-              <label
-                htmlFor="full_name"
-                className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2"
-              >
-                Full Name <span className="text-red-400">*</span>
-              </label>
+              <Label htmlFor="full_name">Full Name</Label>
               <input
-                id="full_name"
-                name="full_name"
-                type="text"
-                value={formData.full_name}
-                onChange={handleChange}
-                onBlur={handleBlur}
-                maxLength={100}
-                placeholder="Your full name"
-                className={`w-full px-4 py-3 rounded-2xl border text-slate-800 placeholder-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-400 focus:border-transparent transition ${
-                  touched.full_name && errors.full_name
-                    ? "border-red-400 bg-red-50"
-                    : "border-slate-200 bg-white"
-                }`}
+                id="full_name" name="full_name" type="text" autoComplete="name" maxLength={100}
+                value={formData.full_name} onChange={handleChange} onBlur={handleBlur}
+                placeholder="Your full name" className={inputClass(!!showError("full_name"))} {...aria("full_name")}
               />
-              {touched.full_name && errors.full_name && (
-                <p className="mt-1.5 text-xs text-red-500 font-medium">
-                  {errors.full_name}
-                </p>
-              )}
+              {fieldError("full_name")}
             </div>
 
-            {/* Email (read-only) */}
             <div>
-              <label
-                htmlFor="email"
-                className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2"
-              >
+              <label htmlFor="email" className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
                 Email
               </label>
               <input
-                id="email"
-                name="email"
-                type="email"
-                value={formData.email}
-                readOnly
-                disabled
+                id="email" type="email" value={email} readOnly disabled
                 className="w-full px-4 py-3 rounded-2xl border border-slate-100 bg-slate-50 text-slate-400 cursor-not-allowed"
               />
-              <p className="mt-1.5 text-xs text-slate-400">
-                Email is managed through your account settings and cannot be changed here.
-              </p>
+              <p className="mt-1.5 text-xs text-slate-400">Your email is your login, so it can't be changed here.</p>
             </div>
 
-            {/* Phone */}
-            <div>
-              <label
-                htmlFor="phone"
-                className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2"
-              >
-                Phone <span className="text-slate-300 font-normal normal-case">(optional)</span>
-              </label>
-              <input
-                id="phone"
-                name="phone"
-                type="tel"
-                value={formData.phone}
-                onChange={handleChange}
-                onBlur={handleBlur}
-                placeholder="(555) 123-4567"
-                className={`w-full px-4 py-3 rounded-2xl border text-slate-800 placeholder-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-400 focus:border-transparent transition ${
-                  touched.phone && errors.phone
-                    ? "border-red-400 bg-red-50"
-                    : "border-slate-200 bg-white"
-                }`}
-              />
-              {touched.phone && errors.phone && (
-                <p className="mt-1.5 text-xs text-red-500 font-medium">
-                  {errors.phone}
-                </p>
-              )}
-            </div>
-
-            {/* Date of Birth */}
-            <div>
-              <label
-                htmlFor="dob"
-                className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2"
-              >
-                Date of Birth <span className="text-slate-300 font-normal normal-case">(optional)</span>
-              </label>
-              <input
-                id="dob"
-                name="dob"
-                type="date"
-                value={formData.dob}
-                onChange={handleChange}
-                onBlur={handleBlur}
-                className={`w-full px-4 py-3 rounded-2xl border text-slate-800 placeholder-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-400 focus:border-transparent transition ${
-                  touched.dob && errors.dob
-                    ? "border-red-400 bg-red-50"
-                    : "border-slate-200 bg-white"
-                }`}
-              />
-              {touched.dob && errors.dob && (
-                <p className="mt-1.5 text-xs text-red-500 font-medium">
-                  {errors.dob}
-                </p>
-              )}
-            </div>
-
-            {/* Bio */}
-            <div>
-              <label
-                htmlFor="bio"
-                className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2"
-              >
-                Bio <span className="text-slate-300 font-normal normal-case">(optional)</span>
-              </label>
-              <textarea
-                id="bio"
-                name="bio"
-                value={formData.bio}
-                onChange={handleChange}
-                onBlur={handleBlur}
-                rows={4}
-                maxLength={520}
-                placeholder="Tell others a little about yourself…"
-                className={`w-full px-4 py-3 rounded-2xl border text-slate-800 placeholder-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-400 focus:border-transparent resize-none transition ${
-                  touched.bio && errors.bio
-                    ? "border-red-400 bg-red-50"
-                    : "border-slate-200 bg-white"
-                }`}
-              />
-              <div className="flex items-center justify-between mt-1.5">
-                {touched.bio && errors.bio ? (
-                  <p className="text-xs text-red-500 font-medium">{errors.bio}</p>
-                ) : (
-                  <span />
-                )}
-                <p className={`text-xs font-medium ${bioColorClass}`}>
-                  {bioLength}/500
-                </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+              <div>
+                <Label htmlFor="phone" optional>Phone</Label>
+                <input
+                  id="phone" name="phone" type="tel" autoComplete="tel"
+                  value={formData.phone} onChange={handleChange} onBlur={handleBlur}
+                  placeholder="(973) 555-0123" className={inputClass(!!showError("phone"))} {...aria("phone")}
+                />
+                {fieldError("phone")}
+              </div>
+              <div>
+                <Label htmlFor="dob" optional>Date of Birth</Label>
+                <input
+                  id="dob" name="dob" type="date" autoComplete="bday"
+                  value={formData.dob} onChange={handleChange} onBlur={handleBlur}
+                  className={inputClass(!!showError("dob"))} {...aria("dob")}
+                />
+                {fieldError("dob")}
               </div>
             </div>
 
-            {/* Actions */}
+            {isProvider && (
+              <fieldset className="space-y-6 pt-2 border-t border-slate-100">
+                <legend className="flex items-center gap-2 text-sm font-bold text-slate-800 pt-6">
+                  <Briefcase className="h-4 w-4 text-teal-600" />
+                  Your business
+                </legend>
+
+                <div>
+                  <Label htmlFor="business_name">Business Name</Label>
+                  <input
+                    id="business_name" name="business_name" type="text" autoComplete="organization" maxLength={120}
+                    value={formData.business_name} onChange={handleChange} onBlur={handleBlur}
+                    className={inputClass(!!showError("business_name"))} {...aria("business_name")}
+                  />
+                  {fieldError("business_name")}
+                </div>
+
+                <div>
+                  <Label htmlFor="years_experience" optional>Years of Experience</Label>
+                  <input
+                    id="years_experience" name="years_experience" type="number" inputMode="numeric" min={0} max={80}
+                    value={formData.years_experience} onChange={handleChange} onBlur={handleBlur}
+                    className={`${inputClass(!!showError("years_experience"))} sm:max-w-[10rem]`} {...aria("years_experience")}
+                  />
+                  {fieldError("years_experience")}
+                </div>
+
+                <div>
+                  <Label htmlFor="description" optional>About Your Business</Label>
+                  <textarea
+                    id="description" name="description" rows={5} maxLength={1000}
+                    value={formData.description} onChange={handleChange} onBlur={handleBlur}
+                    placeholder="What you do, where you work, what customers can expect…"
+                    className={`${inputClass(!!showError("description"))} resize-none`} {...aria("description")}
+                  />
+                  <div className="flex items-center justify-between mt-1.5">
+                    {fieldError("description") ?? <span />}
+                    <p className={`text-xs font-medium ${aboutLength > 900 ? "text-amber-500" : "text-slate-400"}`}>
+                      {aboutLength}/1000
+                    </p>
+                  </div>
+                </div>
+              </fieldset>
+            )}
+
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 type="button"
@@ -421,11 +346,7 @@ export const EditProfile: React.FC<EditProfileProps> = ({
                 disabled={isDisabled}
                 className="inline-flex items-center gap-2 px-6 py-3 bg-teal-600 text-white font-bold rounded-full hover:bg-teal-700 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-md hover:shadow-lg"
               >
-                {isSubmitting ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Save className="h-4 w-4" />
-                )}
+                {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                 {isSubmitting ? "Saving…" : "Save Changes"}
               </button>
             </div>

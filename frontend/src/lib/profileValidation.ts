@@ -1,94 +1,68 @@
-export type ValidationResult = {
-  valid: boolean;
-  error?: string;
-};
+// Checks for the Edit Profile form. They mirror the server's rules
+// (backend/src/controllers/userController.js), which have the final say; these
+// only let the form point at a mistake before sending.
 
-export type FormErrors = Partial<
-  Record<'full_name' | 'phone' | 'bio' | 'dob', string>
->;
+export type ProfileField =
+  | "full_name" | "phone" | "dob"
+  | "business_name" | "description" | "years_experience";
 
-export type EditProfileFormData = {
-  full_name: string;
-  email: string;
-  phone: string;
-  bio: string;
-  dob: string;
-};
+export type FormErrors = Partial<Record<ProfileField, string>>;
 
-const FULL_NAME_RE = /^[a-zA-ZÀ-ÿ\s'-]+$/;
-const PHONE_RE = /^(\+1[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}$/;
+export type EditProfileFormData = Record<ProfileField, string>;
 
-export function validateFullName(name: string): ValidationResult {
-  const trimmed = name.trim();
-  if (trimmed.length < 2 || trimmed.length > 100) {
-    return { valid: false, error: 'Full name must be 2-100 characters' };
-  }
-  if (!FULL_NAME_RE.test(trimmed)) {
-    return { valid: false, error: 'Full name may only contain letters, spaces, hyphens, or apostrophes' };
-  }
-  return { valid: true };
+const FULL_NAME_RE = /^[\p{L}\s'.-]+$/u;
+
+/** "+19735550123" → "(973) 555-0123", for showing a stored number. */
+export function formatUsPhone(e164: string | null | undefined): string {
+  const m = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(e164 ?? "");
+  return m ? `(${m[1]}) ${m[2]}-${m[3]}` : e164 ?? "";
 }
 
-export function validatePhoneNumber(phone: string): ValidationResult {
-  if (!phone.trim()) return { valid: true };
-  if (!PHONE_RE.test(phone.trim())) {
-    return { valid: false, error: 'Phone must be in format (XXX) XXX-XXXX or +1-XXX-XXX-XXXX' };
-  }
-  return { valid: true };
+function phoneDigits(phone: string): string | null {
+  const d = phone.replace(/\D/g, "");
+  if (d.length === 10) return d;
+  if (d.length === 11 && d.startsWith("1")) return d.slice(1);
+  return null;
 }
 
-export function validateBio(bio: string): ValidationResult {
-  if (bio.trim().length > 500) {
-    return { valid: false, error: 'Bio must not exceed 500 characters' };
+export function validateField(name: ProfileField, value: string): string | undefined {
+  const v = value.trim();
+  switch (name) {
+    case "full_name":
+      if (v.length < 2 || v.length > 100) return "Full name must be 2-100 characters";
+      if (!FULL_NAME_RE.test(v)) return "Full name may only contain letters, spaces, hyphens, apostrophes or periods";
+      return undefined;
+    case "phone":
+      return v && !phoneDigits(v) ? "Enter a 10-digit US phone number, e.g. (973) 555-0123" : undefined;
+    case "dob": {
+      if (!v) return undefined;
+      const d = new Date(`${v}T00:00:00Z`);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(d.getTime())) return "Date of birth must be a real date";
+      if (v < "1900-01-01") return "Date of birth must be after 1900";
+      const today = new Date();
+      let age = today.getUTCFullYear() - d.getUTCFullYear();
+      const m = today.getUTCMonth() - d.getUTCMonth();
+      if (m < 0 || (m === 0 && today.getUTCDate() < d.getUTCDate())) age -= 1;
+      return age < 18 ? "You must be at least 18 years old" : undefined;
+    }
+    case "business_name":
+      return v.length < 2 || v.length > 120 ? "Business name must be 2-120 characters" : undefined;
+    case "description":
+      return v.length > 1000 ? "About your business must be at most 1000 characters" : undefined;
+    case "years_experience":
+      if (!v) return undefined;
+      return /^\d+$/.test(v) && Number(v) <= 80 ? undefined : "Years of experience must be 0-80";
   }
-  return { valid: true };
 }
 
-export function validateDob(dob: string): ValidationResult {
-  if (!dob.trim()) return { valid: true };
-
-  const parsedDob = new Date(dob);
-  const isValidDob =
-    !Number.isNaN(parsedDob.getTime()) && /^\d{4}-\d{2}-\d{2}$/.test(dob);
-
-  if (!isValidDob) {
-    return { valid: false, error: 'Date of birth must be in YYYY-MM-DD format' };
-  }
-
-  const today = new Date();
-  let age = today.getFullYear() - parsedDob.getFullYear();
-  const monthDiff = today.getMonth() - parsedDob.getMonth();
-  if (
-    monthDiff < 0 ||
-    (monthDiff === 0 && today.getDate() < parsedDob.getDate())
-  ) {
-    age -= 1;
-  }
-
-  if (age < 18) {
-    return { valid: false, error: 'You must be at least 18 years old' };
-  }
-
-  return { valid: true };
-}
-
-export function validateEditProfileForm(formData: EditProfileFormData): {
-  isValid: boolean;
-  errors: FormErrors;
-} {
+export function validateEditProfileForm(
+  formData: EditProfileFormData,
+  fields: ProfileField[],
+): { isValid: boolean; errors: FormErrors } {
   const errors: FormErrors = {};
-
-  const nameResult = validateFullName(formData.full_name);
-  if (!nameResult.valid) errors.full_name = nameResult.error;
-
-  const phoneResult = validatePhoneNumber(formData.phone);
-  if (!phoneResult.valid) errors.phone = phoneResult.error;
-
-  const bioResult = validateBio(formData.bio);
-  if (!bioResult.valid) errors.bio = bioResult.error;
-
-  const dobResult = validateDob(formData.dob);
-  if (!dobResult.valid) errors.dob = dobResult.error;
-
+  for (const f of fields) {
+    const e = validateField(f, formData[f]);
+    if (e) errors[f] = e;
+  }
   return { isValid: Object.keys(errors).length === 0, errors };
 }

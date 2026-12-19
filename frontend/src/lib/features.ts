@@ -5,6 +5,4 @@
 export const features = {
   /** AI chat assistant (bottom-right bubble). */
   chatbot: false,
-  /** Editing your own profile (/profile/edit). */
-  editProfile: false,
 } as const;

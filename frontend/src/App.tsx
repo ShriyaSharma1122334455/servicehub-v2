@@ -328,7 +328,7 @@ const App = () => {
       return null;
     }
 
-    if (isEditProfile && features.editProfile) {
+    if (isEditProfile) {
       return (
         <EditProfile
           onNavigate={navigate}

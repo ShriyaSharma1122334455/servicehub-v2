@@ -3,6 +3,24 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#26] Edit profile — 2026-12-19
+- **`PUT /api/users/me`** rebuilt on PostgreSQL (it was old Supabase code answering 501).
+  - Everyone: full name, phone, date of birth. Providers also: business name, "about your
+    business" and years of experience, saved in the same transaction.
+  - Only the fields sent change; an empty value clears an optional one. It answers with the
+    fresh profile.
+  - Validation with zod, one clear message per field (`{ errors: { phone: "…" } }`). The phone
+    is stored in E.164 (`+19735550123`) whatever way it's typed; you must be 18 or older.
+  - Email and role can't be changed (400, not silently ignored); customers can't send business
+    fields (403).
+- **Edit Profile page switched on**, with a "Your business" section for providers. The phone
+  shows as (973) 555-0123. The customer "Bio" field is gone: there's no column for it, and it
+  wasn't shown anywhere.
+- Removed the old Supabase user functions; the old test file now tests the new rules.
+- **Checked:** backend 302/302 (16 new unit tests, 10 new integration tests), both lints clean,
+  frontend builds; edited Pat's profile in the browser (bad phone → message; saved → shown on
+  the profile).
+
 ## [#25] Book again, job details + price estimate, saved addresses — 2026-12-19
 - **Job details:** each service now asks 1–3 short questions in the booking form (bedrooms and
   bathrooms for cleaning, number of outlets, how bad the leak is…).
