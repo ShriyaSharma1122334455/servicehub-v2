@@ -63,12 +63,6 @@ jest.unstable_mockModule('../services/emailService.js', () => ({
   },
 }));
 
-// server.js imports startReminderCron → node-cron; mock so tests run without that dep graph.
-jest.unstable_mockModule('../services/reminderService.js', () => ({
-  startReminderCron: jest.fn(),
-  checkAndSendReminders: jest.fn(),
-}));
-
 const { default: app } = await import('../server.js');
 import { setSupabaseClient, resetSupabaseClient } from './helpers/legacyAuth.js';
 

@@ -937,3 +937,30 @@ was marked done, and every page needed a refresh to show changes.
 - Known: Jest prints "did not exit one second after the test run" because of a short timer
   inside the Redis library. It was already there before this branch (the untouched Redis test
   shows it alone), and Jest still exits.
+
+## 2026-12-19 — Cleanup (branch `chore/cleanup`)
+
+**Problem.** The rebuild left code from three earlier versions of the app: MongoDB seed scripts
+(for models that no longer exist), Supabase jobs, and frontend components nothing rendered. Dead
+code costs time: every search turns it up, and it's easy to "fix" something that never runs.
+
+**How I found it.**
+- **Files:** for every source file, look for any other file that imports it. No importer and not
+  an entry point (`server.js`, `worker.js`, `main.tsx`, a package script) means it's a candidate.
+- **Packages:** for every dependency, look for an `import … from '<package>'` outside the
+  candidate files.
+- **Then check each one by hand.** The search missed `import … from "./pages/verify"` (a folder
+  import resolves to `verify/index.tsx`). It also flagged `tailwindcss-animate`, which is loaded
+  by `tailwind.config.js` rather than imported, and `vite.svg`, the favicon in `index.html`.
+
+**Concepts worth remembering.**
+- **Delete, don't comment out.** Git keeps every deleted file (`git log --all -- <path>`), so
+  removing code loses nothing.
+- **Dead code vs. switched-off features.** Code nothing uses can go. A feature that's hidden but
+  wanted (addresses, edit profile, password reset) is a product decision, so I asked first.
+- **Stale test mocks.** One test still mocked the deleted reminder job "because server.js imports
+  it", which hadn't been true for a while. Mocks outlive the code they fake.
+- **Lockfiles.** After editing `package.json`, `npm install` updates `package-lock.json`, which
+  Docker's `npm ci` installs from. Commit both together.
+
+**Testing.** Backend 270/270, both lints clean, frontend build OK, dev API restarted healthy.
