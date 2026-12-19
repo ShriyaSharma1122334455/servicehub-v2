@@ -3,6 +3,24 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#23] Cleanup: remove dead files and packages — 2026-12-19
+- **Removed files nothing used:**
+  - backend seed scripts for MongoDB and Supabase (the database is seeded by `db/seeds/*.sql`
+    now), and the old `npm run setup` script that called them
+  - the Supabase reminder and auto-complete jobs, and an unused Cloudinary config
+  - frontend: `BookingFilters`, `BookingsList`, `Logo`, `ProvidersList`, `UsersList`, and the
+    shadcn helper `lib/utils.ts` with its `components.json`
+- **Removed packages:**
+  - backend: `cloudinary`, `node-cron`, `jsonwebtoken`, `pino`, `pino-pretty`, and the `supabase`
+    CLI
+  - frontend: `clsx`, `tailwind-merge`
+  - That's 63 backend and 35 frontend packages fewer, counting their dependencies.
+- **Kept on purpose:**
+  - Saved addresses, edit profile and password reset will be fixed rather than removed.
+  - Chatbot, support/complaints and ID verification (`ai-services/`) wait for a decision.
+  - `emailService.js` stays for password reset emails.
+- **Checked:** backend 270/270, both lints clean, frontend builds, dev API healthy.
+
 ## [#22] Live booking timeline — 2026-12-19
 - **Two new steps** between accepted and done:
   - **On the way:** the provider taps "On my way".
