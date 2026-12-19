@@ -75,16 +75,6 @@ export const profileService = {
     if (!res.success) return { success: false, error: res.error };
     return { success: true, data: res.data?.providers ?? [] };
   },
-
-  async updateUserProfile(data: {
-    full_name?: string;
-    phone?: string;
-    bio?: string;
-    dob?: string;
-  }): Promise<ApiResponse<BackendUser>> {
-    return fetchApi<BackendUser>('/users/me', {
-      method: 'PUT',
-      body: JSON.stringify(data),
-    });
-  },
+  // Editing your profile (PUT /users/me) lives in pages/EditProfile.tsx: it
+  // needs the per-field errors, which fetchApi doesn't pass on.
 };

@@ -1,273 +1,72 @@
 /**
- * @fileoverview Tests for updateUserProfile in userController.js
- *
- * Mocks the Supabase client via module mock so no real DB calls are made.
+ * @fileoverview Input rules for PUT /api/users/me (userController.js). Pure
+ * functions and the zod schema, so no database needed. The endpoint itself is
+ * tested against the database in profile.integration.test.js.
  */
+import { normalizeUsPhone, ageOn, updateMeSchema } from '../controllers/userController.js';
 
-import { jest } from '@jest/globals';
+describe('normalizeUsPhone', () => {
+  it.each([
+    ['(973) 555-0123', '+19735550123'],
+    ['973-555-0123', '+19735550123'],
+    ['973.555.0123', '+19735550123'],
+    ['+1 973 555 0123', '+19735550123'],
+    ['1-973-555-0123', '+19735550123'],
+  ])('%s → %s', (raw, e164) => {
+    expect(normalizeUsPhone(raw)).toBe(e164);
+  });
 
-// ── Set env vars before any imports ──────────────────────────────────────
-process.env.SUPABASE_URL = 'https://test.supabase.co';
-process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-key';
-
-// ── Mock Supabase module ──────────────────────────────────────────────────
-// We mock the default export from config/supabase.js which is the client.
-// jest.unstable_mockModule works with ESM.
-let supabaseMock;
-
-jest.unstable_mockModule('../config/supabase.js', () => {
-  supabaseMock = {
-    from: jest.fn(() => ({
-      update: jest.fn(),
-      select: jest.fn(),
-      eq: jest.fn(),
-      single: jest.fn(),
-    })),
-  };
-  return { default: supabaseMock };
+  it.each(['555-0123', '+44 20 7946 0958', '2973-555-0123', 'call me'])('rejects %s', (raw) => {
+    expect(normalizeUsPhone(raw)).toBeNull();
+  });
 });
 
-// Dynamic import AFTER mocking
-const { updateUserProfile } = await import('../controllers/userController.js');
-
-// ── Helpers ───────────────────────────────────────────────────────────────
-const mockRes = () => {
-  const res = {};
-  res.status = jest.fn().mockReturnValue(res);
-  res.json = jest.fn().mockReturnValue(res);
-  return res;
-};
-
-const mockReq = (body = {}, userId = 'supabase-uid-123') => ({
-  user: { id: userId },
-  body,
+describe('ageOn', () => {
+  const today = new Date('2026-12-19T12:00:00Z');
+  it('counts whole years', () => {
+    expect(ageOn('2008-12-19', today)).toBe(18);   // birthday today
+    expect(ageOn('2008-12-20', today)).toBe(17);   // birthday tomorrow
+    expect(ageOn('1990-01-01', today)).toBe(36);
+  });
 });
 
-// ── Tests ─────────────────────────────────────────────────────────────────
-describe('updateUserProfile controller', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    // Default: from() returns a fluent chain ending with single() resolving to updated user
-    const chain = {
-      update: jest.fn().mockReturnThis(),
-      select: jest.fn().mockReturnThis(),
-      eq: jest.fn().mockReturnThis(),
-      single: jest.fn().mockResolvedValue({
-        data: {
-          id: 'user-uuid-1',
-          supabase_id: 'supabase-uid-123',
-          full_name: 'Jane Doe',
-          email: 'jane@example.com',
-          phone: '(555) 123-4567',
-          bio: 'A short bio.',
-          avatar_url: null,
-          role: 'customer',
-        },
-        error: null,
-      }),
-    };
-    supabaseMock.from = jest.fn().mockReturnValue(chain);
+describe('updateMeSchema', () => {
+  const ok = (body) => updateMeSchema.safeParse(body);
+  const fieldsOf = (body) => ok(body).error.issues.map((i) => i.path[0] ?? i.code);
+
+  it('accepts a normal update and stores the phone in E.164', () => {
+    const r = ok({ full_name: "  Maya O'Brien-Chen ", phone: '(973) 555-0123', dob: '1990-05-01' });
+    expect(r.success).toBe(true);
+    expect(r.data).toEqual({ full_name: "Maya O'Brien-Chen", phone: '+19735550123', dob: '1990-05-01' });
   });
 
-  // ── Auth ────────────────────────────────────────────────────────────────
-
-  test('returns 400 when req.user is not present', async () => {
-    const req = { user: null, body: { full_name: 'Alice' } };
-    const res = mockRes();
-    await updateUserProfile(req, res);
-    expect(res.status).toHaveBeenCalledWith(400);
-    expect(res.json).toHaveBeenCalledWith(
-      expect.objectContaining({ success: false }),
-    );
+  it('accepts names with accents', () => {
+    expect(ok({ full_name: 'José Núñez' }).success).toBe(true);
   });
 
-  // ── Validation ───────────────────────────────────────────────────────────
-
-  test('returns 400 when full_name is too short', async () => {
-    const res = mockRes();
-    await updateUserProfile(mockReq({ full_name: 'A' }), res);
-    expect(res.status).toHaveBeenCalledWith(400);
-    const body = res.json.mock.calls[0][0];
-    expect(body.errors).toHaveProperty('full_name');
+  it('an empty string clears an optional field', () => {
+    expect(ok({ phone: '', dob: '', description: '' }).data).toEqual({ phone: null, dob: null, description: null });
   });
 
-  test('returns 400 when full_name is too long (>100 chars)', async () => {
-    const res = mockRes();
-    await updateUserProfile(mockReq({ full_name: 'A'.repeat(101) }), res);
-    expect(res.status).toHaveBeenCalledWith(400);
-    const body = res.json.mock.calls[0][0];
-    expect(body.errors).toHaveProperty('full_name');
+  it('rejects a short or odd name, a bad phone and an under-18 birthday', () => {
+    expect(fieldsOf({ full_name: 'M' })).toEqual(['full_name']);
+    expect(fieldsOf({ full_name: 'Maya <script>' })).toEqual(['full_name']);
+    expect(fieldsOf({ phone: '555-0123' })).toEqual(['phone']);
+    expect(fieldsOf({ dob: '2015-01-01' })).toEqual(['dob']);
+    expect(fieldsOf({ dob: '01/05/1990' })).toEqual(['dob']);
+    expect(fieldsOf({ dob: '1990-02-31' })).toEqual(['dob']);   // not a real day
+    expect(fieldsOf({ dob: '1850-01-01' })).toEqual(['dob']);
   });
 
-  test('returns 400 when full_name contains invalid characters', async () => {
-    const res = mockRes();
-    await updateUserProfile(mockReq({ full_name: 'John123' }), res);
-    expect(res.status).toHaveBeenCalledWith(400);
-    const body = res.json.mock.calls[0][0];
-    expect(body.errors).toHaveProperty('full_name');
+  it('rejects provider fields out of range', () => {
+    expect(fieldsOf({ years_experience: 81 })).toEqual(['years_experience']);
+    expect(fieldsOf({ business_name: 'X' })).toEqual(['business_name']);
+    expect(fieldsOf({ description: 'x'.repeat(1001) })).toEqual(['description']);
   });
 
-  test('returns 400 when phone format is invalid', async () => {
-    const res = mockRes();
-    await updateUserProfile(mockReq({ phone: '123' }), res);
-    expect(res.status).toHaveBeenCalledWith(400);
-    const body = res.json.mock.calls[0][0];
-    expect(body.errors).toHaveProperty('phone');
-  });
-
-  test('returns 400 when bio exceeds 500 characters', async () => {
-    const res = mockRes();
-    await updateUserProfile(mockReq({ bio: 'x'.repeat(501) }), res);
-    expect(res.status).toHaveBeenCalledWith(400);
-    const body = res.json.mock.calls[0][0];
-    expect(body.errors).toHaveProperty('bio');
-  });
-
-  test('returns 400 when dob has invalid format', async () => {
-    const res = mockRes();
-    await updateUserProfile(mockReq({ dob: '01/15/1990' }), res);
-    expect(res.status).toHaveBeenCalledWith(400);
-    const body = res.json.mock.calls[0][0];
-    expect(body.errors).toHaveProperty('dob');
-  });
-
-  test('returns 400 when dob indicates user is under 18', async () => {
-    const res = mockRes();
-    const today = new Date();
-    const under18 = `${today.getFullYear() - 17}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-    await updateUserProfile(mockReq({ dob: under18 }), res);
-    expect(res.status).toHaveBeenCalledWith(400);
-    const body = res.json.mock.calls[0][0];
-    expect(body.errors).toHaveProperty('dob');
-  });
-
-  test('returns 400 when no fields are provided', async () => {
-    const res = mockRes();
-    await updateUserProfile(mockReq({}), res);
-    expect(res.status).toHaveBeenCalledWith(400);
-  });
-
-  // ── Successful updates ────────────────────────────────────────────────────
-
-  test('returns 200 with updated user when full_name is valid', async () => {
-    const res = mockRes();
-    await updateUserProfile(mockReq({ full_name: 'Jane Doe' }), res);
-    expect(res.status).not.toHaveBeenCalled();
-    const body = res.json.mock.calls[0][0];
-    expect(body.success).toBe(true);
-    expect(body.data).toHaveProperty('full_name');
-  });
-
-  test('returns 200 when valid phone is provided', async () => {
-    const res = mockRes();
-    await updateUserProfile(mockReq({ phone: '(555) 123-4567' }), res);
-    expect(res.status).not.toHaveBeenCalled();
-    expect(res.json.mock.calls[0][0].success).toBe(true);
-  });
-
-  test('returns 200 when phone uses +1-XXX-XXX-XXXX format', async () => {
-    const res = mockRes();
-    await updateUserProfile(mockReq({ phone: '+1-555-123-4567' }), res);
-    expect(res.status).not.toHaveBeenCalled();
-    expect(res.json.mock.calls[0][0].success).toBe(true);
-  });
-
-  test('accepts empty phone (clears the field)', async () => {
-    const res = mockRes();
-    await updateUserProfile(mockReq({ phone: '' }), res);
-    expect(res.status).not.toHaveBeenCalled();
-    expect(res.json.mock.calls[0][0].success).toBe(true);
-  });
-
-  test('returns 200 when valid bio is provided', async () => {
-    const res = mockRes();
-    await updateUserProfile(mockReq({ bio: 'A short bio.' }), res);
-    expect(res.status).not.toHaveBeenCalled();
-    expect(res.json.mock.calls[0][0].success).toBe(true);
-  });
-
-  test('accepts bio of exactly 500 characters', async () => {
-    const res = mockRes();
-    await updateUserProfile(mockReq({ bio: 'x'.repeat(500) }), res);
-    expect(res.status).not.toHaveBeenCalled();
-    expect(res.json.mock.calls[0][0].success).toBe(true);
-  });
-
-  test('returns 200 when valid dob is provided', async () => {
-    const res = mockRes();
-    await updateUserProfile(mockReq({ dob: '1990-06-15' }), res);
-    expect(res.status).not.toHaveBeenCalled();
-    expect(res.json.mock.calls[0][0].success).toBe(true);
-  });
-
-  // ── DB error handling ─────────────────────────────────────────────────────
-
-  test('returns 500 when Supabase update returns an error', async () => {
-    // The controller awaits .from().update().eq() — no .single() on update chains.
-    // eq() must return a Promise so the destructured { error } is visible.
-    const errChain = {
-      update: jest.fn().mockReturnThis(),
-      eq: jest.fn().mockResolvedValue({ data: null, error: { message: 'DB failure' } }),
-    };
-    supabaseMock.from = jest.fn().mockReturnValue(errChain);
-
-    const res = mockRes();
-    await updateUserProfile(mockReq({ full_name: 'Valid Name' }), res);
-    expect(res.status).toHaveBeenCalledWith(500);
-    expect(res.json.mock.calls[0][0].success).toBe(false);
-  });
-
-  test('returns 404 when Supabase returns no data and no error', async () => {
-    // Call 1: coreData update succeeds (no error).
-    // Call 2: re-fetch SELECT returns { data: null, error: null } → controller returns 404.
-    const updateSuccessChain = {
-      update: jest.fn().mockReturnThis(),
-      eq: jest.fn().mockResolvedValue({ data: null, error: null }),
-    };
-    const fetchNullChain = {
-      select: jest.fn().mockReturnThis(),
-      eq: jest.fn().mockReturnThis(),
-      single: jest.fn().mockResolvedValue({ data: null, error: null }),
-    };
-    supabaseMock.from = jest.fn()
-      .mockReturnValueOnce(updateSuccessChain)
-      .mockReturnValueOnce(fetchNullChain);
-
-    const res = mockRes();
-    await updateUserProfile(mockReq({ full_name: 'Valid Name' }), res);
-    expect(res.status).toHaveBeenCalledWith(404);
-    expect(res.json.mock.calls[0][0].success).toBe(false);
-  });
-
-  // ── Edge cases ────────────────────────────────────────────────────────────
-
-  test('trims whitespace from full_name before saving', async () => {
-    const capturedUpdate = { data: null };
-    const trimChain = {
-      update: jest.fn((payload) => {
-        capturedUpdate.data = payload;
-        return trimChain;
-      }),
-      select: jest.fn().mockReturnThis(),
-      eq: jest.fn().mockReturnThis(),
-      single: jest.fn().mockResolvedValue({
-        data: { id: '1', full_name: 'Trimmed Name', email: 'x@x.com', role: 'customer' },
-        error: null,
-      }),
-    };
-    supabaseMock.from = jest.fn().mockReturnValue(trimChain);
-
-    const res = mockRes();
-    await updateUserProfile(mockReq({ full_name: '  Trimmed Name  ' }), res);
-    expect(trimChain.update).toHaveBeenCalledWith(
-      expect.objectContaining({ full_name: 'Trimmed Name' }),
-    );
-  });
-
-  test('allows international letters in full_name (é, ñ, ü)', async () => {
-    const res = mockRes();
-    await updateUserProfile(mockReq({ full_name: 'José García' }), res);
-    expect(res.status).not.toHaveBeenCalled();
-    expect(res.json.mock.calls[0][0].success).toBe(true);
+  it('refuses fields that are not editable here, like email or role', () => {
+    const r = ok({ full_name: 'Maya Chen', email: 'new@example.com', role: 'admin' });
+    expect(r.success).toBe(false);
+    expect(r.error.issues[0].code).toBe('unrecognized_keys');
   });
 });

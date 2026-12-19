@@ -19,7 +19,6 @@ import {
   type VerificationStatusType,
 } from "../components/VerificationBadge";
 import { API_BASE, refreshSession } from "../lib/session";
-import { features } from "../lib/features";
 import { formatNextAvailable } from "../lib/catalog";
 
 interface Review {
@@ -527,7 +526,7 @@ export const Profile: React.FC<ProfileProps> = ({
                   />
                 </div>
               </div>
-              {profileId === "me" && features.editProfile && (
+              {profileId === "me" && (
                 <button
                   onClick={() => onNavigate("/profile/edit")}
                   aria-label="Edit profile"

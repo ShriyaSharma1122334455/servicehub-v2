@@ -1029,3 +1029,47 @@ starting from scratch.
     saved address was preselected → booked, and the tracking page shows the details
   - booked again at a new address with "Save" ticked → it appears as "Other"
   - as Pat: the request shows the answers and the estimate
+
+## 2026-12-19 — Edit profile (branch `feat/edit-profile`)
+
+**Problem.** The Edit Profile page was hidden because its endpoint was still Supabase code
+(answering 501). Providers had no way to change their business name or description, which is
+what customers read before booking.
+
+**What changed.**
+- `PUT /api/users/me` on PostgreSQL. It updates `users` (name, phone, birthday) and, for
+  providers, `providers` (business name, about, years of experience) in **one transaction**, then
+  answers with the same shape as `GET /me`.
+- The page sends only the fields that changed, shows one message per field, and has a "Your
+  business" section for providers.
+- Removed the customer "Bio" field: no column, shown nowhere. Better to drop it than to fake it.
+
+**Concepts worth remembering.**
+- **Validate at the edge, store one format.** People type phones as `(973) 555-0123`,
+  `973.555.0123` or `+1 973…`. The server turns all of them into E.164 (`+19735550123`), which the
+  database `CHECK` requires, and the page formats it back for display. One stored format, any
+  input format.
+- **Allow-list the columns.** The `UPDATE … SET` is built from the request, but the column names
+  come only from fixed lists in the code (`USER_FIELDS`, `PROVIDER_FIELDS`). Values always go in
+  as `$1, $2…` parameters. Building SQL from user-chosen column names is how SQL injection
+  happens.
+- **`.strict()` instead of silently ignoring.** Sending `{ role: "admin" }` gets a 400. Dropping
+  unknown fields quietly hides mistakes and probing attempts; refusing them is clearer.
+- **Zod gotcha: unions report every branch.** `'' | null | date` gave three errors for one bad
+  date ("expected ''", "expected null", "invalid date"). Turning `''` into `null` first
+  (`z.preprocess`) gives one clear message. Separate `.refine()`s also all run, so the date check
+  became a single `superRefine` that stops at the first problem.
+- **`2026-02-31` isn't a date.** A regex only checks the shape. Turning it into a `Date` and back
+  catches days that don't exist.
+- **Tests that edit seed data put it back.** The integration test saves the seeded customer and
+  provider first and restores them in `afterAll`, so other test files still see the seed.
+
+**Testing.**
+- 16 unit tests (phone formats, age on the birthday, the schema's rules) and 10 integration tests:
+  - partial updates, clearing a field, an error per field
+  - refusing role changes, customers sending business fields, no login
+  - a provider's name and business details together; a bad field changes nothing at all (the
+    transaction)
+- Backend 302/302, both lints clean, frontend builds.
+- In the browser as Pat: an incomplete phone showed its message; a valid edit saved, returned to
+  the profile with the new text, and the database stored `+12015550199`.
