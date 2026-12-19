@@ -7,6 +7,7 @@ import { loadPhoto } from '../services/photoStore.js';
 import { assessPhoto, parseConfidence } from '../services/vdaClient.js';
 import { matchAssessmentToCatalog } from '../services/catalogMatchmaking.js';
 import { sanitizeTaskInput } from '../utils/promptSanitizer.js';
+import { publishToUsers } from '../live/publish.js';
 
 // A worker that started longer ago than this probably crashed: let another
 // one take over. (VDA itself gives up after ~100 s.)
@@ -79,7 +80,7 @@ export async function assessmentRequested(payload) {
   );
 
   // 4. Save everything and tell the provider, all or nothing.
-  return withTransaction(async (client) => {
+  const outcome = await withTransaction(async (client) => {
     const { rowCount } = await client.query(
       `UPDATE damage_assessments
           SET status = 'completed', completed_at = now(), processing_started_at = NULL,
@@ -109,6 +110,14 @@ export async function assessmentRequested(payload) {
     );
     return { completed: id, services: services.length };
   });
+
+  // 5. Live: the provider's open bookings page shows the result right away.
+  //    (After the commit, so a page that reloads finds it saved.)
+  if (outcome.completed) {
+    await publishToUsers([booking.provider_id], { type: 'booking', booking_id: booking.id });
+    await publishToUsers([booking.provider_id], { type: 'notification' });
+  }
+  return outcome;
 }
 
 async function markFailed(id, message) {

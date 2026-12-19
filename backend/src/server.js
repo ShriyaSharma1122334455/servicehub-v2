@@ -20,6 +20,8 @@ import authRoutes from './routes/authRoutes.js';
 import availabilityRoutes from './routes/availabilityRoutes.js';
 import searchRoutes from './routes/searchRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
+import eventRoutes from './routes/eventRoutes.js';
+import { closeAllStreams } from './live/hub.js';
 import { notAvailable } from './middleware/notAvailable.js';
 import assessmentRoutes  from './routes/assessmentRoutes.js';
 import dashboardRoutes   from './routes/dashboardRoutes.js';
@@ -137,6 +139,7 @@ app.use('/api/assessments',  assessmentRoutes);
 app.use('/api/availability', availabilityRoutes);
 app.use('/api/search',       searchLimiter, searchRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/events',       eventRoutes);
 
 // Features not moved to PostgreSQL yet answer 501 (see middleware/notAvailable.js).
 for (const path of ['/api/chatbot', '/api/complaints', '/api/verification', '/api/addresses']) {
@@ -196,6 +199,10 @@ function startServer() {
     if (shuttingDown) return;         // a second signal (e.g. Ctrl+C twice) does nothing
     shuttingDown = true;
     console.log(`${signal} received — shutting down`);
+
+    // Live update streams never finish on their own: end them now (browsers
+    // reconnect by themselves) or server.close() would wait for the timeout.
+    closeAllStreams();
 
     // Stop accepting new connections. The callback runs once every open
     // connection has closed.

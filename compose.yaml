@@ -68,6 +68,8 @@ services:
       AWS_SECRET_ACCESS_KEY: local
       # Photo assessments: the VDA container (token from backend/.env).
       VDA_SERVICE_URL: http://vda:8000
+      # Live updates are published through Redis.
+      REDIS_URL: redis://redis:6379
     volumes:
       - ./backend/src:/app/src
     depends_on:
@@ -77,6 +79,8 @@ services:
         condition: service_started
       vda:
         condition: service_started
+      redis:
+        condition: service_healthy
 
   # Visual damage assessment (Python, FastAPI + Gemini API). Reads its keys
   # from visual-damage-assessment/.env (GEMINI_API_KEY, VDA_SERVICE_API_KEY).

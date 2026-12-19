@@ -128,6 +128,8 @@ services:
       VDA_SERVICE_URL: http://vda:8000
       VDA_SERVICE_API_KEY: ${VDA_SERVICE_API_KEY:?Run ./deploy.sh again; it creates VDA_SERVICE_API_KEY}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      # Live updates (booking changes pushed to open pages) go through Redis.
+      REDIS_URL: redis://redis:6379
     healthcheck:
       disable: true   # the image's check calls the API; the worker has no HTTP port
     depends_on:
@@ -135,6 +137,8 @@ services:
         condition: service_healthy   # the API applies migrations first
       vda:
         condition: service_started
+      redis:
+        condition: service_healthy
     logging: *logging
 
 volumes:

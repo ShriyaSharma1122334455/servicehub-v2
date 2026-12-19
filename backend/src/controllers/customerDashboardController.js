@@ -2,10 +2,12 @@ import { query } from '../config/database.js';
 import { escapeLike } from '../utils/pagination.js';
 
 // The dashboard groups booking statuses the way a customer thinks about them:
-//   upcoming  = pending or confirmed, and not over yet
+//   upcoming  = pending or confirmed and not over yet, or the provider is on
+//               the way / working right now (even if it runs past the end)
 //   completed = completed
 //   cancelled = cancelled by either side, or declined by the provider
-const UPCOMING  = "b.status IN ('pending', 'confirmed') AND upper(b.scheduled_period) > now()";
+const UPCOMING  = `((b.status IN ('pending', 'confirmed') AND upper(b.scheduled_period) > now())
+                    OR b.status IN ('on_the_way', 'in_progress'))`;
 const CANCELLED = "b.status IN ('cancelled', 'declined')";
 
 const LIST_FILTERS = {
@@ -19,7 +21,7 @@ const LIST_LIMIT = 20;
 
 /** Maps a database status to one of the three labels the dashboard shows. */
 function toApiStatus(status) {
-  if (status === 'pending' || status === 'confirmed') return 'upcoming';
+  if (['pending', 'confirmed', 'on_the_way', 'in_progress'].includes(status)) return 'upcoming';
   return status === 'declined' ? 'cancelled' : status;
 }
 

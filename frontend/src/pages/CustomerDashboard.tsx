@@ -6,6 +6,7 @@ import type { CustomerStats } from "../components/StatsCards";
 import { StatusBadge } from "../components/StatusBadge";
 import type { BookingStatus } from "../components/StatusBadge";
 import { API_BASE } from "../lib/session";
+import { useLiveEvents } from "../lib/liveEvents";
 
 
 const EMPTY_STATS: CustomerStats = {
@@ -98,6 +99,24 @@ export const CustomerDashboard: FC<CustomerDashboardProps> = ({
       .catch(() => setError("Network error. Please check your connection."))
       .finally(() => setStatsLoading(false));
   }, [token, retryKey]);
+
+  // Live: when a provider accepts, heads over, starts or finishes a job,
+  // reload the stats and list (no spinner: liveKey isn't retryKey).
+  const [liveKey, setLiveKey] = useState(0);
+  useLiveEvents((e) => {
+    if (e.type === "booking" || e.type === "resync") setLiveKey((k) => k + 1);
+  });
+  useEffect(() => {
+    if (!token || liveKey === 0) return;
+    const headers = { Authorization: `Bearer ${token}` };
+    fetch(`${API_BASE}/api/dashboard/customer?status=upcoming`, { headers })
+      .then((r) => r.json())
+      .then((json) => {
+        if (Array.isArray(json.bookings)) setBookings(json.bookings as BookingItem[]);
+        if (json.stats) setStats(json.stats as CustomerStats);
+      })
+      .catch(() => {});
+  }, [token, liveKey]);
 
   // Upcoming bookings — fetched on mount and explicit retry only
   useEffect(() => {
@@ -259,8 +278,13 @@ export const CustomerDashboard: FC<CustomerDashboardProps> = ({
             ) : (
               <ul className="divide-y divide-slate-50">
                 {bookings.map((b) => (
-                  <li key={b.id} className="py-3.5">
-                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                  <li key={b.id} className="py-1">
+                    {/* Opens the booking's live tracking page. */}
+                    <button
+                      type="button"
+                      onClick={() => onNavigate(`/booking-confirmation/${b.id}`)}
+                      className="w-full text-left rounded-xl px-2 py-2.5 -mx-2 hover:bg-slate-50 transition-colors flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
+                    >
                       <div className="min-w-0 flex-1">
                         <p className="font-semibold text-slate-900 text-sm truncate">
                           {b.serviceName ?? "Service"}
@@ -275,7 +299,7 @@ export const CustomerDashboard: FC<CustomerDashboardProps> = ({
                         </p>
                         <StatusBadge status={b.status} />
                       </div>
-                    </div>
+                    </button>
                   </li>
                 ))}
               </ul>

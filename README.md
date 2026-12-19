@@ -97,7 +97,8 @@ What works on the rebuilt stack today, and what is being moved over.
 | Provider profiles and offers management | 🔜 After reviews |
 | AI photo assessment (VDA service in Docker, Gemini API; suggests bookable services) | ✅ Done |
 | Photo on a booking, assessed in the background for the provider | ✅ Done |
-| Live booking timeline, book again, calendar | 🔜 Planned ([roadmap](docs/roadmap.md)) |
+| Live booking timeline: on the way / in progress steps, pushed to open pages (Redis pub/sub + Server-Sent Events) | ✅ Done |
+| Book again, job details, calendar | 🔜 Planned ([roadmap](docs/roadmap.md)) |
 | Identity verification, complaints, chatbot, profile editing, password reset, payments | ⏸️ Switched off for now (API returns 501, UI hidden) |
 
 Features still on the original Supabase code are switched off: their API answers `501 Not Available` and the UI hides them (switches in [`frontend/src/lib/features.ts`](frontend/src/lib/features.ts)). The single-provider profile and reviews are moved over next. The full plan and timeline to the grant deadline is in [`docs/roadmap.md`](docs/roadmap.md).

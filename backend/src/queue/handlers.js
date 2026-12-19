@@ -4,6 +4,7 @@
 // message (queues deliver at least once).
 import { query } from '../config/database.js';
 import { assessmentRequested } from './assessmentHandler.js';
+import { publishToUsers } from '../live/publish.js';
 
 // "Thu, Dec 17, 9:00 AM" in the provider's time zone (where the job happens).
 export function formatWhen(date, timeZone) {
@@ -26,6 +27,12 @@ export function notificationsFor(event, b) {
     case 'confirmed':
       return [toCustomer('booking_confirmed', `${b.business_name} accepted your booking`,
         `${b.service_name} on ${when} is confirmed.`)];
+    case 'on_the_way':
+      return [toCustomer('booking_on_the_way', `${b.business_name} is on the way`,
+        `Your ${b.service_name} pro is heading to you now.`)];
+    case 'in_progress':
+      return [toCustomer('booking_started', 'Work has started',
+        `${b.business_name} started your ${b.service_name}.`)];
     case 'declined':
       return [toCustomer('booking_declined', `${b.business_name} can't take your booking`,
         `${b.service_name} on ${when} was declined. Try another time or provider.`)];
@@ -75,6 +82,14 @@ async function bookingStatusChanged(payload) {
     );
     created += res.rowCount;
   }
+
+  // Live: both sides' open pages refresh this booking; people who just got a
+  // notification refresh their bell. (A duplicate delivery repeats this,
+  // which is harmless: pages just reload the same data.)
+  const b = rows[0];
+  await publishToUsers([b.customer_id, b.provider_id],
+    { type: 'booking', booking_id: payload.booking_id, status: payload.to_status });
+  await publishToUsers(notificationsFor(payload, b).map((n) => n.user_id), { type: 'notification' });
   return { created };
 }
 

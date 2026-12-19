@@ -14,6 +14,7 @@
 // queue in between — handy for local development.
 import dotenv from 'dotenv';
 import { closePool } from './config/database.js';
+import { getRedis, closeRedis } from './config/redis.js';
 import { queueUrl, sendBatch } from './queue/sqs.js';
 import { relayBatch, BATCH_SIZE } from './queue/relay.js';
 import { consumeBatch } from './queue/consumer.js';
@@ -21,6 +22,10 @@ import { dispatch } from './queue/handlers.js';
 
 dotenv.config();
 
+
+// Live updates are published through Redis (src/live/publish.js). Connect now
+// so the first message doesn't find it still connecting.
+getRedis();
 const IDLE_MS  = 1000;   // relay: pause when the outbox is empty
 const ERROR_MS = 5000;   // pause after an unexpected error (e.g. database down)
 
@@ -87,7 +92,7 @@ async function shutdown(signal) {
   console.log(`${signal} received — finishing current work`);
   stop.abort();
   await Promise.allSettled(loops);
-  await closePool();
+  await Promise.all([closePool(), closeRedis()]);
   console.log('✅ Worker stopped');
   process.exit(0);
 }
