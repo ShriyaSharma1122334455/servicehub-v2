@@ -30,7 +30,7 @@ problem → measurement before → change → measurement after.
       rating, "available today"
 - [x] **"Next available"** on provider cards (also replaces the profile's broken
       Availability section, which calls `/api/availability/:id` without a date)
-- [ ] **Photo-based quote**: VDA analyzes the customer's photos in the background; the provider
+- [x] **Photo-based quote**: VDA analyzes the customer's photos in the background; the provider
       sees the assessment before accepting
 - [ ] **Live booking timeline**: *On the way* and *In progress* steps, pushed live (Redis
       pub/sub + Server-Sent Events)
@@ -60,7 +60,7 @@ problem → measurement before → change → measurement after.
 | Dec 12–13 | Search bar + filters + "Next available" | Done Dec 15 (#15), 2 days late |
 | Dec 14–15 | **First deployment (core)** | Live Dec 18 on AWS (#16, #17), 3 days late |
 | Dec 16 | Queue + worker | Done Dec 18 on AWS SQS (#18), 2 days late |
-| Dec 17–18 | VDA in Docker + photo-based quote | VDA in Docker done Dec 18 (#19); photo quote next |
+| Dec 17–18 | VDA in Docker + photo-based quote | Both done Dec 18 (#19, #20, #21) |
 | Dec 19–20 | Live booking timeline | |
 | Dec 21 | Book again + job details / price estimate | |
 | Dec 22–23 | Provider week calendar | ✂️ Cut line: first to drop if behind |

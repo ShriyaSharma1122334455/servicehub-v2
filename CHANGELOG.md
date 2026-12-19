@@ -3,6 +3,33 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#21] Photo on a booking, assessed in the background for the provider — 2026-12-18
+- **Customers** can attach one photo (JPEG/PNG, up to 5 MB) when they book. Optional.
+- **Providers** see the photo on the booking card with the AI's assessment: what's wrong, what to
+  do, a cost estimate, confidence, and suggested services. They get a bell notification when it's
+  ready, a few seconds after booking. The card shows "Analyzing the photo…" until then.
+- **How:** uploading doesn't wait for the AI. `POST /api/bookings/:id/photo` stores the photo,
+  creates a pending assessment and queues `assessment.requested` in one transaction, then
+  answers `202 Accepted`. The worker calls VDA, saves the result, ranks services and notifies the
+  provider.
+  - Photo checks: real file type from its first bytes, customer's own **pending** booking only,
+    one photo per booking (409), 20 uploads per hour per account.
+  - `GET /api/bookings/:id/photo`: only that booking's customer and provider (others get 404).
+  - Every booking response has a new `assessment` field (null when there's no photo).
+- **Safe to deliver twice:** the worker claims the assessment (`processing_started_at`, 3-minute
+  lease). A duplicate message finds it done and does nothing: no second AI call, no second
+  notification. VDA busy → claim released, queue retries. Photo rejected → marked failed, no retry.
+- **Storage:** photos go in Postgres for now (`assessment_images`, migration 0008), so they're in
+  the nightly backups. Only `services/photoStore.js` knows that; moving to S3 later changes just
+  that file.
+- **Queue visibility timeout 30 s → 5 minutes** (local ElasticMQ and guide Step 14), since a photo
+  job can take up to ~2 minutes. *Already created the queue on AWS? Edit it to 5 minutes.*
+- **Deploy:** the AWS worker now gets `VDA_SERVICE_URL`, `VDA_SERVICE_API_KEY` and
+  `GEMINI_API_KEY`.
+- **Tests:** 11 new (upload rules, photo access, busy VDA, another worker on it, success,
+  duplicate delivery, rejected photo). Backend 256/256, VDA 74/74. Checked in the browser:
+  booked as a customer with a photo, saw the assessment as the provider.
+
 ## [#20] Photo assessment on Gemini Flash-Lite, with Gemma as backup — 2026-12-18
 - **Why:** Gemma (the old model) is badly under-provisioned on the free tier. In testing it
   often answered 503 "high demand", and a request could take over a minute.

@@ -124,11 +124,17 @@ services:
       AWS_REGION: ${AWS_REGION:-us-east-1}
       # No AWS keys: the SDK gets temporary credentials from the server's IAM
       # role (needs metadata hop limit 2 for containers, see the guide).
+      # Photo assessments run here, in the background (Step 15).
+      VDA_SERVICE_URL: http://vda:8000
+      VDA_SERVICE_API_KEY: ${VDA_SERVICE_API_KEY:?Run ./deploy.sh again; it creates VDA_SERVICE_API_KEY}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     healthcheck:
       disable: true   # the image's check calls the API; the worker has no HTTP port
     depends_on:
       api:
         condition: service_healthy   # the API applies migrations first
+      vda:
+        condition: service_started
     logging: *logging
 
 volumes:

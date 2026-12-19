@@ -27,7 +27,19 @@ const BOOKING_SELECT = `
          json_build_object('id', cu.id, 'full_name', cu.full_name)                       AS customer,
          -- null until the customer reviews it (one review per booking)
          (SELECT json_build_object('id', r.id, 'rating', r.rating, 'comment', r.comment)
-            FROM reviews r WHERE r.booking_id = b.id)                                     AS review
+            FROM reviews r WHERE r.booking_id = b.id)                                     AS review,
+         -- null unless the customer attached a photo; status pending until
+         -- the worker has run the AI assessment
+         (SELECT json_build_object(
+                   'id', da.id, 'status', da.status, 'summary', da.summary,
+                   'recommendation', da.recommendation, 'estimated_cost', da.estimated_cost,
+                   'confidence', da.confidence::float8, 'completed_at', da.completed_at,
+                   'suggested_services', (SELECT coalesce(json_agg(json_build_object('id', sv.id, 'name', sv.name)
+                                                           ORDER BY das.rank), '[]')
+                                            FROM damage_assessment_services das
+                                            JOIN services sv ON sv.id = das.service_id
+                                           WHERE das.assessment_id = da.id))
+            FROM damage_assessments da WHERE da.id = b.damage_assessment_id)              AS assessment
     FROM bookings b
     JOIN provider_services ps ON ps.id = b.provider_service_id
     JOIN services s           ON s.id  = ps.service_id

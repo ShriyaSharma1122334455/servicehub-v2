@@ -66,12 +66,16 @@ services:
       # ElasticMQ accepts any credentials; real AWS uses the server's IAM role.
       AWS_ACCESS_KEY_ID: local
       AWS_SECRET_ACCESS_KEY: local
+      # Photo assessments: the VDA container (token from backend/.env).
+      VDA_SERVICE_URL: http://vda:8000
     volumes:
       - ./backend/src:/app/src
     depends_on:
       postgres:
         condition: service_healthy
       sqs:
+        condition: service_started
+      vda:
         condition: service_started
 
   # Visual damage assessment (Python, FastAPI + Gemini API). Reads its keys

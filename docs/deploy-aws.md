@@ -464,9 +464,12 @@ more workers can be added later without touching the API. **Cost:** SQS gives
    `servicehub-events-dlq`. Under **Configuration**, set **Message retention
    period** to **14 days** (the maximum: time to look into failures) → **Create queue**.
 2. **Create queue** again → **Standard**, name `servicehub-events`:
-   - **Visibility timeout:** `30 seconds`. A received message is hidden this
+   - **Visibility timeout:** `5 minutes`. A received message is hidden this
      long; if the worker doesn't delete it in time (failed or crashed), it
-     reappears and is retried.
+     reappears and is retried. It must be longer than the slowest job (a photo
+     assessment takes up to ~2 minutes), or a message still being worked on
+     reappears and counts as a failure. *(Created it with 30 seconds earlier?
+     Open the queue → **Edit** → change it to 5 minutes → **Save**.)*
    - **Receive message wait time:** `20 seconds` (long polling: far fewer requests).
    - **Dead-letter queue:** **Enabled** → choose `servicehub-events-dlq`,
      **Maximum receives** `5`.

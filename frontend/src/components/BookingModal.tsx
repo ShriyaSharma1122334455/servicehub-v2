@@ -8,9 +8,10 @@ import {
   ChevronRight,
   Loader2,
   AlertCircle,
+  Camera,
 } from "lucide-react";
 import { readDamagePrefill, clearDamagePrefill } from "../lib/damagePrefill";
-import { API_BASE } from "../lib/session";
+import { API_BASE, authFetch } from "../lib/session";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -119,6 +120,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [addressState, setAddressState] = useState("");
   const [addressZip, setAddressZip] = useState("");
   const [notes, setNotes] = useState("");
+  // Optional photo of the problem: the provider gets an AI assessment of it.
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
 
   // Submission
   const [submitting, setSubmitting] = useState(false);
@@ -251,6 +255,16 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         return;
       }
       clearDamagePrefill();
+      // The booking is made. The photo goes up separately; if that fails the
+      // booking still stands, the provider just won't see a photo.
+      if (photo) {
+        const form = new FormData();
+        form.append("photo", photo);
+        await authFetch(`${API_BASE}/api/bookings/${json.data.id}/photo`, {
+          method: "POST",
+          body: form,
+        }).catch(() => {});
+      }
       onSuccess(json.data.id as string);
     } catch {
       setError("Network error. Please check your connection and try again.");
@@ -471,6 +485,48 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   onChange={(e) => setNotes(e.target.value)}
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400 resize-none transition"
                 />
+
+                {/* Photo (optional) */}
+                <label className="flex items-center gap-3 px-4 py-3 rounded-xl border border-dashed border-slate-300 text-sm text-slate-600 cursor-pointer hover:border-teal-400 hover:bg-teal-50/40 transition">
+                  <Camera size={18} className="text-teal-600 flex-shrink-0" aria-hidden />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold text-slate-800 truncate">
+                      {photo ? photo.name : "Add a photo of the problem (optional)"}
+                    </span>
+                    <span className="block text-xs text-slate-500">
+                      JPEG or PNG, up to 5 MB. The provider sees it with an AI assessment.
+                    </span>
+                  </span>
+                  {photo && (
+                    <button
+                      type="button"
+                      onClick={(e) => { e.preventDefault(); setPhoto(null); }}
+                      className="text-xs text-slate-500 hover:text-red-600"
+                    >
+                      Remove
+                    </button>
+                  )}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png"
+                    className="sr-only"
+                    aria-label="Photo of the problem (optional)"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0] ?? null;
+                      e.target.value = "";   // picking the same file again still fires
+                      if (!file) return;
+                      if (!["image/jpeg", "image/png"].includes(file.type)) {
+                        setPhotoError("Please choose a JPEG or PNG photo.");
+                      } else if (file.size > 5 * 1024 * 1024) {
+                        setPhotoError("That photo is over 5 MB. Please choose a smaller one.");
+                      } else {
+                        setPhotoError(null);
+                        setPhoto(file);
+                      }
+                    }}
+                  />
+                </label>
+                {photoError && <p role="alert" className="text-xs text-red-600">{photoError}</p>}
               </div>
             </section>
           )}

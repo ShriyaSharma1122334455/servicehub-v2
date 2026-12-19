@@ -805,3 +805,62 @@ capacity, and Google kept answering 503 "this model is currently experiencing hi
   Before the ranking fix: 4/5, up to 18 s.
 - Still varies: the 3rd suggestion (sometimes Wiring repair or Standard cleaning for a leak).
   The ranking model only sees a short text summary; worth improving later.
+
+## 2026-12-18 — Photo on a booking, assessed in the background (branch `feat/photo-quote`)
+
+**Problem.** The AI photo assessment only helped the customer pick a service. The provider, who
+has to decide whether to take the job and what to bring, never saw the photo. And the AI call
+takes 5–15 s (sometimes a minute), far too long to make the customer wait while booking.
+
+**What changed.**
+1. The booking form has an optional photo. It's uploaded right after the booking is created.
+2. The upload endpoint stores the photo and queues a job, then answers at once (202).
+3. The worker runs the AI, saves the result, suggests services and notifies the provider.
+4. The provider's booking card shows the photo and the assessment, and checks back every 5 s
+   while it's still analyzing.
+
+**Concepts worth remembering.**
+- **202 Accepted** means "got it, the work happens later". It's the honest answer when the
+  result isn't ready yet. The client then *polls* (asks again) or gets *pushed* an update.
+- **The outbox pattern, again.** The photo, the pending assessment and the queue message are
+  written in **one transaction**. Either all exist or none do. We never queue a job for a photo
+  that didn't save, and never save a photo whose job is lost.
+- **Idempotent handlers with a claim (lease).** Queues may deliver a message twice, even to two
+  workers at once. The first worker marks the row `processing_started_at = now()` in one atomic
+  `UPDATE … WHERE status = 'pending' AND (not started OR started > 3 min ago)`. Only one worker
+  gets the row back. A crashed worker's claim expires after 3 minutes, so the job isn't stuck
+  forever. This matters here because each duplicate would be a second paid AI call.
+- **Retryable vs. final errors (again).** VDA busy or unreachable → release the claim and throw,
+  so the queue retries later. VDA says the photo itself is bad (4xx) → mark failed, done.
+- **Visibility timeout must be longer than the slowest job.** SQS hides a received message for
+  that long. If the job is still running when it expires, the message reappears and another
+  worker starts on it. That's wasteful, and it counts toward the dead-letter limit. 30 s was fine
+  for notifications, but a photo can take ~2 min, so it's now 5 min.
+- **Never trust a file's name or label.** A text file renamed `leak.jpg` is still text. We read
+  the first bytes ("magic numbers": JPEG starts `FF D8 FF`, PNG `89 50 4E 47`).
+- **Private files and `<img>`.** An `<img src>` can't send our login token, so the page fetches
+  the photo with the token, turns it into a temporary `blob:` URL, and frees it
+  (`URL.revokeObjectURL`) when the card goes away. `Cache-Control: private` keeps shared caches
+  (like a CDN) from storing someone's photo.
+- **Hide storage behind one module.** Photos live in Postgres (`bytea`, max 5 MB) for now.
+  Simple, and included in backups. Only `photoStore.js` knows that. Moving to S3 later means
+  changing that one file, not the controllers or the worker.
+- **Tests catch "improvements".** While moving the HTML-entity decoder into a shared file, I
+  "fixed" its order. An existing test failed immediately: the original order was deliberate.
+  When moving code, move it unchanged first and improve it separately.
+
+**Testing.**
+- 11 new integration tests with a fake VDA (replacing `fetch`):
+  - upload rules: 202, 409 for a second photo or a non-pending booking, 403 provider, 404 other
+    customer, 400 non-image
+  - photo access: the customer and the provider only
+  - job outcomes: busy VDA (stays pending, claim released), another worker on it (no AI call),
+    success (result, suggestions, one notification), duplicate delivery (nothing happens),
+    rejected photo (failed, no retry)
+- Backend 256/256, VDA 74/74, lint and types clean.
+- Real run with the dev stack and the real AI: upload answered in 0.05 s, assessment done ~4 s
+  later, Leak repair suggested first, provider notified.
+- In the browser: booked as Maya with a photo, then logged in as Pat and saw the photo and the
+  assessment on the booking card.
+- Later: the AI writes to "you" (the customer) even though the provider reads it. A provider-side
+  prompt would read better.

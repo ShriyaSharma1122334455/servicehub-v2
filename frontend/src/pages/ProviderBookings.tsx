@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { formatCents } from "../lib/catalog";
 import { API_BASE } from "../lib/session";
+import { PhotoAssessment, type BookingAssessment } from "../components/PhotoAssessment";
 
 interface BookingRow {
   id: string;
@@ -29,6 +30,8 @@ interface BookingRow {
   } | null;
   service?: { name: string } | null;
   customer?: { full_name?: string; email?: string } | null;
+  /** Set when the customer attached a photo (null otherwise). */
+  assessment?: BookingAssessment | null;
 }
 
 interface ProviderBookingsProps {
@@ -373,6 +376,10 @@ export const ProviderBookings: React.FC<ProviderBookingsProps> = ({
                       <p className="text-xs text-slate-500 italic bg-slate-50 rounded-lg px-3 py-2">
                         "{booking.notes}"
                       </p>
+                    )}
+
+                    {booking.assessment && (
+                      <PhotoAssessment bookingId={booking.id} assessment={booking.assessment} />
                     )}
 
                     {rowError && (
