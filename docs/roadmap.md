@@ -34,10 +34,13 @@ problem → measurement before → change → measurement after.
       sees the assessment before accepting
 - [x] **Live booking timeline**: *On the way* and *In progress* steps, pushed live (Redis
       pub/sub + Server-Sent Events)
-- [ ] **Book again**
-- [ ] **Job details + price estimate**: per-service details (rooms, connections…) as validated
-      `jsonb`
-- [ ] **Provider week calendar**
+- [x] **Book again** *Done: #25*
+- [x] **Job details + price estimate**: per-service details (rooms, connections…) as validated
+      `jsonb` *Done: #25, with saved addresses*
+- [ ] ~~**Provider week calendar**~~ ✂️ Cut on Dec 19: the Dec 22–23 slot goes to edit profile
+      and the chatbot (with complaint filing) instead
+- [ ] **Edit profile** (moved off Supabase)
+- [ ] **Chatbot on Gemini, with complaint filing** (replaces the support form, removed in #24)
 
 ### Ship
 - [x] **Deployment**: database, Redis, backend, worker, frontend, VDA. *Live Dec 18 on AWS
@@ -62,8 +65,8 @@ problem → measurement before → change → measurement after.
 | Dec 16 | Queue + worker | Done Dec 18 on AWS SQS (#18), 2 days late |
 | Dec 17–18 | VDA in Docker + photo-based quote | Both done Dec 18 (#19, #20, #21) |
 | Dec 19–20 | Live booking timeline | Done Dec 19 (#22) |
-| Dec 21 | Book again + job details / price estimate | |
-| Dec 22–23 | Provider week calendar | ✂️ Cut line: first to drop if behind |
+| Dec 21 | Book again + job details / price estimate | Done Dec 19 (#25), with saved addresses |
+| Dec 22–23 | Edit profile + chatbot with complaint filing | Replaces the calendar (cut) |
 | Dec 24 | Hardening + security pass | |
 | Dec 25 | Buffer | |
 | Dec 26 | Load test re-run + system design doc | |
@@ -73,7 +76,7 @@ problem → measurement before → change → measurement after.
 | Dec 30 | LinkedIn/X posts · final checks | Buffer |
 | Dec 31 | **Submit** | |
 
-**If behind, cut in this order:** calendar → price estimate → book again. Deployment, the
+**If behind, cut in this order:** chatbot → edit profile. Deployment, the
 video and the posts are fixed.
 
 ## Considered and left out (on purpose)

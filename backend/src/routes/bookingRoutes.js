@@ -2,7 +2,7 @@ import express from 'express';
 import multer from 'multer';
 import rateLimit from 'express-rate-limit';
 import {
-  createBooking, listBookings, getBooking,
+  createBooking, estimateBooking, listBookings, getBooking,
   acceptBooking, rejectBooking, completeBooking, cancelBooking, onTheWayBooking, startBooking,
 } from '../controllers/bookingController.js';
 import { uploadBookingPhoto, getBookingPhoto } from '../controllers/bookingPhotoController.js';
@@ -42,6 +42,7 @@ router.get('/',               listBookings);
 router.get('/:id',            getBooking);
 router.get('/:id/photo',      getBookingPhoto);   // customer or provider of the booking
 router.post('/:id/photo',     requireRole('customer'), photoLimiter, acceptPhoto, uploadBookingPhoto);
+router.post('/estimate',      requireRole('customer'), estimateBooking);   // price before booking
 router.post('/',              requireRole('customer'), createBooking);
 router.put('/:id/accept',     requireRole('provider'), acceptBooking);
 router.put('/:id/reject',     requireRole('provider'), rejectBooking);

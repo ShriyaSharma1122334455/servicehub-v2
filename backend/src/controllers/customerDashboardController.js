@@ -43,7 +43,7 @@ export const getCustomerDashboard = async (req, res) => {
                 count(*) FILTER (WHERE ${UPCOMING} AND b.status = 'pending')    AS pending,
                 count(*) FILTER (WHERE b.status = 'completed')                  AS completed,
                 count(*) FILTER (WHERE ${CANCELLED})                            AS cancelled,
-                coalesce(sum(b.price_cents) FILTER (WHERE ${UPCOMING}), 0)      AS scheduled_spend_cents
+                coalesce(sum(coalesce(b.estimate_cents, b.price_cents)) FILTER (WHERE ${UPCOMING}), 0) AS scheduled_spend_cents
            FROM bookings b
           WHERE b.customer_id = $1`,
         [req.user.id],

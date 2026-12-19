@@ -17,12 +17,17 @@ import { formatCents } from "../lib/catalog";
 import { API_BASE } from "../lib/session";
 import { PhotoAssessment, type BookingAssessment } from "../components/PhotoAssessment";
 import { useLiveEvents } from "../lib/liveEvents";
+import { JobDetailsList } from "../components/JobDetailsFields";
+import type { JobDetail } from "../lib/jobDetails";
 
 interface BookingRow {
   id: string;
   status: string;
   scheduled_at: string;
   price_cents: number;
+  /** Worked out from the job details; null on bookings made before them. */
+  estimate_cents?: number | null;
+  job_details?: JobDetail[] | null;
   notes?: string | null;
   address?: {
     line1: string | null;
@@ -366,7 +371,7 @@ export const ProviderBookings: React.FC<ProviderBookingsProps> = ({
                         {booking.service?.name ?? "Service"}
                       </span>
                       <span className="ml-auto font-extrabold text-teal-700">
-                        {formatCents(booking.price_cents)}
+                        {formatCents(booking.estimate_cents ?? booking.price_cents)}
                       </span>
                     </div>
 
@@ -404,6 +409,12 @@ export const ProviderBookings: React.FC<ProviderBookingsProps> = ({
                       <p className="text-xs text-slate-500">
                         📍 {addressText}
                       </p>
+                    )}
+
+                    {booking.job_details && booking.job_details.length > 0 && (
+                      <div className="bg-slate-50 rounded-lg px-3 py-2">
+                        <JobDetailsList details={booking.job_details} />
+                      </div>
                     )}
 
                     {booking.notes && (

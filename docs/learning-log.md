@@ -964,3 +964,68 @@ code costs time: every search turns it up, and it's easy to "fix" something that
   Docker's `npm ci` installs from. Commit both together.
 
 **Testing.** Backend 270/270, both lints clean, frontend build OK, dev API restarted healthy.
+
+## 2026-12-19 — Book again, job details + price estimate, saved addresses (branch `feat/book-again-job-details`)
+
+**Problem.** Every service had one flat price. A 5-bedroom deep clean cost the same as a studio,
+so the price a customer saw meant little, and the provider learned the size of the job only on
+arrival. Customers also typed their address on every booking, and repeating a past job meant
+starting from scratch.
+
+**What changed.**
+- **Questions per service, as data.** `services.job_questions` (`jsonb`) holds 1–3 questions per
+  service. There are two kinds:
+  - **count**, e.g. "Bedrooms": every unit above `included` adds `per_extra_pct` % of the base
+    price
+  - **choice**, e.g. "How bad is it?": each option adds (or takes off) a percentage
+- **One pricing function, on the server** (`src/services/jobEstimate.js`):
+  - base = the provider's price (fixed), or rate × duration (hourly)
+  - estimate = base × (100 % + the adjustments), capped between −50 % and +400 %, rounded to
+    whole dollars
+  - `POST /api/bookings/estimate` calls it for the live preview, and creating a booking calls it
+    again. The browser never sends a price, so it can't send a wrong one.
+- **Snapshots on the booking:** `job_details` stores each answer *with its labels* ("How
+  blocked?" → "Fully blocked"), plus `estimate_cents`. Renaming a question later doesn't change
+  what an old booking says.
+- **Saved addresses on Postgres:** pick a saved one (the default is preselected), or type one and
+  tick "Save". The booking still copies the address in, so deleting a saved address never
+  changes a past booking (`address_id` just becomes NULL).
+- **Book again** loads the past booking and opens the same form, filled in. Answers that no
+  longer fit the service's current questions are dropped instead of blocking the booking.
+
+**Concepts worth remembering.**
+- **`jsonb` vs. tables.** The questions are small, always read together with their service, and
+  change with the catalog, so a `jsonb` column is simpler than a `questions` table plus an
+  `options` table. The trade-off: Postgres can't check the inside of the JSON well. The database
+  only checks it's a list (`jsonb_typeof = 'array'`). The app validates each question with zod,
+  and a test runs every service's questions through that check.
+- **Never trust a price from the client.** The preview and the booking share one function on the
+  server. The test sends `estimate_cents: 100` and checks it's ignored (zod drops unknown keys).
+- **Deduplication with an expression index.** `UNIQUE (user_id, lower(btrim(line1)), …)` makes
+  "88 Halsey St" and " 88 HALSEY ST " the same row. `INSERT … ON CONFLICT` must name the *same
+  expressions* to use it.
+- **Locking a parent row to serialize a check.** "Max 10 addresses" and "the first one becomes
+  the default" are check-then-insert, which races when two bookings arrive at once.
+  `SELECT … FROM users WHERE id = $1 FOR UPDATE` makes one customer's saves take turns, without
+  slowing anyone else down.
+- **Snapshot vs. reference.** A booking keeps both: a copy of the address (what was true then)
+  and `address_id` (a link that may go away). Same for prices and job details.
+
+**Testing.**
+- 13 unit tests for the pricing rules: defaults, per-unit and per-option adjustments, rounding,
+  the cap, bad answers, broken question definitions.
+- 16 integration tests:
+  - every catalog service has valid questions; the database refuses a non-list
+  - estimate preview, unknown answers (400), a service the provider doesn't offer (404),
+    customers only
+  - the booking stores the answers and the server's estimate, and ignores a client price;
+    invalid answers book nothing
+  - addresses: save (first = default), the same address again reuses the row (also enforced by
+    the database), book by saved id, someone else's id refused, can't list or delete others',
+    deleting the default promotes the next one, unticked "Save" saves nothing
+- Backend 296/296, both lints clean, frontend builds.
+- In the browser:
+  - as Maya: Book again → changed the answers (estimate $125 → $250, with a breakdown) → the
+    saved address was preselected → booked, and the tracking page shows the details
+  - booked again at a new address with "Save" ticked → it appears as "Other"
+  - as Pat: the request shows the answers and the estimate

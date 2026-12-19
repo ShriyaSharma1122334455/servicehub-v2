@@ -3,6 +3,9 @@ import { CheckCircle, Calendar, Clock, User, Loader2, ArrowLeft, Home, Truck, Wr
 import { API_BASE, authFetch } from "../lib/session";
 import { useLiveEvents } from "../lib/liveEvents";
 import { BookingTimeline, type TimelineEntry } from "../components/BookingTimeline";
+import { JobDetailsList } from "../components/JobDetailsFields";
+import { BookAgainButton } from "../components/BookAgainButton";
+import type { JobDetail } from "../lib/jobDetails";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -15,7 +18,11 @@ interface BookingDetail {
   service?: { name: string; base_price?: number } | null;
   provider?: { business_name: string } | null;
   timeline?: TimelineEntry[] | null;
+  job_details?: JobDetail[] | null;
 }
+
+// Finished bookings can be booked again with one tap.
+const FINISHED = ["completed", "cancelled", "declined"];
 
 interface BookingConfirmationProps {
   bookingId: string;
@@ -202,6 +209,13 @@ export const BookingConfirmation: React.FC<BookingConfirmationProps> = ({
             </div>
           </div>
 
+          {booking.job_details && booking.job_details.length > 0 && (
+            <div className="px-5 py-4">
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Job details</p>
+              <JobDetailsList details={booking.job_details} />
+            </div>
+          )}
+
           <div className="flex items-center justify-between px-5 py-4 bg-slate-50">
             <p className="text-sm font-bold text-slate-700">Estimated Total</p>
             <p className="text-lg font-extrabold text-teal-700">${booking.total_price}</p>
@@ -212,6 +226,15 @@ export const BookingConfirmation: React.FC<BookingConfirmationProps> = ({
         <p className="text-center text-xs text-slate-400">
           Booking ID: <span className="font-mono">{booking.id}</span>
         </p>
+
+        {FINISHED.includes(booking.status) && (
+          <div className="flex justify-center">
+            <BookAgainButton
+              bookingId={booking.id}
+              onBooked={(id) => onNavigate(`/booking-confirmation/${id}`)}
+            />
+          </div>
+        )}
 
         {/* Actions */}
         <div className="flex gap-3">

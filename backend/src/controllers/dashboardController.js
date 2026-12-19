@@ -35,7 +35,7 @@ const ROW_SELECT = `
          lower(b.scheduled_period)                                         AS scheduled_at,
          to_char(lower(b.scheduled_period) AT TIME ZONE $2, 'YYYY-MM-DD')  AS scheduled_date,
          to_char(lower(b.scheduled_period) AT TIME ZONE $2, 'HH24:MI')     AS scheduled_time,
-         b.price_cents / 100.0::float8                                     AS total_price,
+         coalesce(b.estimate_cents, b.price_cents) / 100.0::float8         AS total_price,
          s.name                                                            AS service_name,
          cu.full_name                                                      AS customer_name
     FROM bookings b
@@ -83,7 +83,7 @@ export const getProviderDashboard = async (req, res) => {
                 count(*) FILTER (WHERE status IN ${ACTIVE})                      AS confirmed,
                 count(*) FILTER (WHERE status = 'completed')                     AS completed,
                 count(*) FILTER (WHERE status IN ('cancelled', 'declined'))      AS cancelled,
-                coalesce(sum(price_cents) FILTER (WHERE status = 'completed'), 0) AS earnings_cents
+                coalesce(sum(coalesce(estimate_cents, price_cents)) FILTER (WHERE status = 'completed'), 0) AS earnings_cents
            FROM bookings WHERE provider_id = $1`,
         [req.user.id],
       ),
