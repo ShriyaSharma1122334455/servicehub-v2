@@ -9,9 +9,12 @@ import {
   Loader2,
   AlertCircle,
   Camera,
+  ClipboardList,
 } from "lucide-react";
 import { readDamagePrefill, clearDamagePrefill } from "../lib/damagePrefill";
 import { API_BASE, authFetch } from "../lib/session";
+import { JobDetailsFields } from "./JobDetailsFields";
+import { dollars, keepValidAnswers, type JobAnswers, type Quote } from "../lib/jobDetails";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -33,6 +36,32 @@ interface Slot {
   label: string;
 }
 
+interface SavedAddress {
+  id: string;
+  label: string;
+  line1: string;
+  line2: string | null;
+  city: string;
+  state: string;
+  postal_code: string;
+  is_default: boolean;
+}
+
+/** What "Book again" fills in from a past booking. */
+export interface BookingPrefill {
+  address?: { line1: string; line2?: string | null; city: string; state: string; postal_code: string } | null;
+  notes?: string | null;
+  answers?: JobAnswers;
+}
+
+const sameAddress = (a: SavedAddress, b: NonNullable<BookingPrefill["address"]>) =>
+  a.line1.trim().toLowerCase() === b.line1.trim().toLowerCase() &&
+  (a.line2 ?? "").trim().toLowerCase() === (b.line2 ?? "").trim().toLowerCase() &&
+  a.city.trim().toLowerCase() === b.city.trim().toLowerCase() &&
+  a.state === b.state && a.postal_code === b.postal_code;
+
+const NEW_ADDRESS = "new";
+
 interface BookingModalProps {
   /** Provider's internal DB id (uuid) */
   providerId: string;
@@ -43,6 +72,8 @@ interface BookingModalProps {
   token: string;
   onClose: () => void;
   onSuccess: (bookingId: string) => void;
+  /** Book again: the past booking's address, notes and job details. */
+  prefill?: BookingPrefill;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -100,6 +131,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   token,
   onClose,
   onSuccess,
+  prefill,
 }) => {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -114,12 +146,22 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState<Slot | null>(null);
 
-  // Address + notes
-  const [addressStreet, setAddressStreet] = useState("");
-  const [addressCity, setAddressCity] = useState("");
-  const [addressState, setAddressState] = useState("");
-  const [addressZip, setAddressZip] = useState("");
-  const [notes, setNotes] = useState("");
+  // Job details and the estimate (worked out by the server from the answers)
+  const [answers, setAnswers] = useState<JobAnswers>({});
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
+  const [answerErrors, setAnswerErrors] = useState<Record<string, string>>({});
+  const prefillApplied = useRef(false);
+
+  // Address: a saved one, or a new one typed in (and saved if ticked)
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
+  const [addressChoice, setAddressChoice] = useState<string>(NEW_ADDRESS);
+  const [saveAddress, setSaveAddress] = useState(true);
+  const [addressStreet, setAddressStreet] = useState(prefill?.address?.line1 ?? "");
+  const [addressCity, setAddressCity] = useState(prefill?.address?.city ?? "");
+  const [addressState, setAddressState] = useState(prefill?.address?.state ?? "");
+  const [addressZip, setAddressZip] = useState(prefill?.address?.postal_code ?? "");
+  const [notes, setNotes] = useState(prefill?.notes ?? "");
   // Optional photo of the problem: the provider gets an AI assessment of it.
   const [photo, setPhoto] = useState<File | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
@@ -139,12 +181,79 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   }, [error]);
 
+  // ── Saved addresses: pick the one this job was at before, else the default ──
   useEffect(() => {
+    let cancelled = false;
+    authFetch(`${API_BASE}/api/addresses`)
+      .then((r) => r.json())
+      .then((json) => {
+        if (cancelled || !Array.isArray(json.data)) return;
+        const list = json.data as SavedAddress[];
+        setSavedAddresses(list);
+        const before = prefill?.address;
+        const match = before ? list.find((a) => sameAddress(a, before)) : undefined;
+        if (match) setAddressChoice(match.id);
+        else if (!before && list.length) setAddressChoice((list.find((a) => a.is_default) ?? list[0]).id);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+    // Once per opening: the prefill doesn't change while the modal is open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function removeSavedAddress(id: string) {
+    const res = await authFetch(`${API_BASE}/api/addresses/${id}`, { method: "DELETE" }).catch(() => null);
+    if (!res?.ok) return;
+    setSavedAddresses((list) => list.filter((a) => a.id !== id));
+    if (addressChoice === id) setAddressChoice(NEW_ADDRESS);
+  }
+
+  // ── The estimate: asked again (briefly debounced) whenever an answer changes ──
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const res = await authFetch(`${API_BASE}/api/bookings/estimate`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ provider_id: providerId, service_id: serviceId, job_details: answers }),
+          signal: controller.signal,
+        });
+        const json = await res.json();
+        if (res.ok && json.success) {
+          const q = json.data as Quote;
+          // Book again: the first answer of the questions brings in the past
+          // booking's answers that still fit them; that change asks again.
+          if (!prefillApplied.current) {
+            prefillApplied.current = true;
+            const kept = keepValidAnswers(q.questions, prefill?.answers ?? {});
+            if (Object.keys(kept).length) { setAnswers(kept); return; }
+          }
+          setQuote(q);
+          setQuoteError(null);
+          setAnswerErrors({});
+        } else if (res.status === 400 && Array.isArray(json.details)) {
+          const errs: Record<string, string> = {};
+          for (const d of json.details as { field: string; message: string }[]) errs[d.field] = d.message;
+          setAnswerErrors(errs);
+        } else {
+          setQuoteError(json.error || "Couldn't work out the price.");
+        }
+      } catch {
+        if (!controller.signal.aborted) setQuoteError("Couldn't work out the price. Check your connection.");
+      }
+    }, 250);
+    return () => { clearTimeout(timer); controller.abort(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [providerId, serviceId, answers]);
+
+  useEffect(() => {
+    if (prefill?.notes) return;   // Book again keeps the past booking's notes
     const p = readDamagePrefill();
     if (!p?.job_description) return;
     if (p.service_id != null && p.service_id !== serviceId) return;
     setNotes(p.job_description);
-  }, [serviceId, providerId]);
+  }, [serviceId, providerId, prefill?.notes]);
 
   // ── Fetch slots when date changes ──────────────────────────────────────────
   useEffect(() => {
@@ -229,29 +338,35 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       scheduledAtIso = scheduledAt.toISOString();
     }
 
+    const usingSaved = addressChoice !== NEW_ADDRESS;
     const body: Record<string, unknown> = {
       provider_id: providerId,
       service_id: serviceId,
       scheduled_at: scheduledAtIso,
       notes: notes.trim() || undefined,
-      address_street: addressStreet.trim() || undefined,
-      address_city: addressCity.trim() || undefined,
-      address_state: addressState.trim() || undefined,
-      address_zip: addressZip.trim() || undefined,
+      job_details: answers,
+      ...(usingSaved
+        ? { address_id: addressChoice }
+        : {
+            address_street: addressStreet.trim(),
+            address_city: addressCity.trim(),
+            address_state: addressState.trim().toUpperCase(),
+            address_zip: addressZip.trim(),
+            save_address: saveAddress,
+            address_label: savedAddresses.length ? "Other" : "Home",
+          }),
     };
 
     try {
-      const res = await fetch(`${API_BASE}/api/bookings`, {
+      const res = await authFetch(`${API_BASE}/api/bookings`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        setError(json.error || "Failed to create booking. Please try again.");
+        const firstDetail = Array.isArray(json.details) ? json.details[0]?.message : null;
+        setError(firstDetail ? `${json.error} ${firstDetail}` : json.error || "Failed to create booking. Please try again.");
         return;
       }
       clearDamagePrefill();
@@ -286,8 +401,14 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const isPastDate = (d: Date) => d < today;
   const weeks = buildCalendar(calYear, calMonth);
 
+  const addressReady =
+    addressChoice !== NEW_ADDRESS ||
+    (!!addressStreet.trim() && !!addressCity.trim() &&
+      /^[A-Za-z]{2}$/.test(addressState.trim()) && /^[0-9]{5}(-[0-9]{4})?$/.test(addressZip.trim()));
+  const answersReady = Object.keys(answerErrors).length === 0;
+
   const canBook =
-    !!selectedDate && !!selectedSlot && !submitting;
+    !!selectedDate && !!selectedSlot && addressReady && answersReady && !quoteError && !submitting;
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
@@ -314,6 +435,32 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         </div>
 
         <div className="px-6 py-5 space-y-6">
+
+          {/* ── Job details + estimate ─────────────────────────────────────── */}
+          {quoteError ? (
+            <div role="alert" className="flex items-start gap-2 bg-red-50 border border-red-200 text-red-700 rounded-xl px-4 py-3 text-sm">
+              <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />
+              <span>{quoteError}</span>
+            </div>
+          ) : quote && quote.questions.length > 0 && (
+            <section>
+              <div className="flex items-center gap-2 mb-3">
+                <ClipboardList size={16} className="text-teal-600" />
+                <span className="text-sm font-bold text-slate-700 uppercase tracking-wide">
+                  About the job
+                </span>
+                <span className="ml-auto text-sm font-bold text-teal-700" aria-live="polite">
+                  Estimate {dollars(quote.estimate_cents)}
+                </span>
+              </div>
+              <JobDetailsFields
+                questions={quote.questions}
+                answers={answers}
+                onChange={setAnswers}
+                errors={answerErrors}
+              />
+            </section>
+          )}
 
           {/* ── Step 1: Date Picker ────────────────────────────────────────── */}
           <section>
@@ -442,10 +589,61 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 <span className="text-sm font-bold text-slate-700 uppercase tracking-wide">
                   Service Address
                 </span>
-                <span className="text-xs text-slate-400">(optional)</span>
               </div>
 
               <div className="space-y-3">
+                {savedAddresses.length > 0 && (
+                  <div className="space-y-2" role="radiogroup" aria-label="Service address">
+                    {savedAddresses.map((a) => (
+                      <label
+                        key={a.id}
+                        className={`flex items-start gap-3 px-4 py-2.5 rounded-xl border cursor-pointer text-sm transition ${
+                          addressChoice === a.id ? "border-teal-500 bg-teal-50/60" : "border-slate-200 hover:border-teal-300"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="address"
+                          className="mt-1 accent-teal-600"
+                          checked={addressChoice === a.id}
+                          onChange={() => setAddressChoice(a.id)}
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="block font-semibold text-slate-800">
+                            {a.label}{a.is_default && <span className="ml-2 text-[10px] font-bold uppercase text-teal-700">Default</span>}
+                          </span>
+                          <span className="block text-xs text-slate-500 truncate">
+                            {a.line1}{a.line2 ? `, ${a.line2}` : ""}, {a.city}, {a.state} {a.postal_code}
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => { e.preventDefault(); removeSavedAddress(a.id); }}
+                          className="text-xs text-slate-400 hover:text-red-600"
+                          aria-label={`Remove saved address ${a.label}`}
+                        >
+                          Remove
+                        </button>
+                      </label>
+                    ))}
+                    <label
+                      className={`flex items-center gap-3 px-4 py-2.5 rounded-xl border cursor-pointer text-sm transition ${
+                        addressChoice === NEW_ADDRESS ? "border-teal-500 bg-teal-50/60" : "border-slate-200 hover:border-teal-300"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="address"
+                        className="accent-teal-600"
+                        checked={addressChoice === NEW_ADDRESS}
+                        onChange={() => setAddressChoice(NEW_ADDRESS)}
+                      />
+                      <span className="font-semibold text-slate-800">A different address</span>
+                    </label>
+                  </div>
+                )}
+
+                {addressChoice === NEW_ADDRESS && (<>
                 <input
                   type="text"
                   placeholder="Street address"
@@ -463,7 +661,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   />
                   <input
                     type="text"
-                    placeholder="State"
+                    placeholder="State (NJ)"
+                    maxLength={2}
                     value={addressState}
                     onChange={(e) => setAddressState(e.target.value)}
                     className="px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400 transition"
@@ -476,6 +675,16 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     className="px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400 transition"
                   />
                 </div>
+                <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="accent-teal-600"
+                    checked={saveAddress}
+                    onChange={(e) => setSaveAddress(e.target.checked)}
+                  />
+                  Save this address for next time
+                </label>
+                </>)}
 
                 {/* Notes */}
                 <textarea
@@ -567,10 +776,39 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 <span>Time</span>
                 <span className="font-semibold text-slate-900">{selectedSlot.label}</span>
               </div>
-              <div className="flex justify-between text-slate-600 pt-1 border-t border-slate-200 mt-1">
-                <span className="font-bold">Estimated Price</span>
-                <span className="font-bold text-teal-700">${servicePrice}</span>
-              </div>
+              {quote ? (
+                <>
+                  <div className="flex justify-between text-slate-600 pt-1 border-t border-slate-200 mt-1">
+                    <span>
+                      Base price
+                      {quote.price_unit === "hourly" && (
+                        <span className="text-xs text-slate-400">
+                          {" "}({dollars(quote.price_cents)}/hr × {quote.duration_minutes / 60} hr)
+                        </span>
+                      )}
+                    </span>
+                    <span className="font-semibold text-slate-900">{dollars(quote.base_cents)}</span>
+                  </div>
+                  {quote.lines.map((l) => (
+                    <div key={l.label} className="flex justify-between text-slate-600">
+                      <span>{l.label}</span>
+                      <span className="font-semibold text-slate-900">
+                        {l.cents < 0 ? `−${dollars(-l.cents)}` : `+${dollars(l.cents)}`}
+                      </span>
+                    </div>
+                  ))}
+                  <div className="flex justify-between text-slate-600 pt-1 border-t border-slate-200 mt-1">
+                    <span className="font-bold">Estimated price</span>
+                    <span className="font-bold text-teal-700">{dollars(quote.estimate_cents)}</span>
+                  </div>
+                  <p className="text-[11px] text-slate-400">The provider confirms the final price on site.</p>
+                </>
+              ) : (
+                <div className="flex justify-between text-slate-600 pt-1 border-t border-slate-200 mt-1">
+                  <span className="font-bold">Estimated Price</span>
+                  <span className="font-bold text-teal-700">${servicePrice}</span>
+                </div>
+              )}
             </div>
           )}
 
@@ -580,6 +818,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               {!selectedDate
                 ? "Pick a date to see available time slots."
                 : "Pick a time slot to confirm your booking."}
+            </p>
+          )}
+          {selectedDate && selectedSlot && !addressReady && (
+            <p className="text-xs text-slate-500 -mt-1">
+              Enter the street, city, 2-letter state and ZIP where the job will happen.
             </p>
           )}
 

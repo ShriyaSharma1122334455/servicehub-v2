@@ -7,6 +7,7 @@ import { StatusBadge } from "../components/StatusBadge";
 import type { BookingStatus } from "../components/StatusBadge";
 import { API_BASE } from "../lib/session";
 import { useLiveEvents } from "../lib/liveEvents";
+import { BookAgainButton } from "../components/BookAgainButton";
 
 
 const EMPTY_STATS: CustomerStats = {
@@ -83,6 +84,7 @@ export const CustomerDashboard: FC<CustomerDashboardProps> = ({
   const [retryKey, setRetryKey]               = useState(0);
   const [warnHours, setWarnHours]             = useState("48");
   const [toReview, setToReview]               = useState<BookingItem[]>([]);
+  const [recentDone, setRecentDone]           = useState<BookingItem[]>([]);
 
   // Stats — fetched on mount and explicit retry only
   useEffect(() => {
@@ -145,7 +147,16 @@ export const CustomerDashboard: FC<CustomerDashboardProps> = ({
       .then((r) => r.json())
       .then((json) => {
         if (Array.isArray(json.bookings)) {
-          setToReview((json.bookings as BookingItem[]).filter((b) => !b.reviewed));
+          const done = json.bookings as BookingItem[];
+          setToReview(done.filter((b) => !b.reviewed));
+          // One per provider and service, newest first: the jobs worth repeating.
+          const seen = new Set<string>();
+          setRecentDone(done.filter((b) => {
+            const k = `${b.providerId}|${b.serviceName}`;
+            if (seen.has(k)) return false;
+            seen.add(k);
+            return true;
+          }));
         }
       })
       .catch(() => {});
@@ -236,6 +247,34 @@ export const CustomerDashboard: FC<CustomerDashboardProps> = ({
                   >
                     Leave a review
                   </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* ── Book again ───────────────────────────────────────────────────────── */}
+        {recentDone.length > 0 && (
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+            <h2 className="text-lg font-bold text-slate-900">Book again</h2>
+            <p className="text-sm text-slate-500 mt-0.5 mb-4">
+              Same provider, same address and job details. Just pick a new time.
+            </p>
+            <ul className="divide-y divide-slate-50">
+              {recentDone.slice(0, 3).map((b) => (
+                <li key={b.id} className="py-3 flex items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-slate-900 text-sm truncate">
+                      {b.serviceName ?? "Service"}
+                    </p>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {b.providerName ?? "Provider"} · last on {formatDate(b.date)}
+                    </p>
+                  </div>
+                  <BookAgainButton
+                    bookingId={b.id}
+                    onBooked={(id) => onNavigate(`/booking-confirmation/${id}`)}
+                  />
                 </li>
               ))}
             </ul>

@@ -3,6 +3,39 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#25] Book again, job details + price estimate, saved addresses — 2026-12-19
+- **Job details:** each service now asks 1–3 short questions in the booking form (bedrooms and
+  bathrooms for cleaning, number of outlets, how bad the leak is…).
+  - The questions are stored per service as `jsonb` (`services.job_questions`, migration 0011),
+    with how each answer changes the price.
+  - The answers are copied onto the booking (`bookings.job_details`), so the provider sees them
+    and later catalog edits never change a past booking.
+- **Price estimate:** worked out on the server from the provider's price and the answers.
+  - New endpoint `POST /api/bookings/estimate` gives the questions and the estimate; the form
+    shows it live, with a breakdown ("Drains to clear: 2 extra +$100").
+  - Creating a booking runs the same function, so the preview and the booking always agree. A
+    price sent by the browser is ignored.
+  - Stored as `bookings.estimate_cents`; booking pages and dashboard totals use it.
+- **Saved addresses** (moved off Supabase onto Postgres):
+  - The booking form lists the customer's saved addresses, with the default picked.
+  - A typed address can be saved ("Save this address for next time"); the first one becomes the
+    default. Saving the same address twice keeps one row (a unique index on the normalized
+    address).
+  - `GET /api/addresses` and `DELETE /api/addresses/:id`. Past bookings keep their own copy.
+- **Book again:** on the customer dashboard and on finished bookings' tracking pages. It opens
+  the booking form for the same provider and service with the address, notes and job details
+  filled in. Only the time is left to pick, and the price is the provider's current one.
+- **Checked:** backend 296/296 (29 new tests), both lints clean, frontend builds; booked again,
+  changed answers, saved a new address, and saw the details as the provider, in the browser.
+
+## [#24] Remove ID verification, the support form and password reset — 2026-12-19
+- Removed the ID verification feature (the `ai-services/` Python service, its backend routes and
+  the `/verify` page), the support/complaint form and the password reset page.
+- **Why:** storing ID photos and selfies is a privacy risk for a public demo; the background
+  check scraped a government site; face matching was a paid AWS call; and none of it was needed
+  for the grant. Complaints move into the chatbot (planned).
+- Kept: the "Verified" badges (filled from the database) and the `complaints` table.
+
 ## [#23] Cleanup: remove dead files and packages — 2026-12-19
 - **Removed files nothing used:**
   - backend seed scripts for MongoDB and Supabase (the database is seeded by `db/seeds/*.sql`

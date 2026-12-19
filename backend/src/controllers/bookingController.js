@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { query, withTransaction } from '../config/database.js';
 import { checkSlotBookable } from '../services/availability.js';
 import { parsePagination } from '../utils/pagination.js';
+import { parseQuestions, estimateJob } from '../services/jobEstimate.js';
 
 const BOOKING_STATUSES = ['pending', 'confirmed', 'on_the_way', 'in_progress', 'completed', 'cancelled', 'declined'];
 // For messages people read ("already on the way", not "already on_the_way").
@@ -18,7 +19,9 @@ const BOOKING_SELECT = `
          lower(b.scheduled_period)                  AS scheduled_at,
          upper(b.scheduled_period)                  AS ends_at,
          b.price_cents, b.price_unit,
-         b.price_cents / 100.0::float8              AS total_price,
+         -- the estimate from the job details; older bookings only have the base price
+         coalesce(b.estimate_cents, b.price_cents) / 100.0::float8 AS total_price,
+         b.estimate_cents, b.job_details,
          b.customer_notes, b.customer_notes         AS notes,
          b.cancellation_reason,
          json_build_object(
@@ -77,7 +80,112 @@ const createSchema = z.object({
   address_state:  z.string().trim().length(2).transform((s) => s.toUpperCase())
                     .refine((s) => /^[A-Z]{2}$/.test(s), 'State must be a 2-letter code').optional(),
   address_zip:    z.string().trim().regex(/^[0-9]{5}(-[0-9]{4})?$/, 'ZIP must look like 07102').optional(),
+  // A saved address of this customer, instead of typing one.
+  address_id:     z.string().regex(UUID_RE, 'address_id must be a valid id').optional(),
+  // Save the typed address for next time.
+  save_address:   z.boolean().optional(),
+  address_label:  z.string().trim().min(1).max(50).optional(),
+  // Answers to the service's questions; checked against them in jobEstimate.js.
+  job_details:    z.record(z.string().max(40), z.union([z.number(), z.string().max(40)])).optional(),
 });
+
+const estimateSchema = z.object({
+  provider_id: createSchema.shape.provider_id,
+  service_id:  createSchema.shape.service_id,
+  job_details: createSchema.shape.job_details,
+});
+
+// At most this many saved addresses per customer.
+const MAX_SAVED_ADDRESSES = 10;
+
+// The provider's active offer for a catalog service, with the service's questions.
+async function loadOffer(db, providerId, serviceId) {
+  const { rows } = await db.query(
+    `SELECT ps.id, ps.price_cents, ps.duration_minutes, s.price_unit, s.job_questions, p.time_zone
+       FROM provider_services ps
+       JOIN services s  ON s.id = ps.service_id AND s.is_active
+       JOIN providers p ON p.user_id = ps.provider_id AND p.is_active
+      WHERE ps.provider_id = $1 AND ps.service_id = $2 AND ps.is_active`,
+    [providerId, serviceId],
+  );
+  if (!rows[0]) return null;
+  return { ...rows[0], questions: parseQuestions(rows[0].job_questions) };
+}
+
+const NO_OFFER = 'This provider does not offer that service.';
+
+const detailsError = (res, errors) => res.status(400).json({
+  success: false, error: 'Please check the job details.', details: errors,
+});
+
+// ── POST /api/bookings/estimate ───────────────────────────────────────────
+// Body: { provider_id, service_id, job_details? }
+// The questions for this service and the price for these answers, so the
+// booking form can show the estimate before booking. The same function prices
+// the booking itself, so the two always agree.
+export const estimateBooking = async (req, res) => {
+  const parsed = estimateSchema.safeParse(req.body);
+  if (!parsed.success) return validationError(res, parsed.error);
+  const input = parsed.data;
+  try {
+    const offer = await loadOffer({ query }, input.provider_id, input.service_id);
+    if (!offer) return res.status(404).json({ success: false, error: NO_OFFER });
+
+    const result = estimateJob(offer, offer.questions, input.job_details);
+    if (!result.ok) return detailsError(res, result.errors);
+
+    return res.json({
+      success: true,
+      data: {
+        questions:        offer.questions,
+        price_cents:      offer.price_cents,
+        price_unit:       offer.price_unit,
+        duration_minutes: offer.duration_minutes,
+        base_cents:       result.base_cents,
+        estimate_cents:   result.estimate_cents,
+        lines:            result.lines,
+        details:          result.details,
+      },
+    });
+  } catch (err) {
+    console.error('estimateBooking error:', err);
+    return res.status(500).json({ success: false, error: 'Failed to work out the estimate' });
+  }
+};
+
+// Saves the typed address for the customer, or finds the same one already
+// saved (the addresses_user_dedupe index, 0011). The first one becomes the
+// default. Returns the address id, or null when the customer is at the limit.
+// The user row lock makes two bookings at once take turns here, so the count
+// and the "is there a default yet" check can't race.
+async function saveAddress(client, userId, address, label) {
+  await client.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [userId]);
+  const { rows: existing } = await client.query(
+    `SELECT id FROM addresses
+      WHERE user_id = $1 AND lower(btrim(line1)) = lower(btrim($2))
+        AND lower(coalesce(btrim(line2), '')) = lower(coalesce(btrim($3), ''))
+        AND lower(btrim(city)) = lower(btrim($4)) AND state = $5 AND postal_code = $6`,
+    [userId, address.line1, address.line2, address.city, address.state, address.postal_code],
+  );
+  if (existing[0]) return existing[0].id;
+
+  const { rows: counted } = await client.query(
+    'SELECT count(*)::int AS n FROM addresses WHERE user_id = $1', [userId],
+  );
+  if (counted[0].n >= MAX_SAVED_ADDRESSES) return null;
+
+  const { rows } = await client.query(
+    `INSERT INTO addresses (user_id, label, line1, line2, city, state, postal_code, is_default)
+     VALUES ($1, $2, $3, $4, $5, $6, $7,
+             NOT EXISTS (SELECT 1 FROM addresses WHERE user_id = $1 AND is_default))
+     ON CONFLICT (user_id, lower(btrim(line1)), lower(coalesce(btrim(line2), '')),
+                  lower(btrim(city)), state, postal_code)
+     DO UPDATE SET updated_at = now()
+     RETURNING id`,
+    [userId, label ?? 'Home', address.line1, address.line2, address.city, address.state, address.postal_code],
+  );
+  return rows[0].id;
+}
 
 const reasonSchema = z.object({ reason: z.string().trim().min(1).max(500).optional() });
 
@@ -89,8 +197,9 @@ const validationError = (res, error) => res.status(400).json({
 
 // ── POST /api/bookings ────────────────────────────────────────────────────
 // Body: { provider_id, service_id (catalog id), scheduled_at (ISO), notes?,
-//         address_street?, address_city?, address_state?, address_zip? }
-// Without a full address in the body, the customer's default address is used.
+//         address_street?, address_city?, address_state?, address_zip?,
+//         address_id? | save_address?, address_label?, job_details? }
+// Without an address_id or a full address, the customer's default address is used.
 export const createBooking = async (req, res) => {
   const parsed = createSchema.safeParse(req.body);
   if (!parsed.success) return validationError(res, parsed.error);
@@ -98,17 +207,13 @@ export const createBooking = async (req, res) => {
 
   try {
     const result = await withTransaction(async (client) => {
-      // 1. The provider's active offer for this catalog service.
-      const { rows: offers } = await client.query(
-        `SELECT ps.id, ps.price_cents, ps.duration_minutes, s.price_unit, p.time_zone
-           FROM provider_services ps
-           JOIN services s  ON s.id = ps.service_id AND s.is_active
-           JOIN providers p ON p.user_id = ps.provider_id AND p.is_active
-          WHERE ps.provider_id = $1 AND ps.service_id = $2 AND ps.is_active`,
-        [input.provider_id, input.service_id],
-      );
-      const offer = offers[0];
-      if (!offer) return { status: 404, error: 'This provider does not offer that service.' };
+      // 1. The provider's active offer for this catalog service, and the
+      //    estimate from the customer's answers (worked out here, never sent
+      //    by the client).
+      const offer = await loadOffer(client, input.provider_id, input.service_id);
+      if (!offer) return { status: 404, error: NO_OFFER };
+      const job = estimateJob(offer, offer.questions, input.job_details);
+      if (!job.ok) return { status: 400, error: 'Please check the job details.', details: job.errors };
 
       // 2. Inside working hours, not during time off, far enough ahead.
       const slot = await checkSlotBookable(client, {
@@ -119,17 +224,31 @@ export const createBooking = async (req, res) => {
       });
       if (!slot.ok) return { status: 409, error: slot.reason, code: 'SLOT_UNAVAILABLE' };
 
-      // 3. Where the job happens: the address in the request, or the default one.
+      // 3. Where the job happens: a saved address, the typed one (saved too
+      //    if asked), or the customer's default address.
       let address;
-      if (input.address_street && input.address_city && input.address_state && input.address_zip) {
+      let addressSaved = false;
+      const ADDRESS_COLUMNS = 'id, line1, line2, city, state, postal_code, latitude, longitude';
+      if (input.address_id) {
+        const { rows } = await client.query(
+          `SELECT ${ADDRESS_COLUMNS} FROM addresses WHERE id = $1 AND user_id = $2`,
+          [input.address_id, req.user.id],
+        );
+        address = rows[0];
+        // Someone else's address id looks the same as a missing one.
+        if (!address) return { status: 400, error: 'That saved address was not found.' };
+      } else if (input.address_street && input.address_city && input.address_state && input.address_zip) {
         address = {
           id: null, line1: input.address_street, line2: null, city: input.address_city,
           state: input.address_state, postal_code: input.address_zip, latitude: null, longitude: null,
         };
+        if (input.save_address) {
+          address.id = await saveAddress(client, req.user.id, address, input.address_label);
+          addressSaved = address.id !== null;
+        }
       } else {
         const { rows } = await client.query(
-          `SELECT id, line1, line2, city, state, postal_code, latitude, longitude
-             FROM addresses WHERE user_id = $1 AND is_default`,
+          `SELECT ${ADDRESS_COLUMNS} FROM addresses WHERE user_id = $1 AND is_default`,
           [req.user.id],
         );
         address = rows[0];
@@ -143,27 +262,30 @@ export const createBooking = async (req, res) => {
                                price_cents, price_unit,
                                address_line1, address_line2, address_city, address_state,
                                address_postal_code, address_latitude, address_longitude, address_id,
-                               customer_notes)
+                               customer_notes, job_details, estimate_cents)
          VALUES ($1, $2, $3,
                  tstzrange($4::timestamptz, $4::timestamptz + make_interval(mins => $5), '[)'),
-                 $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+                 $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
          RETURNING id`,
         [req.user.id, input.provider_id, offer.id, input.scheduled_at, offer.duration_minutes,
          offer.price_cents, offer.price_unit,
          address.line1, address.line2, address.city, address.state, address.postal_code,
-         address.latitude, address.longitude, address.id, input.notes ?? null],
+         address.latitude, address.longitude, address.id, input.notes ?? null,
+         JSON.stringify(job.details), job.estimate_cents],
       );
       const bookingId = created[0].id;
       // No outbox insert here: database triggers record the booking event and
       // queue 'booking.status_changed' in this same transaction (0003, 0007).
 
-      return { status: 201, booking: await fetchBooking(bookingId, client) };
+      return { status: 201, booking: await fetchBooking(bookingId, client), addressSaved };
     }, { actorId: req.user.id });
 
     if (result.error) {
-      return res.status(result.status).json({ success: false, error: result.error, code: result.code });
+      return res.status(result.status).json({
+        success: false, error: result.error, code: result.code, details: result.details,
+      });
     }
-    return res.status(201).json({ success: true, data: result.booking });
+    return res.status(201).json({ success: true, data: result.booking, address_saved: result.addressSaved });
   } catch (err) {
     // The no-double-booking exclusion constraint: another booking won the race.
     if (err.code === '23P01') {
