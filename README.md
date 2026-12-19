@@ -2,7 +2,7 @@
 
 ### _The AI-First Home Services Marketplace_
 
-> Connecting verified professionals with homeowners — powered by computer vision, identity AI, and intelligent automation.
+> Connecting verified professionals with homeowners — powered by computer vision, and intelligent automation.
 
 > **🚧 v2 rebuild in progress (Dec 2026).** This repository is a production-grade rebuild of the original capstone project: a new PostgreSQL schema, our own authentication, Docker, and load testing. See [Project status](#project-status) for what works today. Built with support from a **GitHub Microgrant**.
 
@@ -46,12 +46,12 @@ The home services industry in the US is a **$600B+ market** with a trust problem
 
 | Problem                 | ServiceHub Solution                                                                   |
 | ----------------------- | ------------------------------------------------------------------------------------- |
-| Unverified providers    | AI-powered multi-step verification — ID OCR, face matching, NSOPW background check    |
+| Unverified providers    | Multi-step verification — ID OCR, face matching, NSOPW background check               |
 | No damage assessment    | Computer vision damage analysis — upload a photo, get a service recommendation        |
 | Fragmented experience   | End-to-end platform — browse, book, review in one place                               |
 | No mutual trust         | Both providers AND customers go through identity verification                         |
-| Manual booking          | Online booking from the provider's real availability — double bookings are impossible   |
-| No intelligent guidance | AI chatbot that answers with the user's own role and bookings as context               |
+| Manual booking          | Online booking from the provider's real availability — double bookings are impossible |
+| No intelligent guidance | AI chatbot that answers with the user's own role and bookings as context              |
 
 ---
 
@@ -61,45 +61,37 @@ Built by a team of 5 engineers at NJIT for the Computer Science Capstone Program
 
 The original version (Spring 2026) was built by this team. The **v2 rebuild** in this repository (Oct 2026 onward) is led by **Shriya**: database redesign, authentication, Docker, load testing, and moving every feature off Supabase onto PostgreSQL.
 
-| Name         | Role                     | What They Own                                                                     |
-| ------------ | ------------------------ | --------------------------------------------------------------------------------- |
-| **Shriya**   | Product Owner            | Authentication flows, user and provider profiles, dashboard UI, responsive design |
-| **Akash**    | Backend Engineer         | Booking system, REST APIs, email notifications, service catalog                   |
-| **Deep**     | Full Stack + QA Engineer | Reviews, complaints, FAQ chatbot (RAG pipeline + AnythingLLM + Ollama)            |
-| **Jaysheel** | Full Stack AI Engineer   | Visual damage assessment, computer vision integration                             |
-| **Pruthvi**  | AI Engineer              | Identity verification pipeline — ID OCR, face matching, NSOPW background check    |
-
 ---
 
 ## Project status
 
 What works on the rebuilt stack today, and what is being moved over.
 
-| Area | Status |
-|---|---|
-| Database: 21-table PostgreSQL schema, migrations, seed data | ✅ Done |
-| Docker: Postgres + Redis + backend, production image | ✅ Done |
-| Authentication: register, login, refresh, logout (own JWT + sessions) | ✅ Done |
-| Frontend login, registration and session restore on the new auth | ✅ Done |
-| Catalog & search: categories, services, providers by service (API + pages) | ✅ Done |
-| Availability from working hours, time off and existing bookings | ✅ Done |
-| Booking a slot (no double booking, even under concurrent requests) | ✅ Done |
-| Booking status: accept, decline, complete, cancel (API + provider screen) | ✅ Done |
-| Customer & provider dashboards | ✅ Done |
-| Load testing: k6 + nginx load balancer, failover | ✅ Done ([results](loadtest/RESULTS.md)) |
-| Redis: rate limits shared by all instances, catalog cache (app keeps working if Redis is down) | ✅ Done |
-| CI: lint, tests (real Postgres + Redis), frontend build, VDA tests on every PR | ✅ Done |
-| Reviews: rate a completed visit, rating on the provider profile, provider replies shown | ✅ Done |
-| Search: typo-tolerant (full-text + trigram), filters, sorting, "next available" on cards and profiles | ✅ Done |
-| Deployment kit: production rehearsal, AWS setup (EC2 + S3 + CloudFront), backups, [guide](docs/deploy-aws.md) | ✅ Done |
-| Live on AWS: https://dapg4srre2igy.cloudfront.net | ✅ Done |
-| Background jobs: outbox → Amazon SQS (with dead-letter queue) → worker; in-app notifications (bell icon) | ✅ Done |
-| Provider profiles and offers management | 🔜 After reviews |
-| AI photo assessment (VDA service in Docker, Gemini API; suggests bookable services) | ✅ Done |
-| Photo on a booking, assessed in the background for the provider | ✅ Done |
-| Live booking timeline: on the way / in progress steps, pushed to open pages (Redis pub/sub + Server-Sent Events) | ✅ Done |
-| Book again, job details, calendar | 🔜 Planned ([roadmap](docs/roadmap.md)) |
-| Identity verification, complaints, chatbot, profile editing, password reset, payments | ⏸️ Switched off for now (API returns 501, UI hidden) |
+| Area                                                                                                             | Status                                               |
+| ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| Database: 21-table PostgreSQL schema, migrations, seed data                                                      | ✅ Done                                              |
+| Docker: Postgres + Redis + backend, production image                                                             | ✅ Done                                              |
+| Authentication: register, login, refresh, logout (own JWT + sessions)                                            | ✅ Done                                              |
+| Frontend login, registration and session restore on the new auth                                                 | ✅ Done                                              |
+| Catalog & search: categories, services, providers by service (API + pages)                                       | ✅ Done                                              |
+| Availability from working hours, time off and existing bookings                                                  | ✅ Done                                              |
+| Booking a slot (no double booking, even under concurrent requests)                                               | ✅ Done                                              |
+| Booking status: accept, decline, complete, cancel (API + provider screen)                                        | ✅ Done                                              |
+| Customer & provider dashboards                                                                                   | ✅ Done                                              |
+| Load testing: k6 + nginx load balancer, failover                                                                 | ✅ Done ([results](loadtest/RESULTS.md))             |
+| Redis: rate limits shared by all instances, catalog cache (app keeps working if Redis is down)                   | ✅ Done                                              |
+| CI: lint, tests (real Postgres + Redis), frontend build, VDA tests on every PR                                   | ✅ Done                                              |
+| Reviews: rate a completed visit, rating on the provider profile, provider replies shown                          | ✅ Done                                              |
+| Search: typo-tolerant (full-text + trigram), filters, sorting, "next available" on cards and profiles            | ✅ Done                                              |
+| Deployment kit: production rehearsal, AWS setup (EC2 + S3 + CloudFront), backups, [guide](docs/deploy-aws.md)    | ✅ Done                                              |
+| Live on AWS: https://dapg4srre2igy.cloudfront.net                                                                | ✅ Done                                              |
+| Background jobs: outbox → Amazon SQS (with dead-letter queue) → worker; in-app notifications (bell icon)         | ✅ Done                                              |
+| Provider profiles and offers management                                                                          | 🔜 After reviews                                     |
+| AI photo assessment (VDA service in Docker, Gemini API; suggests bookable services)                              | ✅ Done                                              |
+| Photo on a booking, assessed in the background for the provider                                                  | ✅ Done                                              |
+| Live booking timeline: on the way / in progress steps, pushed to open pages (Redis pub/sub + Server-Sent Events) | ✅ Done                                              |
+| Book again, job details, calendar                                                                                | 🔜 Planned ([roadmap](docs/roadmap.md))              |
+| Identity verification, complaints, chatbot, profile editing                                                      | ⏸️ Switched off for now (API returns 501, UI hidden) |
 
 Features still on the original Supabase code are switched off: their API answers `501 Not Available` and the UI hides them (switches in [`frontend/src/lib/features.ts`](frontend/src/lib/features.ts)). The single-provider profile and reviews are moved over next. The full plan and timeline to the grant deadline is in [`docs/roadmap.md`](docs/roadmap.md).
 
@@ -132,14 +124,13 @@ Features still on the original Supabase code are switched off: their API answers
                     └──────────────────────────────┘
 
      Express API ──► Visual Damage Assessment (Python · FastAPI · Gemini vision)
-     Express API ──► Identity verification service (Python · FastAPI)
 ```
 
 ### Design decisions
 
 **The database enforces the business rules**, so a bug in the API can't corrupt data:
 
-- **No double booking:** a PostgreSQL *exclusion constraint* rejects overlapping bookings for the same provider, even under concurrent requests.
+- **No double booking:** a PostgreSQL _exclusion constraint_ rejects overlapping bookings for the same provider, even under concurrent requests.
 - **Valid offers only:** composite foreign keys stop a provider from offering a service outside their own trades.
 - **Booking history:** a trigger checks every status change (pending → confirmed → completed …) and writes it to an append-only `booking_events` log.
 - **Correct ratings under load:** review triggers update rating totals atomically.
@@ -164,11 +155,11 @@ The full design and the reasoning behind each table are in [`backend/docs/schema
 
 k6 load test of the catalog and search API, 200 concurrent users, on one laptop (Ryzen 5 5625U), each API instance limited to 1 CPU:
 
-| Setup | Sustained req/s | p95 latency | Failed requests |
-|---|---|---|---|
-| 1 instance | 1,205 | 220 ms | 0 |
-| 3 instances | **1,982** | **253 ms** | **0** |
-| 3 → 2 instances (one killed mid-test) | 1,884 | 239 ms | **0 of 307,645** |
+| Setup                                 | Sustained req/s | p95 latency | Failed requests  |
+| ------------------------------------- | --------------- | ----------- | ---------------- |
+| 1 instance                            | 1,205           | 220 ms      | 0                |
+| 3 instances                           | **1,982**       | **253 ms**  | **0**            |
+| 3 → 2 instances (one killed mid-test) | 1,884           | 239 ms      | **0 of 307,645** |
 
 With 3 instances, PostgreSQL became the bottleneck. Method, raw data and analysis are in [`loadtest/RESULTS.md`](loadtest/RESULTS.md).
 
@@ -176,20 +167,20 @@ With 3 instances, PostgreSQL became the bottleneck. Method, raw data and analysi
 
 ## 5. Tech Stack
 
-| Layer | Technology | Why |
-|---|---|---|
-| Frontend | React + TypeScript (Vite), Tailwind | Type-safe components, fast dev server |
-| Backend | Node.js 24 + Express | Non-blocking I/O for many concurrent requests |
-| Database | **PostgreSQL 18** (`pg`) | Relational data, strong constraints, exclusion constraints, `uuidv7()` |
-| Migrations | Plain SQL + own runner (`npm run db:migrate`) | Schema in git, checksums, one transaction per file |
-| Auth | Own JWT (`jose`) + sessions, argon2id (`@node-rs/argon2`) | No vendor lock-in; full control over security |
-| Validation | zod | Strict input schemas |
-| AI services | Python + FastAPI | Damage assessment (Gemini Flash-Lite via Gemini API), identity verification |
-| Chatbot | Groq (Llama 3) / Ollama | Fast responses with the user's own data as context |
-| Containers | Docker, Docker Compose | One command to run everything locally |
-| Load balancing | nginx | Spreads traffic, retries on failure |
-| Load testing | k6 | Scripted, repeatable performance tests with thresholds |
-| Testing | Jest + Supertest, SQL constraint tests | Unit and real-database integration tests |
+| Layer          | Technology                                                | Why                                                                    |
+| -------------- | --------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Frontend       | React + TypeScript (Vite), Tailwind                       | Type-safe components, fast dev server                                  |
+| Backend        | Node.js 24 + Express                                      | Non-blocking I/O for many concurrent requests                          |
+| Database       | **PostgreSQL 18** (`pg`)                                  | Relational data, strong constraints, exclusion constraints, `uuidv7()` |
+| Migrations     | Plain SQL + own runner (`npm run db:migrate`)             | Schema in git, checksums, one transaction per file                     |
+| Auth           | Own JWT (`jose`) + sessions, argon2id (`@node-rs/argon2`) | No vendor lock-in; full control over security                          |
+| Validation     | zod                                                       | Strict input schemas                                                   |
+| AI services    | Python + FastAPI                                          | Damage assessment (Gemini Flash-Lite via Gemini API)                   |
+| Chatbot        | Groq (Llama 3) / Ollama                                   | Fast responses with the user's own data as context                     |
+| Containers     | Docker, Docker Compose                                    | One command to run everything locally                                  |
+| Load balancing | nginx                                                     | Spreads traffic, retries on failure                                    |
+| Load testing   | k6                                                        | Scripted, repeatable performance tests with thresholds                 |
+| Testing        | Jest + Supertest, SQL constraint tests                    | Unit and real-database integration tests                               |
 
 ---
 
@@ -266,14 +257,14 @@ See [`loadtest/README.md`](loadtest/README.md).
 
 ### Documentation
 
-| Doc | What's in it |
-|---|---|
-| [`backend/docs/schema-design.md`](backend/docs/schema-design.md) | Every table, column and design decision |
-| [`backend/db/README.md`](backend/db/README.md) | Migrations, seeds, dev accounts, conventions |
-| [`loadtest/RESULTS.md`](loadtest/RESULTS.md) | Load-test method and results |
-| [`docs/roadmap.md`](docs/roadmap.md) | Pending work and timeline to the Dec 31 deadline |
-| [`CHANGELOG.md`](CHANGELOG.md) | Short list of changes, one entry per pull request |
-| [`docs/learning-log.md`](docs/learning-log.md) | What was built, why, and what was learned |
+| Doc                                                              | What's in it                                      |
+| ---------------------------------------------------------------- | ------------------------------------------------- |
+| [`backend/docs/schema-design.md`](backend/docs/schema-design.md) | Every table, column and design decision           |
+| [`backend/db/README.md`](backend/db/README.md)                   | Migrations, seeds, dev accounts, conventions      |
+| [`loadtest/RESULTS.md`](loadtest/RESULTS.md)                     | Load-test method and results                      |
+| [`docs/roadmap.md`](docs/roadmap.md)                             | Pending work and timeline to the Dec 31 deadline  |
+| [`CHANGELOG.md`](CHANGELOG.md)                                   | Short list of changes, one entry per pull request |
+| [`docs/learning-log.md`](docs/learning-log.md)                   | What was built, why, and what was learned         |
 
 ---
 
@@ -287,19 +278,10 @@ People who own or rent homes and need occasional or regular professional service
 **Secondary — Independent Service Professionals**
 Licensed and independent plumbers, electricians, cleaners, and pest control specialists who want to build a credible online presence and get more customers without depending on word of mouth alone.
 
-### The Competitive Landscape
-
-| Platform       | Verification             | AI Features                | Mutual Trust  | End-to-End      |
-| -------------- | ------------------------ | -------------------------- | ------------- | --------------- |
-| Thumbtack      | ❌ Self-reported         | ❌                         | ❌            | ❌              |
-| TaskRabbit     | ⚠️ Basic background      | ❌                         | ❌            | ⚠️              |
-| Angi           | ⚠️ License check         | ❌                         | ❌            | ⚠️              |
-| **ServiceHub** | ✅ AI-powered multi-step | ✅ Damage assess + chatbot | ✅ Both sides | ✅ Full journey |
-
 ### What Makes ServiceHub Stand Out
 
 **1. AI is not a feature — it is the foundation**
-Every other platform treats AI as a nice-to-have. We built the trust layer entirely on AI. Verification, damage assessment, and intelligent guidance are not add-ons. They are how the platform works.
+Every other platform treats AI as a nice-to-have. We built the trust layer entirely on AI. Verified Damage assessment, and intelligent guidance are not add-ons. They are how the platform works.
 
 **2. Mutual verification**
 We verify both sides. Not just providers. A homeowner on ServiceHub has also confirmed their identity — which means providers know they're dealing with a real, accountable person. No other mainstream platform does this.

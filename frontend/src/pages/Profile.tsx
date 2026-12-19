@@ -19,7 +19,6 @@ import {
   type VerificationStatusType,
 } from "../components/VerificationBadge";
 import { API_BASE, refreshSession } from "../lib/session";
-import { VerificationDetailsModal } from "../components/VerificationDetailsModal";
 import { features } from "../lib/features";
 import { formatNextAvailable } from "../lib/catalog";
 
@@ -90,7 +89,6 @@ export const Profile: React.FC<ProfileProps> = ({
   const [reviewSubmitting, setReviewSubmitting] = useState(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [reviewSuccess, setReviewSuccess] = useState(false);
-  const [showVerificationModal, setShowVerificationModal] = useState(false);
   const [providerServices, setProviderServices] = useState<ProviderService[]>(
     [],
   );
@@ -526,7 +524,6 @@ export const Profile: React.FC<ProfileProps> = ({
                         (data as BackendUser).verificationStatus ||
                         "unverified") as VerificationStatusType
                     }
-                    onClick={features.verification ? () => setShowVerificationModal(true) : undefined}
                   />
                 </div>
               </div>
@@ -1010,41 +1007,16 @@ export const Profile: React.FC<ProfileProps> = ({
                         {formatNextAvailable(nextAvailable)}
                       </p>
                       <p className="text-xs text-slate-500 mt-1">
-                        Shown in your time zone. Pick an exact time when you book.
+                        Shown in your time zone. Pick an exact time when you
+                        book.
                       </p>
                     </div>
                   )}
                 </div>
               )}
-
-              {profileId === "me" && features.verification &&
-                ["unverified", "pending"].includes(
-                  ((data as BackendProvider).verificationStatus ||
-                    (data as BackendUser).verificationStatus ||
-                    "unverified") as string,
-                ) && (
-                  <button
-                    onClick={() => onNavigate("/verify")}
-                    className="w-full py-3 bg-teal-600 text-white rounded-2xl font-bold text-sm flex items-center justify-center gap-2 hover:bg-teal-700 transition-colors"
-                  >
-                    <Shield className="h-4 w-4" />
-                    {((data as BackendProvider).verificationStatus ||
-                      (data as BackendUser).verificationStatus) === "pending"
-                      ? "Complete Verification"
-                      : "Verify Your Identity"}
-                  </button>
-                )}
             </div>
           </div>
         </div>
-
-        {features.verification && (
-          <VerificationDetailsModal
-            userId={data.id || profileId}
-            isOpen={showVerificationModal}
-            onClose={() => setShowVerificationModal(false)}
-          />
-        )}
       </div>
     </div>
   );

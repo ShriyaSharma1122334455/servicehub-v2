@@ -5,12 +5,6 @@
 export const features = {
   /** AI chat assistant (bottom-right bubble). */
   chatbot: false,
-  /** Support / complaints form in the navbar. */
-  support: false,
-  /** ID + selfie verification flow (/verify) and the verification details modal. */
-  verification: false,
   /** Editing your own profile (/profile/edit). */
   editProfile: false,
-  /** "Forgot password?" and /reset-password. */
-  passwordReset: false,
 } as const;
