@@ -80,7 +80,7 @@ What works on the rebuilt stack today, and what is being moved over.
 | Customer & provider dashboards                                                                                   | ✅ Done                                              |
 | Load testing: k6 + nginx load balancer, failover                                                                 | ✅ Done ([results](loadtest/RESULTS.md))             |
 | Redis: rate limits shared by all instances, catalog cache (app keeps working if Redis is down)                   | ✅ Done                                              |
-| CI: lint, tests (real Postgres + Redis), frontend build, VDA tests on every PR                                   | ✅ Done                                              |
+| CI on every PR: lint, tests (Postgres, Redis, SQS), builds, Docker images, dependency audit, secret scan        | ✅ Done                                              |
 | Reviews: rate a completed visit, rating on the provider profile, provider replies shown                          | ✅ Done                                              |
 | Search: typo-tolerant (full-text + trigram), filters, sorting, "next available" on cards and profiles            | ✅ Done                                              |
 | Deployment kit: production rehearsal, AWS setup (EC2 + S3 + CloudFront), backups, [guide](docs/deploy-aws.md)    | ✅ Done                                              |

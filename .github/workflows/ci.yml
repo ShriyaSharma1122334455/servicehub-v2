@@ -2,10 +2,18 @@ name: CI
 
 # Runs on every pull request and on pushes to main. A PR should only be merged
 # when every job here is green.
+#
+#   backend   lint, dependency audit, migrations + seed, all tests (Postgres,
+#             Redis and an SQS stand-in, like compose.yaml)
+#   frontend  lint, dependency audit, type-check + production build
+#   vda       the Python photo-assessment service's tests
+#   docker    the production images build; nginx and compose configs are valid
+#   secrets   no API keys or passwords anywhere in the git history
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:          # "Run workflow" button in the Actions tab
 
 # A newer push to the same branch cancels the run that's still going.
 concurrency:
@@ -16,13 +24,13 @@ permissions:
   contents: read
 
 jobs:
-  # ── Backend: lint + all tests against real Postgres and Redis ─────────────
+  # ── Backend ───────────────────────────────────────────────────────────────
   backend:
     name: Backend (lint + tests)
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
-    # Throwaway databases for this run only, the same versions as compose.yaml.
+    # Throwaway services for this run only, the same versions as compose.yaml.
     services:
       postgres:
         image: postgres:18
@@ -40,22 +48,29 @@ jobs:
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 3s --health-retries 10
+      # ElasticMQ speaks the SQS API, so the queue tests run without AWS.
+      # The tests create their own queues.
+      sqs:
+        image: softwaremill/elasticmq-native:1.6.14
+        ports: ["9324:9324"]
 
     env:
       NODE_ENV: test
       DATABASE_URL: postgres://servicehub:ci_password@localhost:5432/servicehub_ci
       TEST_REDIS_URL: redis://localhost:6379
-      # Not a real secret: only signs tokens inside this test run.
+      TEST_SQS_ENDPOINT: http://localhost:9324
+      # Not real secrets: they only exist inside this test run.
       JWT_SECRET: ci-only-test-secret-not-used-anywhere-else-0123456789
+      VDA_SERVICE_API_KEY: ci-only-vda-token
 
     defaults:
       run:
         working-directory: backend
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24          # same as backend/Dockerfile
           cache: npm
@@ -64,13 +79,18 @@ jobs:
       - run: npm ci
       - run: npm run lint
 
-      # Apply every migration and load the dev seed: the integration tests
-      # check exact numbers from it.
+      # Known high-severity vulnerabilities in what ships to production fail the
+      # build. Dev-only tools (jest, eslint) are left to Dependabot.
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      # Applies every migration to an empty database, then loads the dev seed:
+      # a broken migration fails here, and the tests check numbers from the seed.
       - run: npm run db:reset
 
       - run: npm test
 
-  # ── Frontend: lint + type-check + production build ────────────────────────
+  # ── Frontend ──────────────────────────────────────────────────────────────
   frontend:
     name: Frontend (lint + build)
     runs-on: ubuntu-latest
@@ -81,9 +101,9 @@ jobs:
         working-directory: frontend
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -91,9 +111,11 @@ jobs:
 
       - run: npm ci
       - run: npm run lint
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
       - run: npm run build          # tsc -b (type-check) + vite build
         env:
-          VITE_API_BASE_URL: http://localhost:3000
+          VITE_API_BASE_URL: ""     # as in production: the API on the same address
 
   # ── Visual damage assessment service (Python) ─────────────────────────────
   vda:
@@ -106,14 +128,91 @@ jobs:
         working-directory: visual-damage-assessment
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: "3.13"    # same as visual-damage-assessment/Dockerfile
           cache: pip
-          cache-dependency-path: visual-damage-assessment/requirements.txt
+          cache-dependency-path: visual-damage-assessment/requirements*.txt
 
-      - run: pip install -r requirements.txt
+      # requirements-dev.txt = the app's requirements + pytest.
+      - run: pip install -r requirements-dev.txt
       # The tests set their own fake keys (tests/conftest.py); no secrets needed.
       - run: pytest tests/ -q
+
+  # ── Docker images and configs ─────────────────────────────────────────────
+  # The images deploy.sh builds on the server. A broken Dockerfile or nginx
+  # config would otherwise only show up halfway through a deploy.
+  docker:
+    name: Docker images + configs
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build the API image (also used by the worker)
+        uses: docker/build-push-action@v7
+        with:
+          context: backend
+          target: production
+          push: false
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+
+      - name: Build the VDA image
+        uses: docker/build-push-action@v7
+        with:
+          context: visual-damage-assessment
+          push: false
+          cache-from: type=gha,scope=vda
+          cache-to: type=gha,mode=max,scope=vda
+
+      - name: Build the website image (nginx + the built React app)
+        uses: docker/build-push-action@v7
+        with:
+          context: frontend
+          target: production
+          push: false
+          load: true                # kept locally for the nginx check below
+          tags: servicehub-web:ci
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
+
+      # The image's entrypoint fills in the config template, then `nginx -t`
+      # checks it (including the security headers include).
+      - name: Check the nginx config
+        run: docker run --rm -e API_UPSTREAM=http://127.0.0.1:3000 servicehub-web:ci nginx -t
+
+      # Dummy values for the required variables: this only checks the files.
+      - name: Check the Compose files
+        env:
+          JWT_SECRET: ci
+          POSTGRES_PASSWORD: ci
+          SITE_URL: https://example.cloudfront.net
+          VDA_SERVICE_API_KEY: ci
+        run: |
+          # compose.yaml reads these (never committed); empty ones are enough here.
+          touch backend/.env visual-damage-assessment/.env
+          docker compose -f compose.yaml config --quiet
+          docker compose -f deploy/aws/compose.yaml config --quiet
+
+  # ── Secret scan ───────────────────────────────────────────────────────────
+  # Gitleaks looks through every commit for things that look like keys and
+  # passwords. Known false positives (test placeholders) are listed, one by
+  # one, in .gitleaksignore, so a new leak anywhere still fails.
+  secrets:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0            # the whole history, not just the last commit
+      - name: Scan the git history
+        run: >-
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1
+          git /repo --redact --no-banner -v

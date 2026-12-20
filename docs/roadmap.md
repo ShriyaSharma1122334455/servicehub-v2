@@ -19,7 +19,8 @@ problem → measurement before → change → measurement after.
       CORS allowlist, error pages *Done: #28*
 - [x] **Cleanup**: hide or remove the features still on Supabase (chatbot, complaints, ID
       verification, reminders, password reset, test routes); delete `update-readme.yml`
-- [x] **CI**: GitHub Actions running lint and tests on every PR
+- [x] **CI**: GitHub Actions running lint and tests on every PR. *Fixed and switched back on
+      Dec 19 (#29): SQS tests, Docker images, dependency audit, secret scan, Dependabot*
 
 ### Core flow
 - [x] **Reviews**: rate a completed booking; the rating shows on the provider. *Done: #14*

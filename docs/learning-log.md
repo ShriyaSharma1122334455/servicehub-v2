@@ -1185,3 +1185,49 @@ malicious page trying to call our API or inject a script, and a bug that blanks 
 - Backend 331/331, both lints clean, `nginx -t` OK.
 - Production build in `npm run preview` with the CSP: home, 404 page, signed in as Maya,
   booked a drain cleaning (201, key saved), no "Refused to…" errors.
+
+## 2026-12-19 — CI fixed and switched back on (branch `fix/ci`)
+
+**Problem.** The CI workflow existed but was switched off on GitHub, and about a dozen PRs had
+merged since it last ran. When I read it against today's code, it had a guaranteed failure (the
+Python job never installed `pytest`) and big blind spots: queue tests skipped, Docker images never
+built, nothing checking dependencies or secrets.
+
+**What changed.**
+- Fixed the workflow and added three checks: Docker images and configs, a dependency audit, and
+  a secret scan of the whole history.
+- Dependabot for dependency updates.
+- Fixed the vulnerable dependencies the audit found.
+
+**Concepts worth remembering.**
+- **CI vs CD.** CI (continuous integration) checks every change *before* it merges: it builds,
+  lints and tests. CD (continuous delivery/deployment) ships merged changes. Docker isn't CD:
+  it's packaging. Our CD is still manual (`./deploy.sh` on the server). CI is what stops a broken
+  change from ever reaching that step.
+- **Skipped tests look like passing tests.** The queue tests skip themselves without
+  `TEST_SQS_ENDPOINT`. CI said green while never running them. CI now starts an SQS stand-in
+  (ElasticMQ) as a service container, so they really run. Lesson: read the test count, not just
+  the color.
+- **Service containers.** `services:` in a GitHub Actions job starts throwaway Postgres, Redis
+  and ElasticMQ next to the job, with health checks, gone when the job ends. The same idea as
+  `compose.yaml`, so tests run against the real thing, not mocks.
+- **Test what you deploy.** The Docker job builds the same images `deploy.sh` builds. It runs
+  `nginx -t` inside the website image and validates both Compose files, so a typo in a
+  Dockerfile or config fails the PR instead of the deploy.
+- **Secrets in git history are forever.** Deleting a key from a file doesn't remove it from
+  history: anyone who clones the repo can read every old commit. The only real fix is to
+  **revoke the key** at the service that issued it; rewriting history doesn't help once it has
+  been pushed or forked. Gitleaks found one real-looking key this way (a teammate's Resend key
+  from April). The ignore list names exact findings (commit:file:rule:line), so a new leak
+  anywhere still fails.
+- **Dependency audits.** `npm audit --omit=dev --audit-level=high` checks what ships to
+  production against known vulnerabilities (DoS bugs in body-parser and compression, SSRF in
+  ip-address). Dev tools like jest aren't deployed, so they don't fail the build; Dependabot
+  keeps them updated with grouped weekly PRs that CI checks first.
+- **Pin versions in CI** (Node 24, Python 3.13, Postgres 18, gitleaks 8.30.1) to match
+  production. "Latest" means a release you never tried can break a PR that changed nothing.
+
+**Testing.**
+- Locally: backend 331/331 after the dependency updates, frontend builds, gitleaks clean with
+  the ignore list, both Compose files valid in a clean checkout (no `.env` files).
+- Then the workflow itself on this PR, on GitHub.
