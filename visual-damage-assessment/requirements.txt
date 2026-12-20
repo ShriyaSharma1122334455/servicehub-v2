@@ -8,7 +8,7 @@ python-multipart==0.0.22  # multipart/form-data parsing for UploadFile
 slowapi==0.1.9            # rate limiting
 
 # AI / vision (Gemini API: Gemma 4 multimodal)
-google-genai==1.73.1
+google-genai==3.11.1
 httpx==0.28.1             # timeout errors from the Gemini client
 
 # Images
