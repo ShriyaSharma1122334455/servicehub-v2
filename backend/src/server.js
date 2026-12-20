@@ -15,6 +15,7 @@ import categoryRoutes from './routes/categoryRoutes.js';
 import serviceRoutes from './routes/serviceRoutes.js';
 import profileRoutes from './routes/profileRoutes.js';
 import providerRoutes from './routes/providerRoutes.js';
+import providerSetupRoutes from './routes/providerSetupRoutes.js';
 import bookingRoutes from './routes/bookingRoutes.js';
 import reviewRoutes from './routes/reviewRoutes.js';
 import authRoutes from './routes/authRoutes.js';
@@ -161,6 +162,7 @@ app.use('/api/auth',         authRoutes);
 app.use('/api/categories',   categoryRoutes);
 app.use('/api/users',        profileRoutes);
 app.use('/api/services',     serviceRoutes);
+app.use('/api/providers/me', providerSetupRoutes);   // before /api/providers/:id
 app.use('/api/providers',    providerRoutes);
 app.use('/api/bookings',     bookingRoutes);
 app.use('/api/dashboard',    dashboardRoutes);

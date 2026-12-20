@@ -1231,3 +1231,55 @@ built, nothing checking dependencies or secrets.
 - Locally: backend 331/331 after the dependency updates, frontend builds, gitleaks clean with
   the ignore list, both Compose files valid in a clean checkout (no `.env` files).
 - Then the workflow itself on this PR, on GitHub.
+
+## 2026-12-20 — Provider self-serve: "My business" (branch `feat/provider-self-serve`)
+
+**Problem.** A marketplace has two sides, and ours only worked for one. Customers could do
+everything, but a provider who signed up had no way to say what they sell, for how much, or
+when they work. Those rows existed only in the seed data, so a real new provider could never be
+booked. In a demo you'd never notice; a reviewer signing up as a provider would.
+
+**What changed.** Five endpoints under `/api/providers/me` and a "My business" page (services and
+prices, weekly hours, time off), plus a setup checklist on the dashboard.
+
+**Concepts worth remembering.**
+- **Soft delete when history points at a row.** Bookings reference `provider_services`, so an
+  offer is never deleted, just switched off (`is_active = false`). Search and booking already
+  filter on `is_active`. Deleting would either fail (foreign key) or rewrite history.
+- **Replace-the-set in one transaction.** Saving hours deletes the week and inserts the new
+  ranges together. No diffing of "which range changed": either the whole new week is saved or
+  nothing is. The database's exclusion constraint (`EXCLUDE USING gist … timerange WITH &&`)
+  guarantees ranges never overlap, even if the API check had a bug. The API also checks first,
+  for a friendly message per day.
+- **Two locks that take turns.** "Add time off" checks for bookings in that period, then
+  inserts. A booking made between those two steps would slip through. So time off takes
+  `SELECT … FOR UPDATE` on the provider's row, and creating a booking takes `FOR SHARE` on the
+  same row. Bookings don't block each other (share locks are compatible), but time off waits
+  for bookings in progress, and they wait for it.
+- **Refuse, don't silently break promises.** Time off over a confirmed booking would leave a
+  customer waiting for someone who never comes. The API refuses (409) and lists the bookings;
+  the provider declines or cancels them first, which notifies the customer.
+- **Cache invalidation is part of the write.** Search and provider lists are cached in Redis
+  for 30-60 s. Every provider change calls `invalidate('catalog:')` and `invalidate('search:')`,
+  so a new offer shows up on the next search, not a minute later. A test warms the cache first
+  to prove it.
+- **Time zones on the client.** A provider in New York may set time off from a laptop in another
+  zone. `<input type="date">` gives a wall-clock date; the page turns it into a real instant in
+  the *provider's* zone with `Intl.DateTimeFormat` (two passes, so it's right across a daylight
+  saving change), not the browser's.
+- **Show "why", not just "no".** The checklist ("turn on a service and set its price", "set
+  the hours you work") turns an invisible failure (nobody books you) into a to-do list.
+
+**Testing.**
+- 14 integration tests that follow a brand-new provider:
+  - sign up; not bookable and not listed
+  - bad prices, durations and fields refused; adding an offer lists them at once
+  - a service in a new trade adds the trade
+  - bad hours refused; saving hours → bookable with free slots
+  - a customer books; time off over it refused, elsewhere saved and hiding slots; overlapping
+    time off refused
+  - only their own time off can be removed; an offer turned off hides it and stops bookings
+  - an empty week → not bookable; customers and visitors are refused
+- Backend 345/345, both lints clean, frontend builds.
+- In the browser as Pat: started offering pipe installation at $240/hour; the overlap message
+  on Monday; time off on Dec 21 refused, naming his 9:00 leak repair; Dec 22 saved.
