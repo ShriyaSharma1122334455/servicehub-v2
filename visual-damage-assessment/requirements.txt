@@ -2,18 +2,18 @@
 # fewer packages to patch). Test tools live in requirements-dev.txt.
 
 # Web framework and server
-fastapi==0.129.2
-uvicorn==0.41.0
-python-multipart==0.0.22  # multipart/form-data parsing for UploadFile
-slowapi==0.1.9            # rate limiting
+fastapi==0.168.1
+uvicorn==0.58.0
+python-multipart==0.0.34  # multipart/form-data parsing for UploadFile
+slowapi==0.1.10            # rate limiting
 
 # AI / vision (Gemini API: Gemma 4 multimodal)
 google-genai==1.73.1
-httpx==0.28.1             # timeout errors from the Gemini client
+httpx==0.29.0             # timeout errors from the Gemini client
 
 # Images
 Pillow==12.1.1
 python-magic==0.4.27      # checks the real file type (needs libmagic)
 
 # Config
-python-dotenv==1.2.1
+python-dotenv==1.2.4
