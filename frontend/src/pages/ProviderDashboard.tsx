@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FC } from "reac
 import { Calendar, Loader2, AlertCircle, ChevronLeft, ChevronRight } from "lucide-react";
 import type { User, Provider } from "../../types";
 import { UserRole } from "../../types";
-import { API_BASE } from "../lib/session";
+import { API_BASE, authFetch } from "../lib/session";
 
 
 interface DashboardStats {
@@ -823,14 +823,49 @@ export const ProviderDashboard: FC<ProviderDashboardProps> = ({
           </>
         )}
 
-        <div className="rounded-2xl border border-dashed border-teal-200 bg-teal-50/40 p-6">
-          <h2 className="font-bold text-teal-900 text-sm">More dashboard tools</h2>
-          <p className="text-teal-800/90 text-xs mt-1 leading-relaxed">
-            Earnings reports, availability editing, and messaging will layer in here as they
-            ship. Booking stats and your calendar above are live today.
-          </p>
-        </div>
+        <BusinessSetupCard onNavigate={onNavigate} />
       </div>
+    </div>
+  );
+};
+
+// Until a provider has a service on and working hours, customers can't book
+// them. This card says what's missing and links to "My business".
+const BusinessSetupCard: FC<{ onNavigate: (path: string) => void }> = ({ onNavigate }) => {
+  const [checklist, setChecklist] = useState<{ has_active_service: boolean; has_hours: boolean; bookable: boolean } | null>(null);
+  useEffect(() => {
+    authFetch(`${API_BASE}/api/providers/me/setup`)
+      .then((r) => r.json())
+      .then((j) => { if (j.success) setChecklist(j.data.checklist); })
+      .catch(() => {});
+  }, []);
+  if (!checklist) return null;
+  if (checklist.bookable) {
+    return (
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-bold text-slate-900 text-sm">Your services and hours</h2>
+          <p className="text-slate-500 text-xs mt-0.5">Change prices, turn services on or off, set hours or block time off.</p>
+        </div>
+        <button type="button" onClick={() => onNavigate("/my-business")} className="px-4 py-2 rounded-xl bg-slate-900 text-white text-sm font-bold hover:bg-slate-800">
+          Manage my business
+        </button>
+      </div>
+    );
+  }
+  const missing = [
+    !checklist.has_active_service && "turn on a service and set its price",
+    !checklist.has_hours && "set the hours you work",
+  ].filter(Boolean).join(" and ");
+  return (
+    <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 className="font-bold text-amber-900 text-sm">Customers can't book you yet</h2>
+        <p className="text-amber-800 text-xs mt-0.5">To appear in search and get bookings, {missing}.</p>
+      </div>
+      <button type="button" onClick={() => onNavigate("/my-business")} className="px-4 py-2 rounded-xl bg-amber-600 text-white text-sm font-bold hover:bg-amber-700">
+        Finish setting up
+      </button>
     </div>
   );
 };

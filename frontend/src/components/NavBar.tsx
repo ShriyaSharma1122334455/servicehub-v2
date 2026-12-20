@@ -10,6 +10,13 @@ interface NavbarProps {
   currentPath: string;
 }
 
+// A provider's pages: the day's jobs, all bookings, and what they sell and when.
+const PROVIDER_LINKS = [
+  { path: "/dashboard", label: "Dashboard" },
+  { path: "/my-bookings", label: "Bookings" },
+  { path: "/my-business", label: "My business" },
+];
+
 export const Navbar: React.FC<NavbarProps> = ({
   user,
   onLogout,
@@ -73,6 +80,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                   >
                     Browse Services
                   </span>
+                </>
+              ) : user?.role === UserRole.PROVIDER ? (
+                <>
+                  {PROVIDER_LINKS.map((l) => (
+                    <span key={l.path} onClick={() => onNavigate(l.path)} className={navItemClass(l.path)}>
+                      {l.label}
+                    </span>
+                  ))}
                 </>
               ) : (
                 <span
@@ -178,6 +193,19 @@ export const Navbar: React.FC<NavbarProps> = ({
                   Browse Services
                 </div>
               </>
+            ) : user?.role === UserRole.PROVIDER ? (
+              PROVIDER_LINKS.map((l) => (
+                <div
+                  key={l.path}
+                  className="block px-4 py-3 rounded-2xl text-base font-semibold text-slate-700 hover:bg-slate-50"
+                  onClick={() => {
+                    onNavigate(l.path);
+                    setIsOpen(false);
+                  }}
+                >
+                  {l.label}
+                </div>
+              ))
             ) : (
               <div
                 className="block px-4 py-3 rounded-2xl text-base font-semibold text-slate-700 hover:bg-slate-50"
