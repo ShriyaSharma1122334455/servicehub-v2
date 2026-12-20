@@ -3,7 +3,7 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
-## [#43] Admin complaints queue — 2026-12-20
+## [#46] Admin complaints queue — 2026-12-20
 - **Complaints filed from the chat had nowhere to go.** Admins now have a support queue.
 - **API** (`/api/admin/…`, admins only):
   - `GET /complaints?status=&type=&q=`: "waiting" (open + in progress) by default, most urgent

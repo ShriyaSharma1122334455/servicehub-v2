@@ -46,7 +46,7 @@ problem → measurement before → change → measurement after.
 - [x] **Provider self-serve**: services and prices, weekly hours, time off. Before this, a provider
       who signed up could never be booked; only seeded providers worked. *Done: #41*
 - [x] **Admin complaints queue**: filed complaints had nowhere to go. Admins now take them, set
-      priority, and resolve or close them with a note the customer sees. *Done: #43*
+      priority, and resolve or close them with a note the customer sees. *Done: #46*
 
 ### Ship
 - [x] **Deployment**: database, Redis, backend, worker, frontend, VDA. *Live Dec 18 on AWS
