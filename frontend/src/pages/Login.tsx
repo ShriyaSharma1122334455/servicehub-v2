@@ -148,6 +148,18 @@ export const Login: React.FC<LoginProps> = ({ onLogin, onRegisterClick }) => {
                     >
                       Provider
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setRole(UserRole.ADMIN)}
+                      className={`px-4 py-2 rounded-full text-sm font-medium transition-colors ${
+                        role === UserRole.ADMIN
+                          ? "bg-white text-slate-900 shadow"
+                          : "text-slate-600"
+                      }`}
+                      aria-pressed={role === UserRole.ADMIN}
+                    >
+                      Admin
+                    </button>
                   </div>
                 </div>
               </div>

@@ -30,6 +30,7 @@ import { toUserRole } from "./lib/roleUtils";
 import { features } from "./lib/features";
 import { NotFoundPage } from "./components/ErrorPage";
 import { MyBusiness } from "./pages/MyBusiness";
+import { AdminComplaints } from "./pages/AdminComplaints";
 
 // Left behind by the old Supabase login (it stored the access token here).
 // Removed on startup; the new session never touches localStorage.
@@ -230,7 +231,7 @@ const App = () => {
 
       // All authenticated users land on /dashboard; the route renders the
       // role-appropriate view (CustomerDashboard or ProviderDashboard).
-      navigate("/dashboard");
+      navigate(profile.role === UserRole.ADMIN ? "/admin/complaints" : "/dashboard");
       return { success: true };
     } catch (err) {
       console.error("Login failed", err);
@@ -414,9 +415,15 @@ const App = () => {
             onLoginClick={() => navigate("/login")}
           />
         );
+      case "/admin/complaints":
+        return isAuthenticated && user?.role === UserRole.ADMIN
+          ? <AdminComplaints />
+          : <NotFoundPage onHome={() => navigate("/")} />;
+
       case "/dashboard":
         // Route to the role-appropriate dashboard. ProviderDashboard also
         // performs its own role check internally as a safety net.
+        if (user?.role === UserRole.ADMIN) return <AdminComplaints />;
         if (user && String(user.role).toLowerCase() === "customer") {
           return (
             <CustomerDashboard
@@ -476,7 +483,8 @@ const App = () => {
       />
       <main>{renderContent()}</main>
 
-      {features.chatbot && <Chatbot user={user} />}
+      {/* The assistant answers about your own bookings; admins have none. */}
+      {features.chatbot && user?.role !== UserRole.ADMIN && <Chatbot user={user} />}
     </div>
   );
 };

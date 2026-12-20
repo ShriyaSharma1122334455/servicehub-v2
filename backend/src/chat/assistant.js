@@ -84,7 +84,7 @@ const TOOL_DECLARATIONS = {
   },
   list_my_complaints: {
     name: 'list_my_complaints',
-    description: "The customer's complaints: reference (CMP-…), subject, status, date and booking.",
+    description: "The customer's complaints: reference (CMP-…), subject, status, support's resolution note (once resolved or closed), date and booking.",
     parameters: { type: 'object', properties: {} },
   },
   draft_complaint: {
@@ -204,7 +204,7 @@ const TOOLS = {
 
   async list_my_complaints(_args, user) {
     const { rows } = await query(
-      `SELECT c.reference, c.subject, c.status, to_char(c.created_at, 'Mon FMDD, YYYY') AS filed,
+      `SELECT c.reference, c.subject, c.status, c.resolution_note, to_char(c.created_at, 'Mon FMDD, YYYY') AS filed,
               s.name AS service
          FROM complaints c
          LEFT JOIN bookings b          ON b.id = c.booking_id

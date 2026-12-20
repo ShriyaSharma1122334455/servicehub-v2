@@ -17,6 +17,9 @@ const PROVIDER_LINKS = [
   { path: "/my-business", label: "My business" },
 ];
 
+// Admins work the support queue.
+const ADMIN_LINKS = [{ path: "/admin/complaints", label: "Complaints" }];
+
 export const Navbar: React.FC<NavbarProps> = ({
   user,
   onLogout,
@@ -34,9 +37,15 @@ export const Navbar: React.FC<NavbarProps> = ({
     }
   `;
 
-  const getHomePath = () => {
-    return user?.role === UserRole.PROVIDER ? "/dashboard" : "/";
-  };
+  const getHomePath = () =>
+    user?.role === UserRole.PROVIDER ? "/dashboard"
+      : user?.role === UserRole.ADMIN ? "/admin/complaints"
+      : "/";
+
+  const roleLinks =
+    user?.role === UserRole.PROVIDER ? PROVIDER_LINKS
+      : user?.role === UserRole.ADMIN ? ADMIN_LINKS
+      : null;
 
   // Notifications are about bookings: providers manage theirs on
   // /my-bookings, customers see theirs on the dashboard.
@@ -81,9 +90,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                     Browse Services
                   </span>
                 </>
-              ) : user?.role === UserRole.PROVIDER ? (
+              ) : roleLinks ? (
                 <>
-                  {PROVIDER_LINKS.map((l) => (
+                  {roleLinks.map((l) => (
                     <span key={l.path} onClick={() => onNavigate(l.path)} className={navItemClass(l.path)}>
                       {l.label}
                     </span>
@@ -110,7 +119,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               the mobile menu would still mount (CSS only hides it) and poll
               the API twice. */}
           <div className="flex items-center gap-2">
-            {user && <NotificationBell onOpenBookings={openBookings} />}
+            {user && user.role !== UserRole.ADMIN && <NotificationBell onOpenBookings={openBookings} />}
 
             {/* Right Actions */}
             <div className="hidden md:flex items-center gap-2">
@@ -193,8 +202,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                   Browse Services
                 </div>
               </>
-            ) : user?.role === UserRole.PROVIDER ? (
-              PROVIDER_LINKS.map((l) => (
+            ) : roleLinks ? (
+              roleLinks.map((l) => (
                 <div
                   key={l.path}
                   className="block px-4 py-3 rounded-2xl text-base font-semibold text-slate-700 hover:bg-slate-50"

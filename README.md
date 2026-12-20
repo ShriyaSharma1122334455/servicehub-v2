@@ -93,6 +93,7 @@ What works on the rebuilt stack today, and what is being moved over.
 | Job details + price estimate per service, saved addresses, book again                                            | ✅ Done                                              |
 | Edit profile (name, phone, birthday; providers: business name, about, experience)                                | ✅ Done                                              |
 | Chatbot (with complaint filing)                                                                                  | ✅ Done                                              |
+| Admin support queue: work complaints from open to resolved; the customer is notified and the chat knows the outcome | ✅ Done                                              |
 | Hardening: deadlock retries, idempotency keys, security headers (CSP), CORS, request ids, error pages            | ✅ Done                                              |
 | Provider week calendar                                                                                           | ✂️ Cut (time)                                        |
 | Identity verification, support form, password reset                                                              | ✂️ Removed (out of scope for v2)                     |
@@ -294,7 +295,7 @@ We verify both sides. Not just providers. A homeowner on ServiceHub has also con
 No other home services platform helps the customer figure out what they actually need before they book. We do. Upload a photo, get a recommendation. This reduces wrong bookings, increases satisfaction, and makes the platform genuinely useful even before a booking happens.
 
 **4. Intelligent & Role-Aware Chatbot**
-The assistant answers with the signed-in user's real bookings, prices and complaints, which it looks up with tools that only ever read that user's own data. Customers can report a problem in plain words: the assistant drafts the complaint, the customer checks it and presses "File complaint", and gets a reference like CMP-000123 to ask about later. The model can draft but never file, so a confused or tricked model can't act on anyone's behalf.
+The assistant answers with the signed-in user's real bookings, prices and complaints, which it looks up with tools that only ever read that user's own data. Customers can report a problem in plain words: the assistant drafts the complaint, the customer checks it and presses "File complaint", and gets a reference like CMP-000123 to ask about later. The model can draft but never file, so a confused or tricked model can't act on anyone's behalf. An admin works the complaint in a support queue (urgent first); each status change notifies the customer, and the resolution note is what the assistant tells them when they ask.
 
 **5. One platform, zero fragmentation**
 Browse, verify, book, pay, review — everything in one place. No external payment links, no WhatsApp conversations to close the deal, no separate review platforms.
