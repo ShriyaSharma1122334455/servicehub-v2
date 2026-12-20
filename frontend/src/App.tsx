@@ -29,6 +29,7 @@ import { BrowseServices } from "./pages/BrowseServices";
 import { toUserRole } from "./lib/roleUtils";
 import { features } from "./lib/features";
 import { NotFoundPage } from "./components/ErrorPage";
+import { MyBusiness } from "./pages/MyBusiness";
 
 // Left behind by the old Supabase login (it stored the access token here).
 // Removed on startup; the new session never touches localStorage.
@@ -432,6 +433,12 @@ const App = () => {
             onNavigate={navigate}
           />
         );
+
+      case "/my-business":
+        // Providers only: what they offer, prices, hours and time off.
+        return isAuthenticated && user && String(user.role).toLowerCase() === "provider"
+          ? <MyBusiness onNavigate={navigate} />
+          : <NotFoundPage onHome={() => navigate("/")} />;
 
       case "/faq":
         return (

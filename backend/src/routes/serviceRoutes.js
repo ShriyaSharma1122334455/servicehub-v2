@@ -9,8 +9,9 @@ const router = express.Router();
 router.get('/',    listServices);
 router.get('/:id', getService);
  
-// Provider-only writes: still the old Supabase code (it predates the shared
-// catalog, where providers make offers instead of creating services).
+// Providers don't create catalog services; they make offers on them with
+// PUT /api/providers/me/services/:id (providerSetupController.js). These old
+// routes stay 501 until they're removed.
 router.post('/',      authenticate, requireRole('provider'), notAvailable);
 router.put('/:id',    authenticate, requireRole('provider'), notAvailable);
 router.delete('/:id', authenticate, requireRole('provider'), notAvailable);

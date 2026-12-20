@@ -3,6 +3,35 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#30] Provider self-serve: "My business" — 2026-12-20
+- **Before this, a provider who signed up could never be booked.** Offers, hours and time off
+  existed only in the seed data; the endpoints for them answered 501 or didn't exist.
+- **API** (`/api/providers/me/…`, providers only):
+  - `GET /setup`: everything the page needs in one call, including a checklist (has a service
+    on, has hours, bookable)
+  - `PUT /services/:id`: add or change an offer (price, duration in 15-minute steps, note,
+    on/off). Off hides it from customers; it's never deleted, since past bookings point at it.
+    Offering a service in a new trade adds the trade.
+  - `PUT /hours`: replaces the whole week in one transaction; several ranges a day (lunch
+    break); overlaps refused with a clear message ("Wednesday: two ranges overlap")
+  - `POST /time-off`, `DELETE /time-off/:id`: refused while open bookings fall inside it (409,
+    listing them), or if it overlaps other time off
+  - every change clears the cached catalog and search results, so customers see it at once
+- **No race between time off and a new booking:** adding time off locks the provider row
+  (`FOR UPDATE`); creating a booking now takes `FOR SHARE` on it, so the two take turns.
+- **"My business" page** with three tabs:
+  - Services & prices: grouped by trade, with on/off switches
+  - Weekly hours: per day, add a range for a break, "Copy Monday to Tue–Fri"
+  - Time off: all day or hours, in the provider's time zone, listing any bookings in the way
+- **Navbar for providers:** Dashboard · Bookings · My business.
+- **Dashboard:** "Customers can't book you yet: …" with what's missing, or a "Manage my
+  business" card. This replaces the "More dashboard tools" placeholder.
+- **Checked:**
+  - backend 345/345 (14 new integration tests: a brand-new provider from sign-up to being
+    booked, validation, time off vs bookings, access rules), both lints clean, frontend builds
+  - in the browser as Pat: offered a new service, the hours overlap message, time off refused
+    over a booking (listed), then saved on a free day
+
 ## [#29] CI fixed and switched back on — 2026-12-19
 - **The CI workflow runs again** (it had been switched off on GitHub). Fixes:
   - the VDA job installed `requirements.txt` only, so `pytest` was missing → `requirements-dev.txt`

@@ -220,6 +220,10 @@ export const createBooking = async (req, res) => {
       if (!job.ok) return { status: 400, error: 'Please check the job details.', details: job.errors };
 
       // 2. Inside working hours, not during time off, far enough ahead.
+      //    FOR SHARE on the provider: bookings don't block each other, but
+      //    adding time off (FOR UPDATE, providerSetupController) waits for
+      //    them, so time off can't be added over a booking being made now.
+      await client.query('SELECT 1 FROM providers WHERE user_id = $1 FOR SHARE', [input.provider_id]);
       const slot = await checkSlotBookable(client, {
         providerId: input.provider_id,
         startsAt: input.scheduled_at,

@@ -86,7 +86,7 @@ What works on the rebuilt stack today, and what is being moved over.
 | Deployment kit: production rehearsal, AWS setup (EC2 + S3 + CloudFront), backups, [guide](docs/deploy-aws.md)    | ✅ Done                                              |
 | Live on AWS: https://dapg4srre2igy.cloudfront.net                                                                | ✅ Done                                              |
 | Background jobs: outbox → Amazon SQS (with dead-letter queue) → worker; in-app notifications (bell icon)         | ✅ Done                                              |
-| Provider profiles and offers management                                                                          | 🔜 After reviews                                     |
+| Provider self-serve ("My business"): services and prices, weekly hours, time off, setup checklist               | ✅ Done                                              |
 | AI photo assessment (VDA service in Docker, Gemini API; suggests bookable services)                              | ✅ Done                                              |
 | Photo on a booking, assessed in the background for the provider                                                  | ✅ Done                                              |
 | Live booking timeline: on the way / in progress steps, pushed to open pages (Redis pub/sub + Server-Sent Events) | ✅ Done                                              |
