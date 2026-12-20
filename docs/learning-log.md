@@ -1231,3 +1231,26 @@ built, nothing checking dependencies or secrets.
 - Locally: backend 331/331 after the dependency updates, frontend builds, gitleaks clean with
   the ignore list, both Compose files valid in a clean checkout (no `.env` files).
 - Then the workflow itself on this PR, on GitHub.
+
+## 2026-12-20 — Dependabot without major versions (branch `chore/dependabot-no-majors`)
+
+**Problem.** The first Dependabot run opened 11 PRs. Seven were major-version jumps, such as
+Node 24 → 25 and google-genai 1 → 3, twelve days before a deadline.
+
+**What changed.** Every entry in `.github/dependabot.yml` ignores major versions:
+```yaml
+ignore:
+  - dependency-name: "*"
+    update-types: ["version-update:semver-major"]
+```
+
+**Concepts worth remembering.**
+- **Semantic versioning: MAJOR.MINOR.PATCH.** A patch is a bug fix and a minor adds features;
+  neither should break your code. A major is allowed to break things (removed options, new
+  defaults). That's why majors are reviewed by a person and the others can be merged once CI is green.
+- **Even and odd Node versions.** Even-numbered Node releases (22, 24) become LTS (long-term
+  support). Odd ones (25) are supported for only a few months. Production stays on an LTS.
+- **The existing major-version PRs.** Opening the config PR doesn't close them. Comment
+  `@dependabot ignore this major version` on each, or close them.
+- **Security still covered.** Most fixes ship as patch releases, which still arrive, and CI's
+  `npm audit --audit-level=high` fails the build on any high-severity advisory.

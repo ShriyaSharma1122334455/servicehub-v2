@@ -3,6 +3,12 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#42] Dependabot: no major-version updates — 2026-12-20
+- Dependabot's first run opened 11 PRs at once, 7 of them major-version jumps (Node 25,
+  ESLint 10, helmet 9, google-genai 3, …). Every entry in `.github/dependabot.yml` now ignores
+  `version-update:semver-major`; minor and patch updates still come weekly or monthly.
+- Major upgrades are done by hand, on their own branch, when there's time to test them.
+
 ## [#29] CI fixed and switched back on — 2026-12-19
 - **The CI workflow runs again** (it had been switched off on GitHub). Fixes:
   - the VDA job installed `requirements.txt` only, so `pytest` was missing → `requirements-dev.txt`
