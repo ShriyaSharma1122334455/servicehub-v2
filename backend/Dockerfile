@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ── base: shared by every stage ─────────────────────────────────────────────
-FROM node:24-alpine AS base
+FROM node:25-alpine AS base
 WORKDIR /app
 COPY package.json package-lock.json ./
 
@@ -17,7 +17,7 @@ FROM base AS prod-deps
 RUN npm ci --omit=dev
 
 # ── production: small image, non-root user ──────────────────────────────────
-FROM node:24-alpine AS production
+FROM node:25-alpine AS production
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
