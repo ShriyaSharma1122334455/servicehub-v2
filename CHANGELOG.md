@@ -3,7 +3,7 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
-## [#30] Provider self-serve: "My business" — 2026-12-20
+## [#41] Provider self-serve: "My business" — 2026-12-20
 - **Before this, a provider who signed up could never be booked.** Offers, hours and time off
   existed only in the seed data; the endpoints for them answered 501 or didn't exist.
 - **API** (`/api/providers/me/…`, providers only):

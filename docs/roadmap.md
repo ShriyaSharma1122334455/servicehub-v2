@@ -44,7 +44,7 @@ problem → measurement before → change → measurement after.
 - [x] **Chatbot on Gemini, with complaint filing** (replaces the support form, removed in #24)
       *Done: #27*
 - [x] **Provider self-serve**: services and prices, weekly hours, time off. Before this, a provider
-      who signed up could never be booked; only seeded providers worked. *Done: #30*
+      who signed up could never be booked; only seeded providers worked. *Done: #41*
 
 ### Ship
 - [x] **Deployment**: database, Redis, backend, worker, frontend, VDA. *Live Dec 18 on AWS
