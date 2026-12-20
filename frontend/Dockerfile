@@ -13,7 +13,7 @@ ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
 RUN npm run build
 
 # ── production: nginx serves the files and forwards /api to the backend ────
-FROM nginx:1.28.0-alpine AS production
+FROM nginx:1.31.0-alpine AS production
 # The official image fills in ${API_UPSTREAM} from the environment at start.
 ENV API_UPSTREAM=http://backend:3000
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
