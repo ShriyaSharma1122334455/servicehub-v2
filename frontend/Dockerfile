@@ -17,5 +17,6 @@ FROM nginx:1.28.0-alpine AS production
 # The official image fills in ${API_UPSTREAM} from the environment at start.
 ENV API_UPSTREAM=http://backend:3000
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
+COPY security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 80

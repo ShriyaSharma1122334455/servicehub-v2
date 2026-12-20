@@ -3,6 +3,7 @@ import { query, withTransaction } from '../config/database.js';
 import { checkSlotBookable } from '../services/availability.js';
 import { parsePagination } from '../utils/pagination.js';
 import { parseQuestions, estimateJob } from '../services/jobEstimate.js';
+import { readKey, hashBody, claimKey, saveResponse, invalidKeyBody, mismatchBody } from '../services/idempotency.js';
 
 const BOOKING_STATUSES = ['pending', 'confirmed', 'on_the_way', 'in_progress', 'completed', 'cancelled', 'declined'];
 // For messages people read ("already on the way", not "already on_the_way").
@@ -204,9 +205,12 @@ export const createBooking = async (req, res) => {
   const parsed = createSchema.safeParse(req.body);
   if (!parsed.success) return validationError(res, parsed.error);
   const input = parsed.data;
+  const idem = readKey(req);
+  if (idem?.invalid) return res.status(400).json(invalidKeyBody);
 
   try {
-    const result = await withTransaction(async (client) => {
+    // The booking itself. Runs inside the transaction below.
+    const book = async (client) => {
       // 1. The provider's active offer for this catalog service, and the
       //    estimate from the customer's answers (worked out here, never sent
       //    by the client).
@@ -278,14 +282,27 @@ export const createBooking = async (req, res) => {
       // queue 'booking.status_changed' in this same transaction (0003, 0007).
 
       return { status: 201, booking: await fetchBooking(bookingId, client), addressSaved };
+    };
+
+    // With an Idempotency-Key, a retried request gets the first answer back
+    // instead of making a second booking (src/services/idempotency.js).
+    const reply = await withTransaction(async (client) => {
+      const claim = idem && await claimKey(client, {
+        userId: req.user.id, key: idem.key, endpoint: 'POST /api/bookings', hash: hashBody(input),
+      });
+      if (claim?.mismatch) return { status: 422, body: mismatchBody };
+      if (claim?.replay) return { ...claim.replay, replayed: true };
+
+      const result = await book(client);
+      const answer = result.error
+        ? { status: result.status, body: { success: false, error: result.error, code: result.code, details: result.details } }
+        : { status: 201, body: { success: true, data: result.booking, address_saved: result.addressSaved } };
+      if (idem) await saveResponse(client, { userId: req.user.id, key: idem.key }, answer.status, answer.body);
+      return answer;
     }, { actorId: req.user.id });
 
-    if (result.error) {
-      return res.status(result.status).json({
-        success: false, error: result.error, code: result.code, details: result.details,
-      });
-    }
-    return res.status(201).json({ success: true, data: result.booking, address_saved: result.addressSaved });
+    if (reply.replayed) res.set('Idempotent-Replayed', 'true');
+    return res.status(reply.status).json(reply.body);
   } catch (err) {
     // The no-double-booking exclusion constraint: another booking won the race.
     if (err.code === '23P01') {

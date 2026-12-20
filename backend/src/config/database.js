@@ -54,7 +54,33 @@ export const query = (text, params = []) => getPool().query(text, params);
 // Runs `fn(client)` inside BEGIN/COMMIT on one connection, rolling back if it
 // throws. Pass `actorId` to record who is acting: database triggers (e.g.
 // booking_events) read it via current_setting('app.actor_id').
-export async function withTransaction(fn, { actorId } = {}) {
+//
+// Retries: when two transactions lock the same rows in opposite order,
+// PostgreSQL picks one as the loser of a deadlock (40P01) and aborts it; a
+// serialization failure (40001) is the same idea. Nothing of the loser was
+// saved, so running it again is safe and almost always succeeds. Up to
+// `retries` more tries, after a short random wait so the two don't collide
+// again. Pass `retries: 0` when `fn` does anything outside the database (sends
+// a message, writes a file): a retry would do that twice.
+export const RETRYABLE_CODES = new Set(['40P01', '40001']);
+
+export async function withTransaction(fn, { actorId, retries = 2 } = {}) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      // Each try needs the previous one to have failed, so they run in order.
+      // eslint-disable-next-line no-await-in-loop
+      return await runTransaction(fn, actorId);
+    } catch (err) {
+      if (!RETRYABLE_CODES.has(err.code) || attempt >= retries) throw err;
+      const waitMs = 20 * 2 ** attempt + Math.random() * 30;   // ~20-50 ms, then ~40-70 ms
+      console.warn(`transaction ${err.code === '40P01' ? 'deadlock' : 'serialization failure'}, retry ${attempt + 1}/${retries} in ${Math.round(waitMs)} ms`);
+      // eslint-disable-next-line no-await-in-loop
+      await new Promise((resolve) => { setTimeout(resolve, waitMs); });
+    }
+  }
+}
+
+async function runTransaction(fn, actorId) {
   const client = await getPool().connect();
   try {
     await client.query('BEGIN');

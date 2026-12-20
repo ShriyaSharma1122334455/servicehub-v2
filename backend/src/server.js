@@ -6,6 +6,7 @@ import compression from 'compression';
 import morgan from 'morgan';
 import cookieParser from 'cookie-parser';
 import rateLimit from 'express-rate-limit';
+import { randomUUID } from 'node:crypto';
 import { checkDatabaseConnection, closePool } from './config/database.js';
 import { redisStatus, closeRedis } from './config/redis.js';
 import { rateLimitStore } from './middleware/rateLimitStore.js';
@@ -95,22 +96,50 @@ const searchLimiter = rateLimit({
 
 
 // ── Security & utility middleware ─────────────────────────────────────────
+const isProduction = process.env.NODE_ENV === 'production';
+
+// Request id: one id per request, sent back as X-Request-Id and written in the
+// log line and in 500 answers. A user can quote it ("error abc123") and we can
+// find that exact request in the logs. An id from the load balancer is kept.
+app.use((req, res, next) => {
+  const incoming = req.get('X-Request-Id');
+  req.id = incoming && /^[A-Za-z0-9-]{8,64}$/.test(incoming) ? incoming : randomUUID();
+  res.set('X-Request-Id', req.id);
+  next();
+});
+
+// Security headers on every API answer (helmet's defaults): no sniffing of
+// content types, no framing, HSTS, a strict Content-Security-Policy (the API
+// only returns JSON), no X-Powered-By. The website's own headers are set by
+// CloudFront (docs/deploy-aws.md, Step 16).
 app.use(helmet());
+
+// CORS: only our own website may call the API from a browser. Other origins
+// get no CORS headers, so the browser blocks the response (403 for clarity).
 const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:5173')
   .split(',')
-  .map(o => o.trim());
+  .map(o => o.trim())
+  .filter(Boolean);
 app.use(cors({
   origin: (origin, cb) => {
+    // No Origin header = not a cross-site browser request (curl, same origin).
     if (!origin || allowedOrigins.includes(origin)) return cb(null, true);
-    cb(new Error(`CORS: ${origin} not allowed`));
+    cb(Object.assign(new Error(`Origin ${origin} is not allowed`), { status: 403, expose: true }));
   },
   credentials: true,
+  maxAge: 600,   // browsers may cache the preflight answer for 10 minutes
 }));
 app.use(compression());
-app.use(morgan('dev'));
-app.use(express.json());
+morgan.token('id', (req) => req.id);
+app.use(isProduction
+  // One line per request, with the id; health checks every few seconds are skipped.
+  ? morgan(':remote-addr :method :url :status :res[content-length] - :response-time ms id=:id', {
+      skip: (req) => req.originalUrl === '/api/health',
+    })
+  : morgan('dev'));
+// Request bodies are small JSON; anything bigger is refused (413) before parsing.
+app.use(express.json({ limit: '100kb' }));
 app.use(cookieParser());
-app.use(express.urlencoded({ extended: true }));
 
 // Set to true when shutdown starts (see "Graceful shutdown" below).
 let shuttingDown = false;
@@ -168,15 +197,35 @@ app.get('/api/health', async (_req, res) => {
   });
 });
 
-// ── Global error handler ──────────────────────────────────────────────────
-app.use((err, _req, res, _next) => {
-  const isDev = process.env.NODE_ENV !== 'production';
-  console.error('Unhandled error:', err);
+// Unknown API paths answer JSON, not Express's HTML page.
+app.use('/api', (req, res) => {
+  res.status(404).json({ success: false, error: `No API route for ${req.method} ${req.baseUrl}${req.path}` });
+});
 
-  res.status(err.status || 500).json({
-    success: false,
-    error:   isDev ? err.message : 'Internal Server Error',
-    ...(isDev && { stack: err.stack }),
+// ── Global error handler ──────────────────────────────────────────────────
+// Errors a client caused (bad JSON, body too big, CORS) get their 4xx and a
+// plain message. Anything else is our bug: 500, logged with the request id,
+// and in production the client sees only the id, never the internal message
+// or stack trace (they can reveal table names, file paths, library versions).
+const CLIENT_ERRORS = {
+  'entity.parse.failed':    'The request body is not valid JSON.',
+  'entity.too.large':       'The request body is too large.',
+  'encoding.unsupported':   'Unsupported request encoding.',
+};
+app.use((err, req, res, _next) => {
+  const status = Number.isInteger(err.status) && err.status >= 400 && err.status < 600 ? err.status : 500;
+  if (status < 500) {
+    return res.status(status).json({
+      success: false,
+      error: CLIENT_ERRORS[err.type] ?? (err.expose ? err.message : 'Bad request'),
+    });
+  }
+  console.error(`Unhandled error (request ${req.id}):`, err);
+  return res.status(status).json({
+    success:    false,
+    error:      isProduction ? 'Something went wrong on our side. Please try again.' : err.message,
+    request_id: req.id,
+    ...(!isProduction && { stack: err.stack }),
   });
 });
 

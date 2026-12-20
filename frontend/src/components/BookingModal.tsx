@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { readDamagePrefill, clearDamagePrefill } from "../lib/damagePrefill";
 import { API_BASE, authFetch } from "../lib/session";
+import { keyFor, type KeyMemo } from "../lib/idempotency";
 import { JobDetailsFields } from "./JobDetailsFields";
 import { dollars, keepValidAnswers, type JobAnswers, type Quote } from "../lib/jobDetails";
 
@@ -172,6 +173,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   // Tracks whether displayed slots are real provider slots or generated fallbacks
   const [usedFallback, setUsedFallback] = useState(false);
   const errorRef = useRef<HTMLDivElement | null>(null);
+  // Same booking sent again (network error, double click) → same key → one booking.
+  const idempotencyKey = useRef<KeyMemo>(null);
 
   // Scroll the error into view whenever it appears so users actually see
   // backend rejections instead of staring at a "still nothing" modal.
@@ -358,10 +361,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     };
 
     try {
+      const payload = JSON.stringify(body);
       const res = await authFetch(`${API_BASE}/api/bookings`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+        headers: { "Content-Type": "application/json", "Idempotency-Key": keyFor(idempotencyKey, payload) },
+        body: payload,
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
