@@ -3,6 +3,38 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#43] Admin complaints queue — 2026-12-20
+- **Complaints filed from the chat had nowhere to go.** Admins now have a support queue.
+- **API** (`/api/admin/…`, admins only):
+  - `GET /complaints?status=&type=&q=`: "waiting" (open + in progress) by default, most urgent
+    first and then oldest; filter by status or type; search by reference, subject, name or email
+    (typed text matched literally); counts per status
+  - `PATCH /complaints/:id`: status, priority, take or hand back, resolution note. Resolving or
+    closing needs a note, since the customer sees it. Starting work assigns it to that admin;
+    reopening clears the resolved time. The row is locked while it's changed.
+  - every status change sends the customer an in-app notification (the note, once resolved)
+- **The chat assistant** now gets the resolution note, so "what happened with CMP-000002?" has
+  an answer.
+- **Frontend:**
+  - "Complaints" page: the list with status tabs and search, plus a detail panel (booking,
+    priority, who has it, note, actions)
+  - an "Admin" option on the login form; admins land on the queue
+  - admins see no notification bell and no chat assistant (both are about your own bookings)
+- **Restored** the #42 entries here and in the learning log, which were lost when #41 and #42
+  were merged.
+- **Checked:**
+  - backend 356/356 (11 new: access, filters and order, literal search, validation, the full
+    open → in progress → resolved → reopened flow with notifications), both lints clean,
+    frontend builds
+  - in the browser as the dev admin: resolve without a note refused; started, resolved with a
+    note (the customer got both notifications), reopened
+
+## [#42] Dependabot: no major-version updates — 2026-12-20
+- Dependabot's first run opened 11 PRs at once, 7 of them major-version jumps (Node 25,
+  ESLint 10, helmet 9, google-genai 3, …). Every entry in `.github/dependabot.yml` now ignores
+  `version-update:semver-major`; minor and patch updates still come weekly or monthly.
+- Major upgrades are done by hand, on their own branch, when there's time to test them.
+
 ## [#41] Provider self-serve: "My business" — 2026-12-20
 - **Before this, a provider who signed up could never be booked.** Offers, hours and time off
   existed only in the seed data; the endpoints for them answered 501 or didn't exist.

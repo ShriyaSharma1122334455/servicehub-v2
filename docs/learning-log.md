@@ -1283,3 +1283,73 @@ prices, weekly hours, time off), plus a setup checklist on the dashboard.
 - Backend 345/345, both lints clean, frontend builds.
 - In the browser as Pat: started offering pipe installation at $240/hour; the overlap message
   on Monday; time off on Dec 21 refused, naming his 9:00 leak repair; Dec 22 saved.
+
+## 2026-12-20 — Dependabot without major versions (branch `chore/dependabot-no-majors`)
+
+**Problem.** The first Dependabot run opened 11 PRs. Seven were major-version jumps, such as
+Node 24 → 25 and google-genai 1 → 3, twelve days before a deadline.
+
+**What changed.** Every entry in `.github/dependabot.yml` ignores major versions:
+```yaml
+ignore:
+  - dependency-name: "*"
+    update-types: ["version-update:semver-major"]
+```
+
+**Concepts worth remembering.**
+- **Semantic versioning: MAJOR.MINOR.PATCH.** A patch is a bug fix and a minor adds features;
+  neither should break your code. A major is allowed to break things (removed options, new
+  defaults). That's why majors are reviewed by a person and the others can be merged once CI is green.
+- **Even and odd Node versions.** Even-numbered Node releases (22, 24) become LTS (long-term
+  support). Odd ones (25) are supported for only a few months. Production stays on an LTS.
+- **The existing major-version PRs.** Opening the config PR doesn't close them. Comment
+  `@dependabot ignore this major version` on each, or close them.
+- **Security still covered.** Most fixes ship as patch releases, which still arrive, and CI's
+  `npm audit --audit-level=high` fails the build on any high-severity advisory.
+
+## 2026-12-20 — Admin complaints queue (branch `feat/admin-complaints`)
+
+**Problem.** Customers could file complaints from the chat (CMP-000123), but nobody could
+work them. There was no screen, and nothing ever changed their status. A complaint form with no
+one behind it is worse than none.
+
+**What changed.** A support queue for admins: two endpoints under `/api/admin` and a
+"Complaints" page. Each status change notifies the customer, and the assistant can read them
+the resolution.
+
+**Concepts worth remembering.**
+- **Roles checked on the server, every time.** `requireRole('admin')` runs on the whole router.
+  The Admin option on the login form is only convenience, and hiding a page proves nothing. A
+  customer token gets 403 from the API, and a test checks it. Admin accounts can't be made
+  through sign-up: the register schema only accepts customer or provider, and its
+  `strictObject` rejects extra fields.
+- **A work queue has an order.** "Waiting" means open + in progress, sorted urgent → low, then
+  oldest first, so nothing urgent sits behind old feedback. Postgres sorts an `ENUM` in the
+  order it was declared (`low, medium, high, urgent`), so `ORDER BY priority DESC` just works. A
+  partial index (`WHERE status IN ('open','in_progress')`) keeps that query small however many
+  closed tickets pile up.
+- **Rules in two places, for two reasons.** The database already refuses a resolved complaint
+  without a note (a `CHECK` constraint) and stamps `resolved_at` (a trigger). The API checks the
+  same thing first, to give a message a person can act on ("Write a resolution note… The
+  customer sees it.") instead of a 500.
+- **Literal search with ILIKE.** In `ILIKE`, `%` and `_` are wildcards. If an admin types `50%`,
+  that should mean the text "50%". So those characters are escaped with a backslash before
+  being wrapped in `%…%`, and the value is always a query parameter, never pasted into the SQL.
+- **Notify in the same transaction.** The status update and the customer's notification commit
+  together, so a customer is never told about a change that rolled back, and never misses one
+  that happened.
+- **Close the loop where the customer already is.** The customer filed the complaint in the
+  chat, so the chat is where they'll ask about it. Adding `resolution_note` to the assistant's
+  complaint tool was a one-line change that makes the whole feature visible to them.
+
+**Testing.**
+- 11 integration tests:
+  - only admins (401 / 403 otherwise)
+  - default view and order (urgent above medium); filters; literal `%` search
+  - bad input → 400; unknown complaint → 404
+  - start work → assigned + notified; a priority change alone → no notification
+  - resolve without a note → 400; with a note → stamped, and the note sent
+  - reopen → `resolved_at` cleared; take and hand back; close a complaint with no booking
+- Backend 356/356, both lints clean, frontend builds.
+- In the browser as the dev admin: the queue, resolve refused without a note, start → resolve
+  (both notifications in the database) → reopen from the Resolved tab.
