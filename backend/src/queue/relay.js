@@ -65,5 +65,6 @@ export function relayBatch({ publish, batchSize = BATCH_SIZE, maxAttempts = MAX_
       );
     }
     return rows.length;
-  });
+    // No retry: the messages were already published; a retry would send them again.
+  }, { retries: 0 });
 }

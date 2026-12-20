@@ -3,6 +3,7 @@ import { query, withTransaction } from '../config/database.js';
 import { runAssistant } from '../chat/assistant.js';
 import { isLlmConfigured, LlmError } from '../services/llmService.js';
 import { checkComplaint, fileComplaint } from '../services/complaints.js';
+import { readKey, hashBody, claimKey, saveResponse, invalidKeyBody, mismatchBody } from '../services/idempotency.js';
 
 // ── POST /api/chatbot/message ─────────────────────────────────────────────
 // Body: { messages: [{ role: 'user' | 'assistant', text }] }, last one from
@@ -55,15 +56,28 @@ export const postChatbotMessage = async (req, res) => {
 // assistant prepared, sent when the customer presses "File complaint". It is
 // checked again here: the browser could send anything.
 export const createComplaint = async (req, res) => {
+  // A double click or a retry after a lost answer files one complaint, not two.
+  const idem = readKey(req);
+  if (idem?.invalid) return res.status(400).json(invalidKeyBody);
+
   try {
-    const result = await withTransaction(async (client) => {
+    const reply = await withTransaction(async (client) => {
+      const claim = idem && await claimKey(client, {
+        userId: req.user.id, key: idem.key, endpoint: 'POST /api/complaints', hash: hashBody(req.body),
+      });
+      if (claim?.mismatch) return { status: 422, body: mismatchBody };
+      if (claim?.replay) return { ...claim.replay, replayed: true };
+
       const checked = await checkComplaint(client, req.user.id, req.body ?? {});
-      if (!checked.ok) return { error: checked.error };
-      return { complaint: await fileComplaint(client, req.user.id, checked.draft) };
+      const answer = checked.ok
+        ? { status: 201, body: { success: true, data: await fileComplaint(client, req.user.id, checked.draft) } }
+        : { status: 400, body: { success: false, error: checked.error } };
+      if (idem) await saveResponse(client, { userId: req.user.id, key: idem.key }, answer.status, answer.body);
+      return answer;
     }, { actorId: req.user.id });
 
-    if (result.error) return res.status(400).json({ success: false, error: result.error });
-    return res.status(201).json({ success: true, data: result.complaint });
+    if (reply.replayed) res.set('Idempotent-Replayed', 'true');
+    return res.status(reply.status).json(reply.body);
   } catch (err) {
     console.error('createComplaint error:', err);
     return res.status(500).json({ success: false, error: 'Failed to file the complaint' });

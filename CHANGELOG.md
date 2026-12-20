@@ -3,6 +3,33 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#28] Hardening — 2026-12-19
+- **Deadlock retries.** `withTransaction` runs a transaction again (up to 2 more times, after a
+  short random wait) when PostgreSQL aborts it as a deadlock (`40P01`) or serialization failure
+  (`40001`). The outbox relay and photo upload opt out (`retries: 0`): they send a message or
+  write a file inside, which a retry would repeat.
+- **Idempotency keys** on `POST /api/bookings` and `POST /api/complaints`. With an
+  `Idempotency-Key` header, sending the same request again returns the first answer (header
+  `Idempotent-Replayed: true`) instead of creating a second booking. Same key + different body →
+  422. Keys are per user and kept 24 h (migration **0012**, `idempotency_keys`). The booking form
+  and the chat's "File complaint" send one.
+- **API:**
+  - every answer has an `X-Request-Id`, also in the log line and in 500 answers
+  - unknown `/api` paths answer JSON 404
+  - broken JSON → 400, bodies over 100 kB → 413, other websites → 403 (all were 500 before)
+  - production 500s never show the internal message or stack
+  - CORS preflight cached 10 min
+  - production logs: one line per request, health checks skipped
+- **Website security headers** (CSP, `X-Frame-Options`, `nosniff`, `Referrer-Policy`,
+  `Permissions-Policy`): in `vite.config.ts` for `npm run preview`, in the Docker nginx, and on
+  CloudFront ([deploy guide](docs/deploy-aws.md) **Step 16**, a console step).
+- **Error pages:** a crash page instead of a blank white screen (React error boundary) and a real
+  "Page not found" (was "Page Coming Soon"). The tab title is "ServiceHub" (was "frontend").
+- **Checked:** backend 331/331 (16 new integration tests, including a real deadlock and two
+  simultaneous requests with one key), both lints clean, nginx config valid; the production
+  build under the strict CSP: signed in, booked (key saved with the 201), 404 page, no CSP
+  violations.
+
 ## [#27] Chat assistant on Gemini, with complaint filing — 2026-12-19
 - **`POST /api/chatbot/message`** rebuilt on PostgreSQL + Gemini Flash-Lite (it was old Groq /
   Supabase code answering 501). Signed-in users only; 30 messages an hour per account (Redis).

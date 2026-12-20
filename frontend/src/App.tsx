@@ -28,6 +28,7 @@ import { EditProfile } from "./pages/EditProfile";
 import { BrowseServices } from "./pages/BrowseServices";
 import { toUserRole } from "./lib/roleUtils";
 import { features } from "./lib/features";
+import { NotFoundPage } from "./components/ErrorPage";
 
 // Left behind by the old Supabase login (it stored the access token here).
 // Removed on startup; the new session never touches localStorage.
@@ -454,18 +455,8 @@ const App = () => {
       }
     }
 
-    // Unknown paths, and pages switched off in lib/features.ts.
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh]">
-        <h2 className="text-2xl font-bold text-slate-800">Page Coming Soon</h2>
-        <button
-          onClick={() => navigate("/")}
-          className="mt-4 text-teal-600 font-bold hover:underline"
-        >
-          Back to Home
-        </button>
-      </div>
-    );
+    // Unknown paths.
+    return <NotFoundPage onHome={() => navigate("/")} />;
   };
 
   return (

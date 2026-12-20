@@ -53,7 +53,8 @@ export const uploadBookingPhoto = async (req, res) => {
         [assessment.id, booking.id],
       );
       return { status: 202, assessment };
-    }, { actorId: req.user.id });
+    // No retry: the photo file is written inside; a retry would write a second one.
+    }, { actorId: req.user.id, retries: 0 });
 
     if (result.status === 404) return notFound(res);
     if (result.status === 409) return fail(res, 409, result.error);

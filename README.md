@@ -93,6 +93,7 @@ What works on the rebuilt stack today, and what is being moved over.
 | Job details + price estimate per service, saved addresses, book again                                            | ✅ Done                                              |
 | Edit profile (name, phone, birthday; providers: business name, about, experience)                                | ✅ Done                                              |
 | Chatbot (with complaint filing)                                                                                  | ✅ Done                                              |
+| Hardening: deadlock retries, idempotency keys, security headers (CSP), CORS, request ids, error pages            | ✅ Done                                              |
 | Provider week calendar                                                                                           | ✂️ Cut (time)                                        |
 | Identity verification, support form, password reset                                                              | ✂️ Removed (out of scope for v2)                     |
 

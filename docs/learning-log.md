@@ -1123,3 +1123,65 @@ support form was removed in #24. Customers had no way to report a problem with a
 - With the real model: "When is my next booking?", "How much does a deep clean cost?", and a
   poem request (politely declined). In the browser as Maya: reported a leak after a drain
   cleaning in two messages, filed it (CMP-000006), then asked for its status.
+
+## 2026-12-19 — Hardening (branch `feat/hardening`)
+
+**Problem.** The features work, but a production system also has to survive the unhappy paths:
+two transactions locking each other, a phone on bad Wi-Fi sending "Confirm booking" twice, a
+malicious page trying to call our API or inject a script, and a bug that blanks the screen.
+
+**What changed.**
+- Deadlocked transactions are retried automatically.
+- Booking and complaint creation accept an `Idempotency-Key`, so a retry never creates two.
+- Request ids, proper 4xx answers instead of 500s, no internal details in production errors.
+- Security headers for the website (CSP and friends), and crash / not-found pages.
+
+**Concepts worth remembering.**
+- **Deadlocks are normal, not bugs.** Transaction A locks row 1 and wants row 2; B holds row 2
+  and wants row 1. Neither can go on, so PostgreSQL (after `deadlock_timeout`, 1 s) aborts one
+  with error `40P01`. Nothing of the loser was saved, so the right answer is to **run it
+  again**. The random wait before the retry ("jitter") stops the two from colliding the same
+  way again. Only retry if the transaction does nothing outside the database: the relay
+  publishes to SQS inside its transaction, so a retry would publish twice. It opts out.
+- **Testing a real deadlock.** The test makes one on purpose: two transactions lock rows in
+  opposite order and wait for each other in between. One gets aborted and retried, and both
+  rows end up counted exactly twice.
+- **Idempotency** = doing it twice has the same effect as doing it once. GET and DELETE are
+  naturally idempotent; POST "create a booking" isn't. The fix (used by Stripe and most payment
+  APIs): the client makes up a random key per action and sends it with every retry. The server
+  saves the key **in the same transaction** as the booking, together with its answer.
+  - Same key again → the saved answer, nothing new created.
+  - Two requests with one key at the same moment → the second's `INSERT` of the key waits on
+    the first's primary-key lock. When the first commits, the second finds the key and
+    replays. No double booking, without any extra locking code.
+  - If the booking fails and rolls back, the key rolls back too, so a retry starts fresh.
+  - A key reused with a different body is a client bug → 422, not an unrelated old answer.
+- **The frontend's side.** One key per request body: a retry with the same body reuses it, and
+  changing anything (another time slot) makes a new key.
+- **Content-Security-Policy (CSP).** A header telling the browser where scripts, styles, images
+  and API calls may come from. `script-src 'self'` means only our own files run, so an injected
+  `<script>` (XSS) is refused. It's the strongest browser defense against XSS, and cheap
+  because the site is one origin. `frame-ancestors 'none'` / `X-Frame-Options: DENY` stop
+  other sites from framing ours (clickjacking).
+- **Test the policy before production.** A too-strict CSP breaks the site silently, so the
+  exact headers also run in `npm run preview`. I signed in and booked there with no
+  violations before writing the CloudFront step.
+- **nginx gotcha:** a `location` with its own `add_header` drops every `add_header` from the
+  `server` level. So the headers live in one file, included in each location.
+- **Errors: 4xx for the client's mistakes, 500 for ours.** Bad JSON, oversized bodies and
+  blocked origins used to come back as 500. Now they're 400/413/403. Real 500s in production
+  say only "something went wrong" plus a **request id**. The message and stack trace stay in
+  the server log, findable by that id: they can reveal table names and file paths.
+- **Error boundaries.** When a React component throws while drawing, React removes the whole
+  page (a white screen). An error boundary (a class component with
+  `getDerivedStateFromError`) catches it and shows a "Reload / Go home" card instead.
+
+**Testing.**
+- 16 integration tests:
+  - a real deadlock retried (and surfaced with `retries: 0`); other errors not retried
+  - the same key twice → one booking; two at once → one booking; a saved 409 replayed; a reused
+    key → 422; a bad key → 400; a complaint filed twice → one
+  - request ids, JSON 404, 400 for broken JSON, 413, CORS 403, helmet headers
+- Backend 331/331, both lints clean, `nginx -t` OK.
+- Production build in `npm run preview` with the CSP: home, 404 page, signed in as Maya,
+  booked a drain cleaning (201, key saved), no "Refused to…" errors.

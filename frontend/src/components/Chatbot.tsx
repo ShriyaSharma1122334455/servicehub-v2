@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { MessageCircle, X, Send, Loader2, AlertTriangle, CheckCircle2, Sparkles } from "lucide-react";
 import type { User, Provider } from "../../types";
 import { API_BASE, authFetch } from "../lib/session";
+import { keyFor, type KeyMemo } from "../lib/idempotency";
 
 // The ServiceHub assistant (bottom-right bubble), for signed-in users.
 //
@@ -52,6 +53,8 @@ export const Chatbot: React.FC<ChatbotProps> = ({ user }) => {
   const [error, setError] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  // Pressing "File complaint" again after a network error files it once.
+  const complaintKey = useRef<KeyMemo>(null);
 
   // Load this user's conversation (a different user starts fresh).
   useEffect(() => {
@@ -120,15 +123,16 @@ export const Chatbot: React.FC<ChatbotProps> = ({ user }) => {
   async function fileDraft(index: number, draft: Draft) {
     updateDraft(index, { state: "filing", error: undefined });
     try {
+      const payload = JSON.stringify({
+        booking_id: draft.booking_id,
+        category: draft.category,
+        subject: draft.subject,
+        description: draft.description,
+      });
       const res = await authFetch(`${API_BASE}/api/complaints`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          booking_id: draft.booking_id,
-          category: draft.category,
-          subject: draft.subject,
-          description: draft.description,
-        }),
+        headers: { "Content-Type": "application/json", "Idempotency-Key": keyFor(complaintKey, payload) },
+        body: payload,
       });
       const json = await res.json();
       if (!res.ok || !json.success) {

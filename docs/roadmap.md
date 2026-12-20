@@ -15,8 +15,8 @@ problem → measurement before → change → measurement after.
 - [x] **Queue + worker**: drain the outbox, with retries and a dead-letter queue. *Done: #18
   (Amazon SQS; first job: in-app notifications)*
       (SQS-style; BullMQ/Redis locally)
-- [ ] **Hardening**: deadlock and serialization retries, idempotency keys, security headers,
-      CORS allowlist
+- [x] **Hardening**: deadlock and serialization retries, idempotency keys, security headers,
+      CORS allowlist, error pages *Done: #28*
 - [x] **Cleanup**: hide or remove the features still on Supabase (chatbot, complaints, ID
       verification, reminders, password reset, test routes); delete `update-readme.yml`
 - [x] **CI**: GitHub Actions running lint and tests on every PR
