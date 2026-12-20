@@ -1,0 +1,20 @@
+# Findings the secret scan (gitleaks, in .github/workflows/ci.yml) may skip.
+# Each line is one exact finding: commit:file:rule:line. Anything else that
+# looks like a key, anywhere in the history, still fails CI.
+#
+# Never add a real key here. Revoke it first (in the service that issued it),
+# then list it, so the scan stops reporting a key that no longer works.
+
+# Test placeholders, not real secrets ("test-secret-…", "integration-…").
+9733d83e663161cbc40176ef0ed2568b2779d638:backend/src/tests/authMiddleware.test.js:generic-api-key:10
+9733d83e663161cbc40176ef0ed2568b2779d638:backend/src/tests/authMiddleware.test.js:generic-api-key:80
+3cfdf5bcbc02fe799f308a43bb8b88be1ecd72ff:backend/src/tests/vdaAssessmentRoute.integration.test.js:generic-api-key:13
+
+# README examples with a placeholder token ("your_secret…").
+f5c89c7b7541bcb45880befc770297286f8400dd:visual-damage-assessment/README.md:curl-auth-header:81
+afcd9d573a4df7eb09d4d4436bb5486c70a7bfaa:visual-damage-assessment/README.md:curl-auth-header:83
+
+# A Resend API key committed in April 2026 (removed from the file on Apr 19,
+# still in the history). It looks real: it MUST be revoked at resend.com by
+# the account that created it before this repository is made public.
+20c28e9eea811d0c50221bb7830c57add1b37c96:ai-services/.env.example:generic-api-key:34

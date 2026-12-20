@@ -3,6 +3,30 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#29] CI fixed and switched back on — 2026-12-19
+- **The CI workflow runs again** (it had been switched off on GitHub). Fixes:
+  - the VDA job installed `requirements.txt` only, so `pytest` was missing → `requirements-dev.txt`
+  - Python 3.12 → 3.13 and Node 24, the same versions as the Dockerfiles
+  - the frontend builds the way production does (API on the same address)
+  - actions updated to their current versions; a "Run workflow" button
+- **Now also checked on every PR:**
+  - the queue tests, against an SQS stand-in (ElasticMQ). They were silently skipped before.
+  - `npm audit` of production dependencies (high severity fails the build)
+  - the three production Docker images build, the nginx config passes `nginx -t`, both Compose
+    files are valid
+  - **secret scan** of the whole git history (gitleaks); known false positives are listed one
+    by one in `.gitleaksignore`
+- **Dependabot** (`.github/dependabot.yml`): weekly grouped update PRs for npm and pip, monthly
+  for GitHub Actions and Docker base images.
+- **Dependency fixes:** `npm audit fix` in backend and frontend (body-parser, compression,
+  ip-address, nanoid, postcss) and nodemailer 10 → latest. Production dependencies: 0 known
+  vulnerabilities.
+- **Found by the secret scan:** a Resend API key committed in April (`ai-services/.env.example`,
+  removed from the file Apr 19, still in the history). It must be revoked before the repo is
+  made public.
+- **Checked:** backend 331/331 after the updates, frontend builds, gitleaks clean with the ignore
+  list, both Compose files valid in a clean checkout; then the workflow itself on this PR.
+
 ## [#28] Hardening — 2026-12-19
 - **Deadlock retries.** `withTransaction` runs a transaction again (up to 2 more times, after a
   short random wait) when PostgreSQL aborts it as a deadlock (`40P01`) or serialization failure
