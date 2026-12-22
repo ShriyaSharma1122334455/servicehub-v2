@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Camera,
   Loader2,
@@ -7,12 +7,13 @@ import {
   ClipboardList,
 } from "lucide-react";
 import { postFormData } from "../lib/api";
-import {
-  saveDamagePrefill,
-} from "../lib/damagePrefill";
+import { saveDamagePrefill } from "../lib/damagePrefill";
+import { clearPendingPhoto, getPendingPhoto, photoProblem } from "../lib/pendingPhoto";
 
 interface VisualDamageAssessmentProps {
   onNavigate: (path: string) => void;
+  /** Not signed in: one free check a day, on its own endpoint. */
+  isGuest: boolean;
 }
 
 type VdaPayload = {
@@ -43,13 +44,21 @@ type VdaPayload = {
 
 export const VisualDamageAssessment = ({
   onNavigate,
+  isGuest,
 }: VisualDamageAssessmentProps) => {
   const [task, setTask] = useState("");
-  const [file, setFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [file, setFile] = useState<File | null>(getPendingPhoto);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(() =>
+    file ? URL.createObjectURL(file) : null,
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<VdaPayload | null>(null);
+  // The free check is used up: offer an account instead of an error.
+  const [needsAccount, setNeedsAccount] = useState<string | null>(null);
+
+  // The photo from the landing page is ours now (it's in state above).
+  useEffect(() => clearPendingPhoto(), []);
 
   const onPickFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -59,17 +68,9 @@ export const VisualDamageAssessment = ({
       URL.revokeObjectURL(previewUrl);
       setPreviewUrl(null);
     }
-    if (!f) {
-      setFile(null);
-      return;
-    }
-    if (!/^image\/(jpeg|png)$/i.test(f.type)) {
-      setError("Please choose a JPEG or PNG image.");
-      setFile(null);
-      return;
-    }
-    if (f.size > 10 * 1024 * 1024) {
-      setError("Image must be 10MB or smaller.");
+    const problem = f ? photoProblem(f) : null;
+    if (problem) setError(problem);
+    if (!f || problem) {
       setFile(null);
       return;
     }
@@ -90,25 +91,15 @@ export const VisualDamageAssessment = ({
     form.append("image", file);
     if (task.trim()) form.append("task", task.trim());
 
-    const res = await postFormData<VdaPayload>("/assessments/visual", form);
+    const res = await postFormData<VdaPayload>(
+      isGuest ? "/assessments/guest" : "/assessments/visual",
+      form,
+    );
     setLoading(false);
 
     if (!res.success) {
-      const msg = res.error || "Assessment failed.";
-      const lower = msg.toLowerCase();
-      if (lower.includes("customers only") || msg.includes("403")) {
-        setError(
-          "Visual assessment is available to customer accounts only. Sign in with a customer profile.",
-        );
-      } else if (
-        msg.includes("401") ||
-        lower.includes("unauthorized") ||
-        lower.includes("sign in")
-      ) {
-        setError("Please sign in to run a visual assessment.");
-      } else {
-        setError(msg);
-      }
+      if (res.code === "GUEST_LIMIT" || res.code === "GUEST_SITE_LIMIT") setNeedsAccount(res.error);
+      else setError(res.error || "We couldn’t check that photo. Please try again.");
       return;
     }
     setResult(res.data);
@@ -128,29 +119,24 @@ export const VisualDamageAssessment = ({
         <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-butter text-plum mb-6">
           <Camera className="w-7 h-7" aria-hidden />
         </div>
-        <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-          Visual damage assessment
+        <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
+          What’s broken?
         </h1>
         <p className="mt-3 text-slate-600 leading-relaxed">
-          For customer accounts only. Upload a clear photo—we&apos;ll summarize
-          what we see, suggest an indicative cost range, and suggest a few
-          matching services. Each run is analyzed once and not saved on our
-          servers.
+          Add a clear photo. We’ll tell you what we see, what it should cost,
+          and which service fixes it.
+          {isGuest && " Your first check today is free, no account needed."}
         </p>
-
-        <div
-          className="mt-8 rounded-2xl border border-amber-200/80 bg-amber-50/80 px-4 py-3 text-sm text-amber-950/90"
-          role="note"
-        >
-          <strong className="font-semibold">Disclaimer:</strong> Estimates are
-          educational only and not a firm quote. Actual pricing depends on an
-          on-site inspection and provider rates.
-        </div>
+        <p className="mt-3 text-sm text-slate-500">
+          An AI service (Google Gemini) reads the photo, so leave out faces and
+          personal papers. We don’t keep a copy. The price is an estimate, not a
+          quote: your pro confirms it on site.
+        </p>
 
         <div className="mt-8 space-y-4">
           <label className="block">
             <span className="text-sm font-semibold text-slate-800">
-              Photo (JPEG or PNG, max 10MB)
+              Photo (JPEG or PNG, up to 10 MB)
             </span>
             <input
               type="file"
@@ -183,6 +169,28 @@ export const VisualDamageAssessment = ({
             />
           </label>
 
+          {needsAccount && (
+            <div role="alert" className="rounded-2xl bg-butter-soft p-5">
+              <p className="font-semibold text-slate-900">{needsAccount}</p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => onNavigate("/register")}
+                  className="min-h-[44px] rounded-full bg-plum px-5 text-sm font-bold text-white hover:bg-plum-light"
+                >
+                  Create a free account
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate("/login")}
+                  className="min-h-[44px] rounded-full px-5 text-sm font-semibold text-slate-700 hover:bg-white"
+                >
+                  Log in
+                </button>
+              </div>
+            </div>
+          )}
+
           {error && (
             <div className="flex items-start gap-2 rounded-xl bg-red-50 border border-red-100 px-4 py-3 text-sm text-red-800">
               <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" aria-hidden />
@@ -193,16 +201,16 @@ export const VisualDamageAssessment = ({
           <button
             type="button"
             onClick={runAssessment}
-            disabled={loading || !file}
+            disabled={loading || !file || needsAccount !== null}
             className="inline-flex items-center justify-center gap-2 w-full sm:w-auto px-6 py-3 rounded-xl bg-teal-600 text-white font-semibold text-sm shadow-lg shadow-teal-600/20 hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
             {loading ? (
               <>
                 <Loader2 className="w-5 h-5 animate-spin" aria-hidden />
-                Analyzing…
+                Checking your photo…
               </>
             ) : (
-              "Run assessment"
+              "Get my price"
             )}
           </button>
         </div>

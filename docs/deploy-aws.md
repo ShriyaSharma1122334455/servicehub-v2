@@ -571,6 +571,11 @@ docker compose ps vda                     # "Up … (healthy)"
    upload a photo → you get a summary, a price range and up to 3 services →
    **Book** fills in the job description for you.
 
+**Visitors without an account** get one free photo check a day. All of them
+together are limited to 100 a day, so nobody can use up your AI quota. To change
+that, add `GUEST_CHECKS_PER_DAY=50` (or `0` to switch it off) to the same `.env`
+and run `docker compose up -d`.
+
 **Without a key** everything else works; the photo page shows "temporarily
 unavailable". **Speed:** usually 5–15 s per photo. If Flash-Lite is busy, VDA
 tries a Gemma model once (`docker compose logs vda` shows "trying gemma-…"). **`API key not valid`** in `docker compose logs vda`: the key

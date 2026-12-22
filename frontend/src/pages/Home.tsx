@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Camera } from "lucide-react";
 import { ServiceCategory } from "../../types";
 import type { User, Provider } from "../../types";
 import { BookingDemo } from "../components/BookingDemo";
 import { Footer } from "../components/Footer";
 import { HeroVideo } from "../components/HeroVideo";
+import { PhotoButton } from "../components/PhotoButton";
 import { ServiceCatalogModal } from "../components/ServiceCatalogModal";
 import { SAMPLE_JOBS } from "../lib/landingJobs";
+import { setPendingPhoto } from "../lib/pendingPhoto";
 import { API_BASE } from "../lib/session";
 import cleanersPhoto from "../assets/landing/cleaners.jpg";
 import electricianPhoto from "../assets/landing/electrician.jpg";
@@ -72,8 +73,10 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, user, section }) => {
     if (section) document.getElementById(section)?.scrollIntoView();
   }, [section]);
 
-  // The photo check needs a customer account.
-  const checkPhoto = () => onNavigate(user ? "/visual-damage" : "/register");
+  const checkPhoto = (file: File) => {
+    setPendingPhoto(file);
+    onNavigate("/visual-damage");
+  };
 
   const showSample = (index: number) => {
     setJobIndex(index);
@@ -101,20 +104,7 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, user, section }) => {
         </div>
 
         <div className={styles.ask}>
-          <button type="button" className={styles.snap} onClick={checkPhoto}>
-            <span className={styles.finder} aria-hidden="true" />
-            <span className={styles.shutter} aria-hidden="true">
-              <Camera size={34} />
-            </span>
-            <span className={styles.snapText}>
-              <b>Show us what’s broken</b>
-              Snap a photo, get a price
-            </span>
-            <span className={styles.ticket} aria-hidden="true">
-              <i>$?</i>
-              <i>$90 to $140</i>
-            </span>
-          </button>
+          <PhotoButton onPhoto={checkPhoto} />
           <div className={styles.samples}>
             <p>Nothing broken? Try one of these</p>
             <div className={styles.thumbs}>
@@ -135,7 +125,7 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, user, section }) => {
             <h2>From “what is that?” to fixed</h2>
             <p>This is the whole thing, start to finish. Click through it. The people and prices are examples.</p>
           </div>
-          <BookingDemo key={jobIndex} jobIndex={jobIndex} onTryOwnPhoto={checkPhoto} />
+          <BookingDemo key={jobIndex} jobIndex={jobIndex} onTryOwnPhoto={() => onNavigate("/visual-damage")} />
         </div>
       </section>
 

@@ -48,7 +48,7 @@ problem → measurement before → change → measurement after.
 - [x] **Admin complaints queue**: filed complaints had nowhere to go. Admins now take them, set
       priority, and resolve or close them with a note the customer sees. *Done: #46*
 - [x] **New look + landing page**: shared colours, fonts, logo and top bar on every page. *Done: #47*
-- [ ] **One free photo check for guests**, with tight limits per visitor and for the whole site
+- [x] **One free photo check for guests**, with tight limits per visitor and for the whole site. *Done: #48*
 - [ ] **Main screens redesigned** to match: sign up, photo result, services and pros, booking,
       dashboards
 - [ ] **ZIP matching**: pros whose travel distance covers the customer's ZIP, plus demo pros
