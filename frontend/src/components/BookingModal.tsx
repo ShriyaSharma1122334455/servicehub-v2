@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { readDamagePrefill, clearDamagePrefill } from "../lib/damagePrefill";
 import { API_BASE, authFetch } from "../lib/session";
+import { cleanPhoto } from "../lib/cleanPhoto";
 import { keyFor, type KeyMemo } from "../lib/idempotency";
 import { JobDetailsFields } from "./JobDetailsFields";
 import { dollars, keepValidAnswers, type JobAnswers, type Quote } from "../lib/jobDetails";
@@ -378,7 +379,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       // booking still stands, the provider just won't see a photo.
       if (photo) {
         const form = new FormData();
-        form.append("photo", photo);
+        form.append("photo", await cleanPhoto(photo));
         await authFetch(`${API_BASE}/api/bookings/${json.data.id}/photo`, {
           method: "POST",
           body: form,

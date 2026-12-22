@@ -71,7 +71,7 @@ export async function postFormData<T>(endpoint: string, formData: FormData) {
         error:
           body.error ||
           body.message ||
-          `HTTP error ${response.status}`,
+          `Something went wrong on our side (error ${response.status}). Please try again.`,
       };
     }
 

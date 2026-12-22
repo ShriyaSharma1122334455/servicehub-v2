@@ -1497,3 +1497,38 @@ come from CloudFront's ready-made `SecurityHeadersPolicy`, which every plan can 
 
 **Testing.** On the production build: normal use blocked nothing; an injected `<script>` and a call
 to another site were both blocked, by the in-page policy as well as the header.
+
+---
+
+## 2026-12-22 — Photos and the firewall (PR #51, branch `fix/photo-upload-firewall`)
+
+**Problem.** After deploy 1, the photo check failed on the live site with a 403 after 41 ms. It
+worked everywhere else.
+
+**Investigation**
+1. **Who said no?** The answer was an HTML page with `Server: CloudFront` and no `X-Request-Id`, so
+   our API never saw the request.
+2. **Size:** 7 KB went through, 20 KB didn't. AWS WAF's `SizeRestrictions_BODY` blocks bodies over
+   8 KB. Set to Count in the console.
+3. **Still 6 of 9 photos blocked,** the same ones each time, while 200 KB of plain text passed. So
+   it was the content. The blocked ones all had XMP metadata (`<x:xmpmeta …>`) near the start;
+   replacing every `<` made them pass. That points to the script detector, `CrossSiteScripting_BODY`.
+
+**What changed.** `lib/cleanPhoto.ts` redraws the photo on a canvas and saves a new JPEG. Used by
+the photo check and by bookings.
+
+**Concepts worth remembering:**
+- **WAF (web application firewall):** checks requests for known attack patterns before they reach
+  the app. It guesses, so it has **false positives**. *Count* lets a rule report without blocking.
+- **Fix the input before weakening the guard.** Turning off the script rule would also have worked,
+  but then it wouldn't catch real attacks either.
+- **EXIF and XMP:** hidden data in a photo, including GPS coordinates. Someone's kitchen photo can
+  reveal their address. Drawing on a canvas keeps only the pixels.
+- **EXIF rotation:** phones save photos sideways with a "rotate me" note. Remove the note without
+  applying it and the photo ends up on its side.
+- **Local isn't production.** There's no WAF on a laptop, so only a test on the live site could
+  find this.
+
+**Testing.** All 9 sample photos, cleaned at 3 sizes/crops, sent through the live firewall: 27 of 27
+passed (6 of 9 originals were blocked). A sideways 3000×2000 photo came out upright at 1067×1600
+with no EXIF. A file the browser can't read is sent unchanged, and the API rejects it.
