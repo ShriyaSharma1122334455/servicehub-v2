@@ -1473,3 +1473,27 @@ allows calls to the site's own address, so the browser blocked them.
 
 **Testing.** Lint, types and build; button opened as customer (desktop and phone) and as provider.
 Services opened in the dev site and the production copy, plus a failed load and "Try again".
+
+---
+
+## 2026-12-22 — Security policy inside the page (PR #50, branch `fix/csp-in-page`)
+
+**Problem.** The deploy guide said to create a custom response headers policy in CloudFront. The
+policy could be created, but not attached: "Available with the Business plan".
+
+**What changed.** A small Vite plugin (`cspInPage` in `vite.config.ts`) adds
+`<meta http-equiv="Content-Security-Policy">` to `index.html` during the build. The simpler headers
+come from CloudFront's ready-made `SecurityHeadersPolicy`, which every plan can use.
+
+**Concepts worth remembering:**
+- **A CSP can be a header or a `<meta>` tag.** The tag has to come before the scripts it should
+  control, and it can't do `frame-ancestors` (who may show the site in a frame), which is why
+  `X-Frame-Options` still matters.
+- **Two policies at once:** the browser applies both, and something must pass both to be allowed.
+- **CSP and CORS are different.** CORS is the API saying which websites may call it. CSP is our
+  page saying what the browser may load or contact.
+- **Check the plan before designing around a feature.** The console let us create the policy and
+  only refused at the last step.
+
+**Testing.** On the production build: normal use blocked nothing; an injected `<script>` and a call
+to another site were both blocked, by the in-page policy as well as the header.
