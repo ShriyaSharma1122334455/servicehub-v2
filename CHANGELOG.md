@@ -3,6 +3,11 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#49] Photo check button on the dashboard — 2026-12-22
+- **Customers get a floating camera button** on their dashboard, just above the chat button. One
+  tap opens the photo check. Hovering or tabbing to it shows "Photo to price".
+- Customers only, since providers can't use the photo check. An open chat window covers it.
+
 ## [#48] Free photo check without an account — 2026-12-21
 - **Visitors can try the photo check before signing up.** The camera button on the landing page
   opens the camera or photo library (or takes a photo dropped onto it), and the photo is ready

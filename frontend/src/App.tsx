@@ -24,6 +24,7 @@ import { ServiceProviders } from "./pages/ServiceProviders";
 import { BookingConfirmation } from "./pages/BookingConfirmation";
 import { ProviderBookings } from "./pages/ProviderBookings";
 import { Chatbot } from "./components/Chatbot";
+import { PhotoCheckButton } from "./components/PhotoCheckButton";
 import { EditProfile } from "./pages/EditProfile";
 import { BrowseServices } from "./pages/BrowseServices";
 import { toUserRole } from "./lib/roleUtils";
@@ -506,6 +507,9 @@ const App = () => {
       <main>{renderContent()}</main>
 
       {/* The assistant answers about your own bookings; admins have none. */}
+      {basePath === "/dashboard" && user?.role === UserRole.CUSTOMER && (
+        <PhotoCheckButton onClick={() => navigate("/visual-damage")} />
+      )}
       {features.chatbot && user?.role !== UserRole.ADMIN && <Chatbot user={user} />}
     </div>
   );
