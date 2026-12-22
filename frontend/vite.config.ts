@@ -31,6 +31,12 @@ const securityHeaders = {
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
 }
 
+// A built site always finds the API on its own address, like production. Without
+// this, a local build picks up VITE_API_BASE_URL=http://localhost:3000 from
+// .env, and the policy above then blocks every API call in `npm run preview`.
+// (A value set in the shell or the Dockerfile still wins.)
+if (process.argv.includes('build')) process.env.VITE_API_BASE_URL ??= ''
+
 export default defineConfig({
   plugins: [react()],
   resolve: {

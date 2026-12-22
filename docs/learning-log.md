@@ -1445,3 +1445,31 @@ daily quota, so one person with a script could use it all up.
 (refused) and then a photo of a dripping tap on the landing page, got a price and matching
 services in about 10 seconds, was refused a second time, then picked a pro, logged in and came
 back to the same list.
+
+---
+
+## 2026-12-22 — Photo check button on the dashboard (PR #49, branch `feat/photo-check-button`)
+
+**Problem.** Once logged in, customers could only reach the photo check from the top bar, which on
+a phone is hidden inside the menu.
+
+**What changed.** `components/PhotoCheckButton.tsx`, a round camera button above the chat button.
+`App.tsx` shows it on `/dashboard` for customers.
+
+**Concepts worth remembering:**
+- **`position: fixed` and `z-index`:** both buttons stay put while the page scrolls. The camera is
+  on layer 40 and the chat on layer 50, so an open chat window covers the camera button.
+- **A button with only an icon needs an `aria-label`,** or a screen reader just says "button". The
+  hover label also appears on keyboard focus, not only for mouse users.
+
+**Also fixed: an empty Services page.** On the local production copy (port 4173) Services showed
+nothing. The build had `http://localhost:3000` from `.env` baked in, and the security policy only
+allows calls to the site's own address, so the browser blocked them.
+- **Vite puts `VITE_…` values into the files at build time.** Changing `.env` later does nothing
+  until the next build, and the same code can behave differently depending on who built it.
+  `vite.config.ts` now sets the right value for every build.
+- **"Nothing found" and "couldn't ask" are different.** The page treated both as an empty list, so
+  a broken connection looked like a shop with no services. Now it says so and offers a retry.
+
+**Testing.** Lint, types and build; button opened as customer (desktop and phone) and as provider.
+Services opened in the dev site and the production copy, plus a failed load and "Try again".
