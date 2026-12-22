@@ -587,45 +587,36 @@ free tier's per-minute limit; wait a minute.
 ## Step 16 — Security headers for the website
 
 The API already sends security headers (helmet). The website's files come from
-S3, which sends none, so CloudFront adds them. The most important one is the
-**Content-Security-Policy**: the browser only runs scripts from our own
-address, so even if someone slipped a `<script>` into a page, it wouldn't run.
-Do this **after** `./deploy.sh` has put the new site up.
+S3, which sends none, so they come from two places:
 
-1. **CloudFront** → left menu **Policies** → **Response headers** tab →
-   **Create response headers policy**. Name: `servicehub-security-headers`.
-2. **Security headers**, tick each one and tick **Origin override** on each:
-   - **Strict-Transport-Security**: max-age `31536000` (1 year), tick
-     **includeSubDomains**. *Browsers then always use HTTPS for the site.*
-   - **X-Content-Type-Options**: on (`nosniff`).
-   - **X-Frame-Options**: `DENY`. *No other site can show ours in a frame (clickjacking).*
-   - **Referrer-Policy**: `strict-origin-when-cross-origin`.
-   - **Content-Security-Policy**: paste this exactly, on one line:
+- **The Content-Security-Policy is inside the page.** The build writes it into
+  `index.html` (`cspInPage` in `frontend/vite.config.ts`). The browser only runs
+  scripts from our own address, so even if someone slipped a `<script>` into a
+  page, it wouldn't run. Nothing to set up: `./deploy.sh` is enough.
+- **The rest come from CloudFront's ready-made policy.** Custom policies need the
+  Business plan; this one works on every plan.
 
-```text
-default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://ui-avatars.com; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
-```
-
-3. **Custom headers** → **Add header**: name `Permissions-Policy`, value
-   `camera=(), microphone=(), geolocation=(), payment=()`, **Origin override** on.
-4. **Create**.
-5. **Distributions** → yours → **Behaviors** → select **Default (\*)** →
-   **Edit** → **Response headers policy**: `servicehub-security-headers` →
-   **Save changes**. Leave the `/api/*` behavior alone: the API sets its own.
-6. Wait for **Deploying** to finish (~5 minutes), then check:
+1. **CloudFront** → **Distributions** → yours → **Behaviors** → select
+   **Default (\*)** → **Edit** → **Response headers policy**: under **Managed**,
+   choose **SecurityHeadersPolicy** (not one with "CORS" in its name: those let
+   every website read the files) → **Save changes**. Leave the `/api/*` behavior
+   alone: the API sets its own.
+2. Wait for **Deploying** to finish (~5 minutes), then check:
 
 ```bash
-curl -sI https://dxxxx.cloudfront.net/ | grep -i -E "content-security|strict-transport|x-frame"
+curl -sI https://dxxxx.cloudfront.net/ | grep -i -E "strict-transport|x-frame|x-content|referrer"
+curl -s https://dxxxx.cloudfront.net/ | grep -c "Content-Security-Policy"     # 1
 ```
 
    Then open the site, sign in, open the chat, and look at the browser console
-   (F12): there should be no red **Refused to load / Refused to execute**
-   lines. If there are, the page needs something the policy doesn't allow:
-   paste the line in the chat. To undo, set the behavior's response headers
-   policy back to **None**.
+   (F12): there should be no red **Refused to load / Refused to execute** lines.
 
-*The same headers are in `frontend/vite.config.ts` (for `npm run preview`) and
-`frontend/security-headers.conf` (for the Docker nginx), so a policy problem
+**What we don't get this way:** `Permissions-Policy` (switches off camera and
+location access for scripts; ours never ask for them). `X-Frame-Options` is
+`SAMEORIGIN` instead of `DENY`; other websites still can't show ours in a frame.
+
+*The full set of headers is in `frontend/vite.config.ts` (for `npm run preview`)
+and `frontend/security-headers.conf` (for the Docker nginx), so a policy problem
 shows up locally first.*
 
 ---

@@ -3,6 +3,14 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#50] Content-Security-Policy inside the page — 2026-12-22
+- **Our CloudFront plan can't send custom headers** (Business plan only), so the build now writes
+  the Content-Security-Policy into `index.html`. Browsers enforce it the same way.
+- **The other security headers** come from CloudFront's ready-made `SecurityHeadersPolicy`. The
+  [deploy guide](docs/deploy-aws.md) (Step 16) is corrected and shorter.
+- **Not covered this way:** `Permissions-Policy`, and `X-Frame-Options` is `SAMEORIGIN` instead of
+  `DENY`.
+
 ## [#49] Photo check button on the dashboard, clearer errors on Services — 2026-12-22
 - **Customers get a floating camera button** on their dashboard, just above the chat button. One
   tap opens the photo check. Hovering or tabbing to it shows "Photo to price".

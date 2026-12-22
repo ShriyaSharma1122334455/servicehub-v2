@@ -1,11 +1,11 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'path'
 
-// Security headers for the website. In production CloudFront adds them
-// (docs/deploy-aws.md, Step 16: copy these values there). `npm run preview`
-// serves the built site with them too, so a policy that breaks the page shows
-// up locally first. Not used by `npm run dev`: its hot reload needs inline code.
+// Security headers for the website. `npm run preview` serves the built site with
+// them, so a policy that breaks the page shows up locally first. In production
+// CloudFront's ready-made policy adds the simple ones (docs/deploy-aws.md, Step
+// 16) and the Content-Security-Policy is inside the page (cspInPage below). Not used by `npm run dev`: its hot reload needs inline code.
 //
 // Content-Security-Policy: the browser only runs scripts and loads files from
 // our own address (plus avatar images from ui-avatars.com). If someone manages
@@ -31,6 +31,22 @@ const securityHeaders = {
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
 }
 
+// Our CloudFront plan can't send a custom Content-Security-Policy header, so the
+// build writes the policy into index.html. Browsers enforce it the same way,
+// except frame-ancestors, which only works as a header (X-Frame-Options covers it).
+const cspInPage: Plugin = {
+  name: 'csp-in-page',
+  apply: 'build',
+  transformIndexHtml: () => [{
+    tag: 'meta',
+    attrs: {
+      'http-equiv': 'Content-Security-Policy',
+      content: contentSecurityPolicy.split('; ').filter((d) => !d.startsWith('frame-ancestors')).join('; '),
+    },
+    injectTo: 'head-prepend',   // before any script, or it wouldn't apply to it
+  }],
+}
+
 // A built site always finds the API on its own address, like production. Without
 // this, a local build picks up VITE_API_BASE_URL=http://localhost:3000 from
 // .env, and the policy above then blocks every API call in `npm run preview`.
@@ -38,7 +54,7 @@ const securityHeaders = {
 if (process.argv.includes('build')) process.env.VITE_API_BASE_URL ??= ''
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), cspInPage],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
