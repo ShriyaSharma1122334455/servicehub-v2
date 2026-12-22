@@ -139,7 +139,7 @@ export const FAQ: React.FC<FAQProps> = ({ userRole }) => {
           </div>
           <h1 className="text-5xl sm:text-6xl font-bold text-slate-900 tracking-tighter mb-6 leading-[0.95]">
             Frequently Asked{" "}
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-teal-600 to-emerald-500">
+            <span className="text-teal-600">
               Questions
             </span>
           </h1>

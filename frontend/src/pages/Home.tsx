@@ -1,24 +1,39 @@
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { Camera } from "lucide-react";
 import { ServiceCategory } from "../../types";
 import type { User, Provider } from "../../types";
-import { ArrowRight, Search } from "lucide-react";
+import { BookingDemo } from "../components/BookingDemo";
+import { Footer } from "../components/Footer";
+import { HeroVideo } from "../components/HeroVideo";
 import { ServiceCatalogModal } from "../components/ServiceCatalogModal";
+import { SAMPLE_JOBS } from "../lib/landingJobs";
 import { API_BASE } from "../lib/session";
+import cleanersPhoto from "../assets/landing/cleaners.jpg";
+import electricianPhoto from "../assets/landing/electrician.jpg";
+import sinkPhoto from "../assets/landing/sink.jpg";
+import sofaPhoto from "../assets/landing/sofa.jpg";
+import waspsPhoto from "../assets/landing/wasps.jpg";
+import workbenchPhoto from "../assets/landing/workbench.jpg";
+import styles from "./Home.module.css";
 
-const SERVICE_ICONS: Record<string, string> = {
-  [ServiceCategory.CLEANING]: "✨",
-  [ServiceCategory.PLUMBING]: "🔧",
-  [ServiceCategory.ELECTRICAL]: "⚡",
-  [ServiceCategory.PEST_CONTROL]: "🐛",
-};
-
-// Map display name → backend slug
-const SLUG_MAP: Record<string, string> = {
-  [ServiceCategory.CLEANING]: "cleaning",
-  [ServiceCategory.PLUMBING]: "plumbing",
-  [ServiceCategory.ELECTRICAL]: "electrical",
-  [ServiceCategory.PEST_CONTROL]: "pest-control",
-};
+const SERVICES = [
+  {
+    name: ServiceCategory.CLEANING, slug: "cleaning", icon: "✨", photo: cleanersPhoto, focus: "68% 50%",
+    text: "Regular, deep, or the whole place before you move",
+  },
+  {
+    name: ServiceCategory.ELECTRICAL, slug: "electrical", icon: "⚡", photo: electricianPhoto, focus: "0 40%",
+    text: "Outlets, wiring, panels and light fixtures",
+  },
+  {
+    name: ServiceCategory.PLUMBING, slug: "plumbing", icon: "🔧", photo: sinkPhoto, focus: "50% 50%",
+    text: "Leaks, drains, water heaters",
+  },
+  {
+    name: ServiceCategory.PEST_CONTROL, slug: "pest-control", icon: "🐛", photo: waspsPhoto, focus: "50% 50%",
+    text: "Insects, rodents, prevention",
+  },
+];
 
 interface BackendCategory {
   id: string;
@@ -29,13 +44,16 @@ interface BackendCategory {
 interface HomeProps {
   onNavigate: (path: string) => void;
   user: User | Provider | null;
+  /** Section to scroll to on arrival, from links like /?section=how. */
+  section?: string | null;
 }
 
-export const Home: React.FC<HomeProps> = ({ onNavigate, user }) => {
+export const Home: React.FC<HomeProps> = ({ onNavigate, user, section }) => {
   const [categories, setCategories] = useState<BackendCategory[]>([]);
   const [activeCategory, setActiveCategory] = useState<BackendCategory | null>(null);
-  const [heroQuery, setHeroQuery] = useState("");
-
+  const [query, setQuery] = useState("");
+  const [jobIndex, setJobIndex] = useState(0);
+  const demo = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -45,123 +63,198 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, user }) => {
         const list = json?.data ?? json;
         if (Array.isArray(list)) setCategories(list);
       })
-      .catch((err) => {
-        // Ignore abort errors triggered by StrictMode / unmount; log others.
-        if (err?.name !== "AbortError") {
-          // Silently fail — categories still display, just no modal functionality
-        }
-      });
+      // API down or page left: the service photos then open the full list instead.
+      .catch(() => {});
     return () => controller.abort();
   }, []);
 
-  const handleCategoryClick = (displayName: string) => {
-    const slug = SLUG_MAP[displayName];
+  useEffect(() => {
+    if (section) document.getElementById(section)?.scrollIntoView();
+  }, [section]);
+
+  // The photo check needs a customer account.
+  const checkPhoto = () => onNavigate(user ? "/visual-damage" : "/register");
+
+  const showSample = (index: number) => {
+    setJobIndex(index);
+    demo.current?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  const openService = (slug: string) => {
     const match = categories.find((c) => c.slug === slug);
-    if (match) {
-      setActiveCategory(match);
-    }
+    if (match) setActiveCategory(match);
+    else onNavigate("/browse-services");
   };
 
   return (
-    <div className="flex flex-col min-h-[calc(100vh-100px)]">
-      <section className="relative py-20 lg:py-32 overflow-visible">
-        <div className="relative max-w-5xl mx-auto px-4 text-center z-10">
-          <h1 className="text-5xl sm:text-7xl lg:text-8xl font-bold text-slate-900 tracking-tighter mb-8 leading-[0.95]">
-            Home services, <br />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-teal-600 to-emerald-500">
-              perfected.
+    <div className={styles.page}>
+      <section className={styles.hero}>
+        <div className={styles.frame}>
+          <HeroVideo />
+          <div className={styles.heroCopy}>
+            <h1>Know the price before they knock.</h1>
+            <p>
+              Take a photo of what’s broken. See what it should cost, book
+              someone nearby, and get a heads-up before they arrive.
+            </p>
+          </div>
+        </div>
+
+        <div className={styles.ask}>
+          <button type="button" className={styles.snap} onClick={checkPhoto}>
+            <span className={styles.finder} aria-hidden="true" />
+            <span className={styles.shutter} aria-hidden="true">
+              <Camera size={34} />
             </span>
-          </h1>
-          <p className="max-w-2xl mx-auto text-xl text-slate-500 mb-12 leading-relaxed font-medium">
-            Connect with top-rated professionals for cleaning, repairs, and
-            design. Instant booking, transparent pricing.
-          </p>
-          <form
-            role="search"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const q = heroQuery.trim();
-              onNavigate(q ? `/browse-services?q=${encodeURIComponent(q)}` : "/browse-services");
-            }}
-            className="max-w-xl mx-auto mb-8 flex items-center gap-2 bg-white rounded-full shadow-lg border border-slate-100 pl-5 pr-2 py-2"
-          >
-            <Search className="h-5 w-5 text-slate-400 shrink-0" />
-            <input
-              type="search"
-              aria-label="Search services and providers"
-              placeholder="What do you need? e.g. “leaky sink”"
-              value={heroQuery}
-              onChange={(e) => setHeroQuery(e.target.value)}
-              className="flex-1 bg-transparent text-base text-slate-800 placeholder-slate-400 focus:outline-none"
-            />
-            <button
-              type="submit"
-              className="bg-teal-600 text-white px-5 py-2.5 rounded-full font-bold text-sm hover:bg-teal-700 transition-colors"
-            >
-              Search
-            </button>
-          </form>
-          <div className="flex flex-col sm:flex-row justify-center gap-4">
-            {!user ? (
-              <button
-                onClick={() => onNavigate("/register")}
-                className="bg-slate-900 text-white px-8 py-4 rounded-full font-bold text-lg shadow-xl hover:bg-slate-800 hover:scale-105 transition-all flex items-center justify-center gap-2"
-              >
-                Get Started Free <ArrowRight size={20} />
-              </button>
-            ) : (
-              <button
-                onClick={() => onNavigate("/browse-services")}
-                className="bg-slate-900 text-white px-8 py-4 rounded-full font-bold text-lg shadow-xl hover:bg-slate-800 hover:scale-105 transition-all flex items-center justify-center gap-2"
-              >
-                Browse Services <ArrowRight size={20} />
-              </button>
-            )}
+            <span className={styles.snapText}>
+              <b>Show us what’s broken</b>
+              Snap a photo, get a price
+            </span>
+            <span className={styles.ticket} aria-hidden="true">
+              <i>$?</i>
+              <i>$90 to $140</i>
+            </span>
+          </button>
+          <div className={styles.samples}>
+            <p>Nothing broken? Try one of these</p>
+            <div className={styles.thumbs}>
+              {SAMPLE_JOBS.map((job, i) => (
+                <button key={job.name} type="button" className={styles.thumb} onClick={() => showSample(i)}>
+                  <img src={job.photo} alt="" style={{ objectPosition: job.focus }} />
+                  <span>{job.name}</span>
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </section>
 
-      <section className="py-10 pb-24">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <h2 className="text-3xl font-bold text-slate-900 mb-12 px-2">
-            Explore Categories
-          </h2>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-            {Object.values(ServiceCategory).map((service) => (
-              <div
-                key={service}
-                onClick={() => handleCategoryClick(service)}
-                className="group glass-panel rounded-[2.5rem] p-8 text-center cursor-pointer hover:bg-white/80 hover:scale-[1.02] transition-all duration-500 flex flex-col items-center justify-center h-64 relative overflow-hidden"
-              >
-                <div className="text-6xl mb-6 group-hover:scale-110 transition-transform duration-500 opacity-70 group-hover:opacity-100">
-                  {SERVICE_ICONS[service]}
-                </div>
-                <h3 className="font-bold text-slate-800 text-lg tracking-tight relative z-10">
-                  {service}
-                </h3>
-              </div>
+      <section className={styles.try} id="how" ref={demo}>
+        <div className={styles.wrap}>
+          <div className={styles.tryHead}>
+            <h2>From “what is that?” to fixed</h2>
+            <p>This is the whole thing, start to finish. Click through it. The people and prices are examples.</p>
+          </div>
+          <BookingDemo key={jobIndex} jobIndex={jobIndex} onTryOwnPhoto={checkPhoto} />
+        </div>
+      </section>
+
+      <section className={styles.services} id="services">
+        <div className={styles.wrap}>
+          <h2>Whatever the house throws at you</h2>
+          <form
+            role="search"
+            className={styles.search}
+            onSubmit={(e) => {
+              e.preventDefault();
+              const q = query.trim();
+              onNavigate(q ? `/browse-services?q=${encodeURIComponent(q)}` : "/browse-services");
+            }}
+          >
+            <input
+              type="search"
+              aria-label="Search services and pros"
+              placeholder="Try “leaky sink”"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <button type="submit" className={`${styles.btn} ${styles.plum}`}>Search</button>
+          </form>
+          <div className={styles.svcGrid}>
+            {SERVICES.map((s) => (
+              <button key={s.slug} type="button" className={styles.svc} onClick={() => openService(s.slug)}>
+                <img src={s.photo} alt="" loading="lazy" style={{ objectPosition: s.focus }} />
+                <span>
+                  <strong>{s.name}</strong>
+                  <small>{s.text}</small>
+                </span>
+              </button>
             ))}
           </div>
         </div>
       </section>
 
-      <footer className="mt-auto py-12 border-t border-slate-200/50 text-center">
-        <div className="flex justify-center mb-6">
-          <div className="h-10 w-10 bg-slate-900 rounded-xl flex items-center justify-center text-white font-bold">
-            S
+      {/* Only the alerts the app really sends (backend/src/queue/handlers.js). */}
+      <section className={styles.heads}>
+        <div className={styles.wrap}>
+          <div className={styles.headsTop}>
+            <h2>Never miss the knock</h2>
+            <p>Book it and get on with your day. ServiceHub tells you when something happens.</p>
+          </div>
+          <div className={styles.line}>
+            <svg viewBox="0 0 1440 70" preserveAspectRatio="none" aria-hidden="true">
+              <path vectorEffect="non-scaling-stroke" d="M0 8Q720 72 1440 8" />
+            </svg>
+            <article className={styles.note}>
+              <h3>It’s confirmed</h3>
+              <p>Pat accepted your leak repair for tomorrow at 10:30.</p>
+            </article>
+            <article className={styles.note}>
+              <h3>On the way</h3>
+              <p>Pat is heading to you now. Time to clear the space under the sink.</p>
+            </article>
+            <article className={styles.note}>
+              <h3>All fixed</h3>
+              <p>The job’s done. Tell the next person how Pat did.</p>
+            </article>
           </div>
         </div>
-        <p className="text-slate-400 text-sm font-medium">
-          © 2024 ServiceHub Inc. All rights reserved.
-        </p>
-      </footer>
+      </section>
 
-      {/* Service catalog modal */}
+      <section className={styles.help}>
+        <div className={styles.wrap}>
+          <div>
+            <h2>Not happy? Say it like you’d text it.</h2>
+            <p className={styles.lead}>
+              The assistant finds your booking, files the complaint and gives
+              you a reference. Our support team takes it from there and tells
+              you how it was settled.
+            </p>
+          </div>
+          <div className={styles.pic}>
+            <img src={sofaPhoto} alt="A woman on her sofa typing a message on her phone" loading="lazy" style={{ objectPosition: "52% 50%" }} />
+            <ul className={styles.chat}>
+              <li className={styles.me}>The tap’s dripping again after yesterday</li>
+              <li>
+                That’s your leak repair with Pat. I’ve filed it as <b>CMP-000214</b>, and
+                support will let you know what happens next.
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      {!user && (
+        <section className={styles.pros}>
+          <div className={styles.wrap}>
+            <div className={styles.txt}>
+              <h2>Good with your hands?</h2>
+              <p>
+                Set your own prices and your own hours. Customers see both
+                before they book, so nobody haggles at the door.
+              </p>
+              <button
+                type="button"
+                className={`${styles.btn} ${styles.butter}`}
+                onClick={() => onNavigate("/register?role=provider")}
+              >
+                Become a pro
+              </button>
+            </div>
+            <div className={styles.im}>
+              <img src={workbenchPhoto} alt="A smiling tradesperson at a workbench" loading="lazy" style={{ objectPosition: "58% 50%" }} />
+            </div>
+          </div>
+        </section>
+      )}
+
+      <Footer onNavigate={onNavigate} />
+
       {activeCategory && (
         <ServiceCatalogModal
           categoryId={activeCategory.id}
           categoryName={activeCategory.name}
-          categoryIcon={SERVICE_ICONS[activeCategory.name] ?? "🔧"}
+          categoryIcon={SERVICES.find((s) => s.slug === activeCategory.slug)?.icon ?? "🔧"}
           onClose={() => setActiveCategory(null)}
           user={user}
           onNavigate={onNavigate}

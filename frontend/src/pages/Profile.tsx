@@ -482,7 +482,7 @@ export const Profile: React.FC<ProfileProps> = ({
         </button> */}
 
         <div className="glass-panel rounded-[3rem] overflow-hidden">
-          <div className="bg-gradient-to-r from-slate-900 to-slate-700 h-32"></div>
+          <div className="bg-plum h-32"></div>
 
           <div className="px-8 pb-8">
             <div className="relative -mt-16 mb-6">
@@ -590,7 +590,7 @@ export const Profile: React.FC<ProfileProps> = ({
 
               {/* Role Switching Section - Only for customers viewing their own profile */}
               {profileId === "me" && role === "customer" && (
-                <div className="p-6 bg-gradient-to-r from-teal-50 to-emerald-50 rounded-2xl border border-teal-100">
+                <div className="p-6 bg-lilac rounded-2xl border border-teal-100">
                   <div className="flex items-start gap-4">
                     <div className="h-12 w-12 rounded-full bg-teal-100 flex items-center justify-center flex-shrink-0">
                       <Briefcase className="h-6 w-6 text-teal-600" />

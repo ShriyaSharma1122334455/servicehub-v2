@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { UserRole } from "../../types";
 import { Menu, X, LogOut } from "lucide-react";
 import { NotificationBell } from "./NotificationBell";
+import { LogoMark } from "./Logo";
 
 interface NavbarProps {
   user: { name: string; role: UserRole; avatar?: string } | null;
@@ -10,15 +11,40 @@ interface NavbarProps {
   currentPath: string;
 }
 
+type NavLink = { path: string; label: string };
+
+const HELP: NavLink = { path: "/faq", label: "Help" };
+
+const GUEST_LINKS: NavLink[] = [
+  { path: "/browse-services", label: "Services" },
+  { path: "/?section=how", label: "How it works" },
+  { path: "/register?role=provider", label: "Become a pro" },
+  HELP,
+];
+
+const CUSTOMER_LINKS: NavLink[] = [
+  { path: "/dashboard", label: "Dashboard" },
+  { path: "/browse-services", label: "Services" },
+  { path: "/visual-damage", label: "Photo check" },
+  HELP,
+];
+
 // A provider's pages: the day's jobs, all bookings, and what they sell and when.
-const PROVIDER_LINKS = [
+const PROVIDER_LINKS: NavLink[] = [
   { path: "/dashboard", label: "Dashboard" },
   { path: "/my-bookings", label: "Bookings" },
   { path: "/my-business", label: "My business" },
+  HELP,
 ];
 
 // Admins work the support queue.
-const ADMIN_LINKS = [{ path: "/admin/complaints", label: "Complaints" }];
+const ADMIN_LINKS: NavLink[] = [{ path: "/admin/complaints", label: "Complaints" }, HELP];
+
+const linksFor = (role?: UserRole): NavLink[] =>
+  role === UserRole.PROVIDER ? PROVIDER_LINKS
+    : role === UserRole.ADMIN ? ADMIN_LINKS
+    : role === UserRole.CUSTOMER ? CUSTOMER_LINKS
+    : GUEST_LINKS;
 
 export const Navbar: React.FC<NavbarProps> = ({
   user,
@@ -27,25 +53,12 @@ export const Navbar: React.FC<NavbarProps> = ({
   currentPath,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const links = linksFor(user?.role);
 
-  const navItemClass = (path: string) => `
-    px-5 py-2.5 rounded-full text-sm font-semibold cursor-pointer transition-all duration-300
-    ${
-      currentPath === path
-        ? "bg-slate-900 text-white shadow-lg shadow-slate-900/10"
-        : "text-slate-500 hover:text-slate-900 hover:bg-white/50"
-    }
-  `;
-
-  const getHomePath = () =>
+  const homePath =
     user?.role === UserRole.PROVIDER ? "/dashboard"
       : user?.role === UserRole.ADMIN ? "/admin/complaints"
       : "/";
-
-  const roleLinks =
-    user?.role === UserRole.PROVIDER ? PROVIDER_LINKS
-      : user?.role === UserRole.ADMIN ? ADMIN_LINKS
-      : null;
 
   // Notifications are about bookings: providers manage theirs on
   // /my-bookings, customers see theirs on the dashboard.
@@ -54,234 +67,141 @@ export const Navbar: React.FC<NavbarProps> = ({
       user?.role === UserRole.PROVIDER ? "/my-bookings" : "/dashboard",
     );
 
+  const go = (path: string) => {
+    onNavigate(path);
+    setIsOpen(false);
+  };
+
+  const isCurrent = (path: string) => currentPath === path;
+  const menuItem =
+    "block w-full rounded-2xl px-4 py-3 text-left text-base font-semibold text-slate-700 hover:bg-slate-50";
+
   return (
-    <nav className="sticky top-4 z-50 px-4 mb-4">
-      <div className="max-w-7xl mx-auto">
-        <div className="glass-panel rounded-full px-6 h-16 sm:h-20 flex items-center justify-between">
-          {/* Logo Section */}
-          <div className="flex items-center gap-8">
-            <div
-              className="flex-shrink-0 flex items-center cursor-pointer group gap-2.5"
-              onClick={() => onNavigate(getHomePath())}
+    <header className="sticky top-0 z-50 border-b border-slate-200/70 bg-white">
+      <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
+        <button
+          type="button"
+          onClick={() => go(homePath)}
+          aria-label="ServiceHub home"
+          className="flex shrink-0 items-center gap-2.5 font-display text-[23px] font-extrabold tracking-tight text-slate-900 sm:text-[26px]"
+        >
+          <LogoMark className="h-9 w-auto sm:h-10" />
+          ServiceHub
+        </button>
+
+        <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
+          {links.map((l) => (
+            <button
+              key={l.path}
+              type="button"
+              onClick={() => go(l.path)}
+              aria-current={isCurrent(l.path) ? "page" : undefined}
+              className={`min-h-[44px] rounded-full px-4 text-[15px] font-semibold transition-colors ${
+                isCurrent(l.path)
+                  ? "bg-lilac text-slate-900"
+                  : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+              }`}
             >
-              <div className="h-10 w-10 bg-gradient-to-br from-slate-900 to-slate-700 rounded-xl flex items-center justify-center shadow-md group-hover:scale-105 transition-transform duration-300">
-                <span className="text-white font-bold text-xl tracking-tighter">
-                  S
-                </span>
-              </div>
-              <span className="font-bold text-xl text-slate-900 tracking-tight hidden md:block">
-                ServiceHub
-              </span>
-            </div>
+              {l.label}
+            </button>
+          ))}
+        </nav>
 
-            <div className="hidden md:flex items-center space-x-1">
-              {user?.role === UserRole.CUSTOMER ? (
-                <>
-                  <span
-                    onClick={() => onNavigate("/dashboard")}
-                    className={navItemClass("/dashboard")}
-                  >
-                    Dashboard
-                  </span>
-                  <span
-                    onClick={() => onNavigate("/browse-services")}
-                    className={navItemClass("/browse-services")}
-                  >
-                    Browse Services
-                  </span>
-                </>
-              ) : roleLinks ? (
-                <>
-                  {roleLinks.map((l) => (
-                    <span key={l.path} onClick={() => onNavigate(l.path)} className={navItemClass(l.path)}>
-                      {l.label}
-                    </span>
-                  ))}
-                </>
-              ) : (
-                <span
-                  onClick={() => onNavigate(getHomePath())}
-                  className={navItemClass(getHomePath())}
-                >
-                  Home
-                </span>
-              )}
-              <span
-                onClick={() => onNavigate("/faq")}
-                className={navItemClass("/faq")}
-              >
-                Help
-              </span>
-            </div>
-          </div>
+        {/* Right side. One bell for every screen size: a second copy inside
+            the mobile menu would still mount (CSS only hides it) and poll
+            the API twice. */}
+        <div className="flex items-center gap-1.5">
+          {user && user.role !== UserRole.ADMIN && <NotificationBell onOpenBookings={openBookings} />}
 
-          {/* Right side. One bell for every screen size: a second copy inside
-              the mobile menu would still mount (CSS only hides it) and poll
-              the API twice. */}
-          <div className="flex items-center gap-2">
-            {user && user.role !== UserRole.ADMIN && <NotificationBell onOpenBookings={openBookings} />}
-
-            {/* Right Actions */}
-            <div className="hidden md:flex items-center gap-2">
-              {user ? (
-                <div className="flex items-center gap-4 bg-white/40 pl-2 pr-4 py-1.5 rounded-full border border-white/60">
-                  <button
-                    onClick={() => onNavigate("/profile/me")}
-                    className="flex items-center gap-2 hover:opacity-80 transition-opacity"
-                  >
-                    <img
-                      src={user.avatar}
-                      alt=""
-                      className="w-8 h-8 rounded-full border border-white shadow-sm"
-                    />
-                    <span className="text-sm font-bold text-slate-800">
-                      {user.name}
-                    </span>
-                  </button>
-
-                  <button
-                    onClick={onLogout}
-                    className="p-2 hover:bg-red-50 text-red-500 rounded-full transition-colors"
-                  >
-                    <LogOut size={18} />
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <button
-                    onClick={() => onNavigate("/login")}
-                    className="text-slate-600 hover:text-slate-900 px-6 py-2.5 rounded-full text-sm font-semibold transition-all hover:bg-slate-100"
-                  >
-                    Log In
-                  </button>
-                  <button
-                    onClick={() => onNavigate("/register")}
-                    className="bg-slate-900 text-white px-6 py-2.5 rounded-full text-sm font-semibold hover:bg-slate-800 hover:scale-105 transition-all shadow-lg shadow-slate-900/20"
-                  >
-                    Get Started
-                  </button>
-                </>
-              )}
-            </div>
-
-            {/* Mobile menu button */}
-            <div className="flex items-center md:hidden">
+          {user ? (
+            <div className="hidden items-center gap-1 md:flex">
               <button
-                onClick={() => setIsOpen(!isOpen)}
-                className="inline-flex items-center justify-center p-2 rounded-full text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+                type="button"
+                onClick={() => go("/profile/me")}
+                className="flex min-h-[44px] items-center gap-2 rounded-full pl-1.5 pr-3 transition-colors hover:bg-slate-100"
               >
-                {isOpen ? <X size={24} /> : <Menu size={24} />}
+                <img src={user.avatar} alt="" className="h-8 w-8 rounded-full object-cover" />
+                <span className="max-w-[140px] truncate text-sm font-bold text-slate-900">
+                  {user.name}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={onLogout}
+                aria-label="Log out"
+                title="Log out"
+                className="grid h-11 w-11 place-items-center rounded-full text-slate-500 transition-colors hover:bg-red-50 hover:text-red-600"
+              >
+                <LogOut size={18} />
               </button>
             </div>
-          </div>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => go("/login")}
+                className="hidden min-h-[44px] rounded-full px-4 text-[15px] font-semibold text-slate-700 transition-colors hover:bg-slate-100 md:block"
+              >
+                Log in
+              </button>
+              <button
+                type="button"
+                onClick={() => go("/register")}
+                className="min-h-[44px] whitespace-nowrap rounded-full bg-plum px-5 text-[15px] font-bold text-white transition-colors hover:bg-plum-light"
+              >
+                Sign up
+              </button>
+            </>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setIsOpen(!isOpen)}
+            aria-expanded={isOpen}
+            aria-controls="mobile-menu"
+            aria-label={isOpen ? "Close menu" : "Open menu"}
+            className="grid h-11 w-11 place-items-center rounded-full text-slate-700 transition-colors hover:bg-slate-100 md:hidden"
+          >
+            {isOpen ? <X size={24} /> : <Menu size={24} />}
+          </button>
         </div>
       </div>
 
-      {/* Mobile Menu */}
       {isOpen && (
-        <div className="md:hidden mt-2 glass-panel rounded-3xl overflow-hidden p-2 absolute left-4 right-4 shadow-xl z-50">
-          <div className="space-y-1">
-            {user?.role === UserRole.CUSTOMER ? (
-              <>
-                <div
-                  className="block px-4 py-3 rounded-2xl text-base font-semibold text-slate-700 hover:bg-slate-50"
-                  onClick={() => {
-                    onNavigate("/dashboard");
-                    setIsOpen(false);
-                  }}
-                >
-                  Dashboard
-                </div>
-                <div
-                  className="block px-4 py-3 rounded-2xl text-base font-semibold text-slate-700 hover:bg-slate-50"
-                  onClick={() => {
-                    onNavigate("/browse-services");
-                    setIsOpen(false);
-                  }}
-                >
-                  Browse Services
-                </div>
-              </>
-            ) : roleLinks ? (
-              roleLinks.map((l) => (
-                <div
-                  key={l.path}
-                  className="block px-4 py-3 rounded-2xl text-base font-semibold text-slate-700 hover:bg-slate-50"
-                  onClick={() => {
-                    onNavigate(l.path);
-                    setIsOpen(false);
-                  }}
-                >
-                  {l.label}
-                </div>
-              ))
-            ) : (
-              <div
-                className="block px-4 py-3 rounded-2xl text-base font-semibold text-slate-700 hover:bg-slate-50"
-                onClick={() => {
-                  onNavigate(getHomePath());
-                  setIsOpen(false);
-                }}
-              >
-                Home
-              </div>
-            )}
-            {user && (
-              <div
-                className="block px-4 py-3 rounded-2xl text-base font-semibold text-slate-700 hover:bg-slate-50"
-                onClick={() => {
-                  onNavigate("/profile/me");
-                  setIsOpen(false);
-                }}
-              >
-                My Profile
-              </div>
-            )}
-            <div
-              className="block px-4 py-3 rounded-2xl text-base font-semibold text-slate-700 hover:bg-slate-50"
-              onClick={() => {
-                onNavigate("/faq");
-                setIsOpen(false);
-              }}
-            >
-              Help
-            </div>
-            <div className="h-px bg-slate-200 my-2"></div>
-            {user ? (
-              <div
-                className="block px-4 py-3 rounded-2xl text-base font-semibold text-red-600 hover:bg-red-50"
+        <nav
+          id="mobile-menu"
+          aria-label="Menu"
+          className="absolute inset-x-3 top-full mt-2 rounded-3xl border border-slate-200 bg-white p-2 shadow-xl md:hidden"
+        >
+          {links.map((l) => (
+            <button key={l.path} type="button" onClick={() => go(l.path)} className={menuItem}>
+              {l.label}
+            </button>
+          ))}
+          <div className="mx-4 my-2 h-px bg-slate-200" />
+          {user ? (
+            <>
+              <button type="button" onClick={() => go("/profile/me")} className={menuItem}>
+                My profile
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   onLogout();
                   setIsOpen(false);
                 }}
+                className={`${menuItem} !text-red-600 hover:!bg-red-50`}
               >
-                Log Out
-              </div>
-            ) : (
-              <>
-                <div
-                  className="block px-4 py-3 rounded-2xl text-base font-semibold text-slate-700 hover:bg-slate-50"
-                  onClick={() => {
-                    onNavigate("/login");
-                    setIsOpen(false);
-                  }}
-                >
-                  Log In
-                </div>
-                <div
-                  className="block px-4 py-3 rounded-2xl text-base font-semibold text-teal-600 hover:bg-teal-50"
-                  onClick={() => {
-                    onNavigate("/register");
-                    setIsOpen(false);
-                  }}
-                >
-                  Create Account
-                </div>
-              </>
-            )}
-          </div>
-        </div>
+                Log out
+              </button>
+            </>
+          ) : (
+            <button type="button" onClick={() => go("/login")} className={menuItem}>
+              Log in
+            </button>
+          )}
+        </nav>
       )}
-    </nav>
+    </header>
   );
 };

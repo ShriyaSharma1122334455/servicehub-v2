@@ -69,8 +69,8 @@ const STATUS_CONFIG: Record<
   },
   in_progress: {
     label: "In progress",
-    dot: "bg-violet-500",
-    badge: "bg-violet-50 text-violet-700 border-violet-100",
+    dot: "bg-teal-500",
+    badge: "bg-teal-50 text-teal-700 border-teal-100",
   },
   cancelled: {
     label: "Cancelled",
@@ -484,7 +484,7 @@ export const ProviderBookings: React.FC<ProviderBookingsProps> = ({
                         <button
                           onClick={() => handleAction(booking.id, "start")}
                           disabled={!!rowLoading}
-                          className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-violet-600 text-white hover:bg-violet-700 font-bold text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                          className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-teal-600 text-white hover:bg-teal-700 font-bold text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                           {rowLoading === "start" ? (
                             <Loader2 size={14} className="animate-spin" />

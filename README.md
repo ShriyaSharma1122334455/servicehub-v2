@@ -94,6 +94,7 @@ What works on the rebuilt stack today, and what is being moved over.
 | Edit profile (name, phone, birthday; providers: business name, about, experience)                                | ✅ Done                                              |
 | Chatbot (with complaint filing)                                                                                  | ✅ Done                                              |
 | Admin support queue: work complaints from open to resolved; the customer is notified and the chat knows the outcome | ✅ Done                                              |
+| New look across the app and a new landing page (video hero, photo-to-booking walkthrough)                        | ✅ Done                                              |
 | Hardening: deadlock retries, idempotency keys, security headers (CSP), CORS, request ids, error pages            | ✅ Done                                              |
 | Provider week calendar                                                                                           | ✂️ Cut (time)                                        |
 | Identity verification, support form, password reset                                                              | ✂️ Removed (out of scope for v2)                     |

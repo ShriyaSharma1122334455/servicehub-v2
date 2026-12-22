@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { LogoMark } from "../components/Logo";
 import { UserRole } from "../../types";
 import {
   Lock,
@@ -44,6 +45,8 @@ interface RegisterProps {
     },
   ) => Promise<{ success: boolean; message?: string }>;
   onLoginClick: () => void;
+  /** Which kind of account the form starts on ("Become a pro" links). */
+  initialRole?: UserRole;
 }
 const CATEGORIES = [
   {
@@ -213,11 +216,12 @@ const Notification = ({
 export const Register: React.FC<RegisterProps> = ({
   onRegister,
   onLoginClick,
+  initialRole = UserRole.CUSTOMER,
 }) => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
-  const [role, setRole] = useState<UserRole>(UserRole.CUSTOMER);
+  const [role, setRole] = useState<UserRole>(initialRole);
   const [phone, setPhone] = useState("");
   const [dob, setDob] = useState("");
   const [street, setStreet] = useState("");
@@ -790,11 +794,7 @@ export const Register: React.FC<RegisterProps> = ({
           {/* Header */}
           <div className="text-center mb-8">
             <div className="flex justify-center mb-5">
-              <div className="h-14 w-14 bg-gradient-to-br from-slate-900 to-slate-700 rounded-2xl flex items-center justify-center shadow-lg">
-                <span className="text-white font-bold text-2xl tracking-tighter">
-                  S
-                </span>
-              </div>
+              <LogoMark className="h-16 w-auto" />
             </div>
             <h2 className="text-3xl font-bold text-slate-900 tracking-tight">
               Create account

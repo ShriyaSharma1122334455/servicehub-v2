@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { LogoMark } from "../components/Logo";
 import { UserRole } from "../../types";
 import { Lock, Mail, Eye, EyeOff } from "lucide-react";
 
@@ -96,11 +97,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, onRegisterClick }) => {
         <div className="w-full max-w-md">
           <div className="text-center mb-10">
             <div className="flex justify-center mb-8 transform hover:scale-105 transition-transform duration-500">
-              <div className="h-16 w-16 bg-gradient-to-br from-slate-900 to-slate-700 rounded-2xl flex items-center justify-center shadow-lg">
-                <span className="text-white font-bold text-3xl tracking-tighter">
-                  S
-                </span>
-              </div>
+              <LogoMark className="h-16 w-auto" />
             </div>
             <h2 className="text-4xl font-bold text-slate-900 tracking-tight">
               Welcome back

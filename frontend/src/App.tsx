@@ -55,7 +55,7 @@ type MeProfile = {
 };
 
 const avatarFor = (name: string) =>
-  `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=0F172A&color=fff`;
+  `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=3b1238&color=fff`;
 
 // Our API takes phone numbers in E.164 form (+12015551234). The form accepts
 // 10–15 digits; 10 digits are treated as a US number.
@@ -195,6 +195,13 @@ const App = () => {
     : null;
 
   const navigate = (path: string) => {
+    // Clicking the same section link twice doesn't change the address, so
+    // no page would react to it: scroll there directly.
+    const section = path.match(/[?&]section=(\w+)/)?.[1];
+    if (section && window.location.hash === `#${path}`) {
+      document.getElementById(section)?.scrollIntoView({ behavior: "smooth" });
+      return;
+    }
     window.location.hash = path;
   };
 
@@ -377,7 +384,13 @@ const App = () => {
 
     switch (basePath) {
       case "/":
-        return <Home onNavigate={navigate} user={user} />;
+        return (
+          <Home
+            onNavigate={navigate}
+            user={user}
+            section={searchParams.get("section")}
+          />
+        );
       case "/browse-services":
         return (
           <BrowseServices
@@ -411,6 +424,12 @@ const App = () => {
       case "/register":
         return (
           <Register
+            key={searchParams.get("role") ?? ""}
+            initialRole={
+              searchParams.get("role") === "provider"
+                ? UserRole.PROVIDER
+                : UserRole.CUSTOMER
+            }
             onRegister={handleRegister}
             onLoginClick={() => navigate("/login")}
           />

@@ -47,6 +47,12 @@ problem → measurement before → change → measurement after.
       who signed up could never be booked; only seeded providers worked. *Done: #41*
 - [x] **Admin complaints queue**: filed complaints had nowhere to go. Admins now take them, set
       priority, and resolve or close them with a note the customer sees. *Done: #46*
+- [x] **New look + landing page**: shared colours, fonts, logo and top bar on every page. *Done: #47*
+- [ ] **One free photo check for guests**, with tight limits per visitor and for the whole site
+- [ ] **Main screens redesigned** to match: sign up, photo result, services and pros, booking,
+      dashboards
+- [ ] **ZIP matching**: pros whose travel distance covers the customer's ZIP, plus demo pros
+- [ ] **Reminders** the day and the hour before, and "Add to calendar"
 
 ### Ship
 - [x] **Deployment**: database, Redis, backend, worker, frontend, VDA. *Live Dec 18 on AWS
@@ -75,18 +81,20 @@ problem → measurement before → change → measurement after.
 | Dec 19 | Edit profile | Done Dec 19 (#26). Re-planned Dec 19 to use Dec 19–20 too |
 | Dec 20 | Chatbot on Gemini, with complaint filing | Replaces the calendar (cut) |
 | Dec 21 | Hardening + security pass | |
-| Dec 22 | **Deploy #18 onward to AWS** (SQS, Gemini key, `./deploy.sh`) | Shriya runs it; check the live site after |
-| Dec 23 | Load test re-run (against AWS) + system design doc | |
-| Dec 24 | Polish, demo seed · **Feature freeze** | No new features after this |
-| Dec 25–26 | **Frontend pass**: one consistent look, home page, provider cards, mobile | Ideas discussed Dec 19; pick later |
-| Dec 27 | Buffer: fixes from the live site | |
+| Dec 21 | New look + landing page | Done (#47). Plan below re-agreed Dec 21 |
+| Dec 22 | **Deploy 1 to AWS** (SQS, Gemini key, `./deploy.sh`, security headers) · guest photo check | Shriya runs the deploy |
+| Dec 23 | Main screens redesigned | |
+| Dec 24 | ZIP matching + demo pros | |
+| Dec 25 | Day off / catch-up | |
+| Dec 26 | Reminders + add to calendar · **Deploy 2** · **Feature freeze** | No new features after this |
+| Dec 27 | Load test on AWS + `docs/system-design.md` · fixes | Moved here so it measures the final code |
 | Dec 28 | Video script and recording | |
-| Dec 29 | DEV.to post | |
-| Dec 30 | LinkedIn/X posts · final checks | Buffer |
-| Dec 31 | **Submit** | |
+| Dec 29 | DEV.to post · repo public | Revoke the old Resend key first |
+| Dec 30 | LinkedIn/X posts · **Submit** | |
+| Dec 31 | Spare day | |
 
-**If behind, cut in this order:** frontend pass extras → chatbot. Deployment, the
-video and the posts are fixed.
+**If behind, cut in this order:** pro's arrival time → hour-before reminder → ZIP matching.
+Deployment, the guest photo check, the video and the posts are fixed.
 
 ## Considered and left out (on purpose)
 

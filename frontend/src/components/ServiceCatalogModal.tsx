@@ -270,7 +270,7 @@ export const ServiceCatalogModal: React.FC<ServiceCatalogModalProps> = ({
                     className="group flex gap-4 p-5 rounded-2xl bg-white/60 hover:bg-white/90 border border-white/60 hover:border-teal-100 transition-all duration-300 hover:shadow-md"
                   >
                     {/* Left — icon */}
-                    <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-teal-50 to-emerald-50 flex items-center justify-center text-2xl flex-shrink-0 group-hover:scale-105 transition-transform duration-300">
+                    <div className="w-14 h-14 rounded-xl bg-butter-soft flex items-center justify-center text-2xl flex-shrink-0 group-hover:scale-105 transition-transform duration-300">
                       {categoryIcon}
                     </div>
 
