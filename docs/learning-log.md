@@ -1353,3 +1353,48 @@ the resolution.
 - Backend 356/356, both lints clean, frontend builds.
 - In the browser as the dev admin: the queue, resolve refused without a note, start → resolve
   (both notifications in the database) → reopen from the Resolved tab.
+
+---
+
+## 2026-12-21 — New look and landing page (PR #47, branch `feat/landing-redesign`)
+
+**Problem.** The site worked but looked like a class exercise, and the thing that makes it
+different (know the price from a photo, before anyone comes) was hidden behind a login. The home
+page said "Home services, perfected", which any site could say.
+
+**What changed**
+
+| Where | Change | Why |
+|---|---|---|
+| `tailwind.config.js` | `slate` and `teal` now hold our plum and lilac shades | About 1,000 class names used them; one edit re-colours every page |
+| `src/index.css` | fonts, heading style, focus outline, white cards, form boxes | Shared rules live in one place |
+| `components/Logo.tsx`, `NavBar.tsx`, `Footer.tsx` | new logo, top bar, footer | The nav was `<span onClick>`, which a keyboard can't reach; now they're buttons |
+| `pages/Home.tsx` + `Home.module.css` | the landing page | |
+| `components/HeroVideo.tsx` | the video behind the headline | Loading and pausing rules in one component |
+| `components/BookingDemo.tsx` + `lib/landingJobs.ts` | the clickable walkthrough | Sample data is separate from the code that shows it |
+
+**How it was designed.** A mockup first, in one plain HTML file. Version 1 was rejected (off
+colours, no pictures, basic fonts), which was cheap because no app code existed yet.
+
+**Concepts worth remembering:**
+- **Design tokens:** name a colour once and use the name everywhere. Because every page already
+  used Tailwind's names, changing what a name *means* re-themed the whole app.
+- **CSS modules:** `Home.module.css` turns `.tag` into something like `_tag_x7f2_1`, so the
+  landing page's class names can't clash with any other page.
+- **Lazy loading in a chain:** a `<video>` without a `src` downloads nothing. Each clip gets its
+  `src` when the one before it starts playing, so visitors who leave early never pay for clips 2
+  and 3.
+- **`prefers-reduced-motion`** is a setting for people who get dizzy from movement. The site has
+  to check it; the browser doesn't stop the video by itself.
+- **Self-hosting and CSP:** our policy only allows files from our own address. Hosting the fonts
+  and video ourselves was easier and safer than allowing Google and Pexels. It also means no
+  visitor data goes to them.
+- **Hashed file names:** files imported from `src/assets` get a hash in their name, so browsers
+  can keep them for a year. Files in `public/` don't.
+- **Don't advertise what isn't built.** The mockup showed day-before reminders. They don't exist
+  yet, so the page lists only the alerts the app really sends.
+
+**Testing.** Lint, types and build; every page opened as guest, customer, provider and admin;
+phone width measured (page width = screen width, so nothing scrolls sideways); the production
+build run with the real security headers. Bugs found by looking: a price tag cut off at the edge
+of a phone screen, invisible form boxes, and one leftover violet button.

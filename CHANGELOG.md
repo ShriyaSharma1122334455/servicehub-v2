@@ -3,6 +3,27 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#47] New look for the whole app, new landing page — 2026-12-21
+- **New brand:** plum, butter yellow and lilac; Gabarito for headings, Figtree for text; a new
+  logo (a front door with a ticked price tag) that is also the browser tab icon.
+- **Every page gets it at once:** the palette is set in `tailwind.config.js`, so pages written
+  with `slate-…` and `teal-…` classes changed without being edited.
+- **New landing page:** a video hero with real people, a photo button that looks like a camera
+  viewfinder, a clickable walkthrough on sample jobs (price → person → time → follow along),
+  service photos with search, booking alerts, filing a complaint by chat, and a call for pros.
+  It only describes what the app does today.
+- **New top bar** (real buttons, works with a keyboard) and a footer. "Become a pro" opens
+  sign-up with Provider already chosen.
+- **Video kept light:** phones download one 1.5 MB clip; other screens get the next clip only
+  once the one before it plays; nothing downloads with data saver on; paused for people who ask
+  for less motion.
+- **Fonts, photos and video are served from our own site,** so the security policy (CSP) didn't
+  have to be loosened.
+- **Fixed:** the login and sign-up boxes used a CSS class that was never defined, so they had no
+  visible outline.
+- **Checked:** lint, type check and build clean; every page opened as guest, customer, provider
+  and admin; no sideways scrolling at phone width; the production build run with the real security headers, with no blocked files.
+
 ## [#46] Admin complaints queue — 2026-12-20
 - **Complaints filed from the chat had nowhere to go.** Admins now have a support queue.
 - **API** (`/api/admin/…`, admins only):

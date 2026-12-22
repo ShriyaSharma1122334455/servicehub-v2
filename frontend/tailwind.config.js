@@ -12,7 +12,28 @@ export default {
   			md: 'calc(var(--radius) - 2px)',
   			sm: 'calc(var(--radius) - 4px)'
   		},
+  		fontFamily: {
+  			sans: ['"Figtree Variable"', 'system-ui', 'sans-serif'],
+  			display: ['"Gabarito Variable"', 'system-ui', 'sans-serif']
+  		},
   		colors: {
+  			// The brand palette. Every page was written with Tailwind's slate
+  			// (neutrals) and teal (accent), so those two names are redefined
+  			// here instead of editing a thousand class names. Green, amber, red
+  			// and sky keep their usual meaning: success, warning, error, info.
+  			butter: { DEFAULT: '#ffd55a', soft: '#fff1c2', hover: '#ffe07f' },
+  			lilac: '#efe5f7',
+  			plum: { DEFAULT: '#3b1238', light: '#5a2355' },
+  			slate: {
+  				50: '#faf7fa', 100: '#f4eef3', 200: '#e8dfe7', 300: '#d3c4d1',
+  				400: '#857083', 500: '#6b566a', 600: '#5a4659', 700: '#472f46',
+  				800: '#5a2355', 900: '#3b1238', 950: '#2a0d28'
+  			},
+  			teal: {
+  				50: '#f8f3fb', 100: '#efe5f7', 200: '#dfcbee', 300: '#c9a6e0',
+  				400: '#a974c9', 500: '#8f4a97', 600: '#7b2d74', 700: '#5a2355',
+  				800: '#4a1a46', 900: '#3b1238', 950: '#2a0d28'
+  			},
   			background: 'hsl(var(--background))',
   			foreground: 'hsl(var(--foreground))',
   			card: {

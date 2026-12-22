@@ -125,7 +125,7 @@ export const VisualDamageAssessment = ({
   return (
     <div className="max-w-2xl mx-auto px-4 py-12 sm:py-16">
       <div className="rounded-3xl border border-white/60 bg-white/70 backdrop-blur-xl shadow-xl shadow-black/5 p-8 sm:p-10">
-        <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-lg shadow-amber-500/25 mb-6">
+        <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-butter text-plum mb-6">
           <Camera className="w-7 h-7" aria-hidden />
         </div>
         <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
@@ -268,7 +268,7 @@ export const VisualDamageAssessment = ({
             )}
 
             {result.recommended_services[0] && (
-              <div className="rounded-2xl border-2 border-teal-200/80 bg-gradient-to-br from-teal-50 via-white to-emerald-50 p-5 sm:p-6 shadow-sm shadow-teal-900/5">
+              <div className="rounded-2xl border-2 border-teal-200/80 bg-butter-soft p-5 sm:p-6 shadow-sm shadow-teal-900/5">
                 <div className="flex flex-col sm:flex-row sm:items-center gap-4">
                   <div className="flex items-start gap-3 flex-1 min-w-0">
                     <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-600 text-white shadow-md shadow-teal-600/25">

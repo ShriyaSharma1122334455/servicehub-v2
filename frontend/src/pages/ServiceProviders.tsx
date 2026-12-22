@@ -300,7 +300,7 @@ export const ServiceProviders: React.FC<ServiceProvidersProps> = ({
                     className="w-16 h-16 rounded-full object-cover border-2 border-white shadow-md flex-shrink-0"
                   />
                 ) : (
-                  <div className="w-16 h-16 rounded-full bg-gradient-to-br from-teal-400 to-emerald-500 flex items-center justify-center text-white text-xl font-bold flex-shrink-0 shadow-md">
+                  <div className="w-16 h-16 rounded-full bg-plum flex items-center justify-center text-white text-xl font-bold flex-shrink-0 shadow-md">
                     {provider.businessName.charAt(0).toUpperCase()}
                   </div>
                 )}

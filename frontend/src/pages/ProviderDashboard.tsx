@@ -393,13 +393,13 @@ export const ProviderDashboard: FC<ProviderDashboardProps> = ({
         label: "Pending requests",
         value: String(stats.pending),
         icon: "⏳",
-        bg: "from-amber-400 to-orange-500",
+        bg: "from-amber-400 to-amber-500",
       },
       {
         label: "Confirmed",
         value: String(stats.confirmed),
         icon: "✅",
-        bg: "from-teal-500 to-emerald-600",
+        bg: "from-teal-500 to-teal-700",
       },
       {
         label: "Completed",
@@ -411,7 +411,7 @@ export const ProviderDashboard: FC<ProviderDashboardProps> = ({
         label: "Total earnings",
         value: formatUsdCents(stats.total_earnings),
         icon: "💰",
-        bg: "from-emerald-500 to-teal-600",
+        bg: "from-emerald-500 to-emerald-700",
       },
     ];
   }, [data]);

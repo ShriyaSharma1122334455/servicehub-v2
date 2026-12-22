@@ -223,7 +223,7 @@ export const EditProfile: React.FC<EditProfileProps> = ({ onNavigate, currentUse
         </button>
 
         <div className="glass-panel rounded-[3rem] overflow-hidden">
-          <div className="bg-gradient-to-r from-slate-900 to-slate-700 h-24 flex items-center px-8">
+          <div className="bg-plum h-24 flex items-center px-8">
             <div className="flex items-center gap-3">
               <div className="h-10 w-10 rounded-full bg-white/10 flex items-center justify-center">
                 <UserIcon className="h-5 w-5 text-white" />
