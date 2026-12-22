@@ -7,6 +7,7 @@ import {
   ClipboardList,
 } from "lucide-react";
 import { postFormData } from "../lib/api";
+import { cleanPhoto } from "../lib/cleanPhoto";
 import { saveDamagePrefill } from "../lib/damagePrefill";
 import { clearPendingPhoto, getPendingPhoto, photoProblem } from "../lib/pendingPhoto";
 
@@ -88,7 +89,7 @@ export const VisualDamageAssessment = ({
     setResult(null);
 
     const form = new FormData();
-    form.append("image", file);
+    form.append("image", await cleanPhoto(file));
     if (task.trim()) form.append("task", task.trim());
 
     const res = await postFormData<VdaPayload>(

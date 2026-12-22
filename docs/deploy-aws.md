@@ -615,6 +615,22 @@ curl -s https://dxxxx.cloudfront.net/ | grep -c "Content-Security-Policy"     # 
 location access for scripts; ours never ask for them). `X-Frame-Options` is
 `SAMEORIGIN` instead of `DENY`; other websites still can't show ours in a frame.
 
+### Let photos through the firewall
+
+CloudFront's plan comes with a firewall (AWS WAF). One of its rules blocks every
+request over 8 KB, which is nearly every photo: uploads fail with a **403** from
+CloudFront and never reach the API. Change that one rule:
+
+1. **WAF & Shield** → **Protection packs (web ACLs)** (region **Global
+   (CloudFront)**) → the one for your site → **Rules** → **Edit**.
+2. **AWS-AWSManagedRulesCommonRuleSet** → **Single rule override** →
+   `SizeRestrictions_BODY` → **Count** → **Save rule**.
+
+The API has its own limits (10 MB for photos, 100 KB for everything else).
+**Leave every other rule on.** `CrossSiteScripting_BODY` can also mistake hidden
+notes inside a photo for a script; the website removes those before uploading
+(`frontend/src/lib/cleanPhoto.ts`).
+
 *The full set of headers is in `frontend/vite.config.ts` (for `npm run preview`)
 and `frontend/security-headers.conf` (for the Docker nginx), so a policy problem
 shows up locally first.*

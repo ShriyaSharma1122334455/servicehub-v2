@@ -3,6 +3,15 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#51] Photos are cleaned before upload — 2026-12-22
+- **Fixed: photo uploads failed on the live site** (error 403). The firewall in front of it (AWS
+  WAF) blocked anything over 8 KB, and mistook the hidden notes inside some photos for a script.
+  The first is a setting ([deploy guide](docs/deploy-aws.md), Step 16); this PR fixes the second.
+- **The browser redraws each photo before sending it** (photo check and bookings): hidden data such
+  as the location is removed, it's turned the right way up, and it's at most 1600 px, so a
+  phone photo uploads much faster.
+- **Clearer message** when an upload fails for an unknown reason, instead of "HTTP error 403".
+
 ## [#50] Content-Security-Policy inside the page — 2026-12-22
 - **Our CloudFront plan can't send custom headers** (Business plan only), so the build now writes
   the Content-Security-Policy into `index.html`. Browsers enforce it the same way.
