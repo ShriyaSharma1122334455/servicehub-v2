@@ -1398,3 +1398,50 @@ colours, no pictures, basic fonts), which was cheap because no app code existed 
 phone width measured (page width = screen width, so nothing scrolls sideways); the production
 build run with the real security headers. Bugs found by looking: a price tag cut off at the edge
 of a phone screen, invisible form boxes, and one leftover violet button.
+
+---
+
+## 2026-12-21 — Free photo check for visitors (PR #48, branch `feat/guest-photo-check`)
+
+**Problem.** The photo check is the thing that makes the site different, but you had to create an
+account to try it. Opening it to everyone has a catch: each check is a call to an AI model with a
+daily quota, so one person with a script could use it all up.
+
+**What changed**
+
+| Where | Change | Why |
+|---|---|---|
+| `middleware/guestPhotoLimits.js` | all the limits for guests, in order | One file to read to know what a stranger can do |
+| `assessmentRoutes.js` | `POST /guest` next to `POST /visual` | A separate address keeps the customer rules untouched |
+| `assessmentController.js` | the photo checks moved into `photoProblem()` | The limits need to reject bad files *before* counting them |
+| `PhotoButton.tsx`, `pendingPhoto.ts` | pick, snap or drop a photo; carry it to the next page | |
+| `App.tsx` | remembers the page a guest was on when they go to log in | Otherwise they'd land on the dashboard and start over |
+
+**The limits, cheapest check first**
+
+1. 10 uploads per 15 minutes per IP address
+2. one check a day per browser (a cookie)
+3. is it really a photo?
+4. 3 checks a day per IP address
+5. 100 checks a day for the whole site
+
+**Concepts worth remembering:**
+- **A cookie isn't security.** Anyone can clear it. It gives honest visitors a clear "one a day";
+  the address and site limits are what stop abuse.
+- **Why 3 per address and not 1:** a family, an office or a phone network can share one IP
+  address. With 1, your neighbour's check could use up yours.
+- **A global cap** answers "what's the worst that can happen?". Someone with thousands of
+  addresses gets past every per-person limit, but not past 100 a day in total. The trade-off:
+  they could use up everyone's free checks for the day. Signed-in customers aren't affected.
+- **Count first, then do the work.** Redis adds 1 and returns the new total in one step, so 8
+  requests at the same moment get 8 different numbers and only 3 pass. "Read the count, then
+  write it" would let all 8 through.
+- **Refunds:** a failed check gives the visitor's go back, but not the site's, because the AI may
+  already have been called.
+- **Order of middleware is part of the design.** The first two limits run before the upload is
+  read, so a blocked visitor doesn't cost us 10 MB of memory.
+
+**Testing.** 10 new backend tests with a faked AI. In the browser with the real one: dropped a PDF
+(refused) and then a photo of a dripping tap on the landing page, got a price and matching
+services in about 10 seconds, was refused a second time, then picked a pro, logged in and came
+back to the same list.

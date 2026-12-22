@@ -64,9 +64,10 @@ export async function postFormData<T>(endpoint: string, formData: FormData) {
     const data = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-      const body = data as { error?: string; message?: string };
+      const body = data as { error?: string; message?: string; code?: string };
       return {
         success: false as const,
+        code: body.code,
         error:
           body.error ||
           body.message ||
@@ -82,6 +83,7 @@ export async function postFormData<T>(endpoint: string, formData: FormData) {
   } catch (error) {
     return {
       success: false as const,
+      code: undefined,
       error: error instanceof Error ? error.message : "Network error",
     };
   }

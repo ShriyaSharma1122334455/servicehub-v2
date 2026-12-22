@@ -3,6 +3,8 @@ import multer from 'multer';
 import rateLimit from 'express-rate-limit';
 import { assessVisualDamage } from '../controllers/assessmentController.js';
 import { authenticate } from '../middleware/authMiddleware.js';
+import { beforeUpload, afterUpload } from '../middleware/guestPhotoLimits.js';
+import { rateLimitStore } from '../middleware/rateLimitStore.js';
 
 const router = express.Router();
 
@@ -12,6 +14,7 @@ const upload = multer({
 });
 
 const assessLimiter = rateLimit({
+  store: rateLimitStore('assess'),
   windowMs: 15 * 60 * 1000,
   max: 30,
   message: { success: false, error: 'Too many assessment requests. Try again later.' },
@@ -46,5 +49,8 @@ router.post(
   upload.single('image'),
   assessVisualDamage,
 );
+
+// The landing page's free check: no account needed. Nothing is stored.
+router.post('/guest', beforeUpload, upload.single('image'), afterUpload, assessVisualDamage);
 
 export default router;

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import type { User, Provider } from "../types";
 import { UserRole } from "../types";
 import {
@@ -164,18 +164,12 @@ const App = () => {
     }
   }, [isProtectedPath, isAuthenticated, authRestored]);
 
-  // Visual damage assessment: customers only (not guests or providers)
+  // The photo check is for customers and guests (one free check a day).
   useEffect(() => {
-    if (!authRestored) return;
-    if (basePath !== "/visual-damage") return;
-    if (!isAuthenticated) {
-      window.location.hash = "/login";
-      return;
-    }
-    if (user && String(user.role).toLowerCase() === "provider") {
+    if (basePath === "/visual-damage" && user && user.role !== UserRole.CUSTOMER) {
       window.location.hash = "/dashboard";
     }
-  }, [authRestored, basePath, isAuthenticated, user]);
+  }, [basePath, user]);
 
   const isEditProfile = basePath === "/profile/edit";
 
@@ -194,7 +188,15 @@ const App = () => {
     ? bookingConfirmationMatch[1]
     : null;
 
+  // A guest who picks a pro (or wants a second photo check) has to sign in
+  // first. Remember the page, so they come back to it instead of starting over.
+  const returnTo = useRef<string | null>(null);
+
   const navigate = (path: string) => {
+    const signingIn = /^\/(login|register)\b/.test(path);
+    if (!signingIn) returnTo.current = null;
+    else if (basePath.startsWith("/book/") || basePath === "/visual-damage") returnTo.current = currentPath;
+
     // Clicking the same section link twice doesn't change the address, so
     // no page would react to it: scroll there directly.
     const section = path.match(/[?&]section=(\w+)/)?.[1];
@@ -238,7 +240,11 @@ const App = () => {
 
       // All authenticated users land on /dashboard; the route renders the
       // role-appropriate view (CustomerDashboard or ProviderDashboard).
-      navigate(profile.role === UserRole.ADMIN ? "/admin/complaints" : "/dashboard");
+      navigate(
+        profile.role === UserRole.ADMIN ? "/admin/complaints"
+          : profile.role === UserRole.CUSTOMER ? returnTo.current ?? "/dashboard"
+          : "/dashboard",
+      );
       return { success: true };
     } catch (err) {
       console.error("Login failed", err);
@@ -322,7 +328,7 @@ const App = () => {
       const profile = await loadProfile();
       if (!profile.success) return { success: false, message: profile.message };
 
-      navigate("/dashboard");
+      navigate(isProvider ? "/dashboard" : returnTo.current ?? "/dashboard");
       return { success: true };
     } catch (err) {
       console.error("Register failed", err);
@@ -473,18 +479,15 @@ const App = () => {
           />
         );
       case "/visual-damage": {
-        const isCustomerUser =
-          isAuthenticated &&
-          user &&
-          String(user.role).toLowerCase() === "customer";
-        if (!isCustomerUser) {
+        // Wait until we know who this is; providers are being sent away (above).
+        if (!authRestored || (user && user.role !== UserRole.CUSTOMER)) {
           return (
             <div className="flex flex-col items-center justify-center min-h-[50vh] px-4 text-center text-slate-500 text-sm">
               Redirecting…
             </div>
           );
         }
-        return <VisualDamageAssessment onNavigate={navigate} />;
+        return <VisualDamageAssessment onNavigate={navigate} isGuest={!user} />;
       }
     }
 

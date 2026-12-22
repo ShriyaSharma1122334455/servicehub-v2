@@ -3,6 +3,23 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#48] Free photo check without an account — 2026-12-21
+- **Visitors can try the photo check before signing up.** The camera button on the landing page
+  opens the camera or photo library (or takes a photo dropped onto it), and the photo is ready
+  and waiting on the next page.
+- **New endpoint** `POST /api/assessments/guest`. Nothing is stored. The customer endpoint still
+  needs a login.
+- **Limits, because every check is an AI call:** one a day per browser, 3 a day per IP address,
+  100 a day for the whole site (`GUEST_CHECKS_PER_DAY`; `0` switches it off), and 10 uploads per
+  15 minutes per address. A file that isn't a photo, or a failed check, doesn't use up the
+  visitor's free one.
+- **When it's used up,** the page offers a free account instead of an error.
+- **Signing in no longer loses your place:** a visitor who picks a pro and then logs in or signs
+  up comes back to that list of pros.
+- **Fixed:** the signed-in photo limit was counted separately by each API instance; it's in Redis
+  now, like the others.
+- **Tests:** 10 new ones for the limits, including 8 requests at the same moment.
+
 ## [#47] New look for the whole app, new landing page — 2026-12-21
 - **New brand:** plum, butter yellow and lilac; Gabarito for headings, Figtree for text; a new
   logo (a front door with a ticked price tag) that is also the browser tab icon.

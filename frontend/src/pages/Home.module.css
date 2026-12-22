@@ -166,6 +166,11 @@
   box-shadow: 0 20px 40px -14px rgba(43,10,40,.55);
   transition: transform .25s cubic-bezier(.3,1.5,.5,1);
 }
+.dropping {
+  transform: scale(1.03);
+  outline: 4px dashed var(--plum);
+  outline-offset: 6px;
+}
 .finder {
   position: absolute;
   inset: 14px;

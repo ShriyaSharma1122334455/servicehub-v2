@@ -11,8 +11,31 @@ const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const TASK_MAX_LENGTH = 500;
 const DEFAULT_TASK = 'I want an expert visual assessment for my goal.';
 
+/** What's wrong with an uploaded photo, in words for the user, or null if it's fine. */
+export async function photoProblem(file) {
+  if (!file?.buffer) return 'Image file is required (field name: image).';
+  if (file.size > MAX_IMAGE_BYTES) return 'Image exceeds maximum size (10MB).';
+  if (file.mimetype !== 'image/jpeg' && file.mimetype !== 'image/png') {
+    return 'Only JPEG and PNG images are allowed.';
+  }
+
+  // Look at the first bytes too: the declared type is whatever the sender says.
+  let detected;
+  try {
+    detected = await fileTypeFromBuffer(file.buffer);
+  } catch (err) {
+    console.error('Failed to detect file type:', err);
+    return 'Unable to verify file type. Please upload a valid image.';
+  }
+  if (!detected || !['image/jpeg', 'image/png'].includes(detected.mime)) {
+    return 'File content does not match declared type. Expected JPEG or PNG.';
+  }
+  return null;
+}
+
 /**
- * POST /api/assessments/visual
+ * POST /api/assessments/visual  signed-in customers
+ * POST /api/assessments/guest   anyone, with tight limits (guestPhotoLimits.js)
  * Multipart: field "image" (file), optional "task" (string).
  * Proxies to VDA, then runs catalog matchmaking (stateless).
  */
@@ -33,46 +56,11 @@ export const assessVisualDamage = async (req, res) => {
       });
     }
 
-    if (!req.file?.buffer) {
-      return res.status(400).json({
-        success: false,
-        error: 'Image file is required (field name: image).',
-      });
+    const problem = await photoProblem(req.file);
+    if (problem) {
+      return res.status(400).json({ success: false, error: problem });
     }
-
-    if (req.file.size > MAX_IMAGE_BYTES) {
-      return res.status(400).json({
-        success: false,
-        error: 'Image exceeds maximum size (10MB).',
-      });
-    }
-
     const mime = req.file.mimetype;
-    if (mime !== 'image/jpeg' && mime !== 'image/png') {
-      return res.status(400).json({
-        success: false,
-        error: 'Only JPEG and PNG images are allowed.',
-      });
-    }
-
-    // Validate file content using magic bytes (prevents MIME type spoofing)
-    let detectedType;
-    try {
-      detectedType = await fileTypeFromBuffer(req.file.buffer);
-    } catch (err) {
-      console.error('Failed to detect file type:', err);
-      return res.status(400).json({
-        success: false,
-        error: 'Unable to verify file type. Please upload a valid image.',
-      });
-    }
-
-    if (!detectedType || !['image/jpeg', 'image/png'].includes(detectedType.mime)) {
-      return res.status(400).json({
-        success: false,
-        error: `File content does not match declared type. Expected JPEG or PNG.`,
-      });
-    }
 
     const rawTask =
       typeof req.body?.task === 'string' && req.body.task.trim()
