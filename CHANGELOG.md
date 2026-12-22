@@ -3,6 +3,21 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#52] Photo result and customer dashboard redesigned — 2026-12-22
+- **Photo check:** your photo stays on screen with the price on the logo's hanging tag. A short
+  headline says what's wrong, then what to do now, then one button: "See who can fix it". The
+  reasons for the price and other matching jobs are folded away.
+- **The AI returns a short title** (`title`, optional) and writes in plainer words. If it gives no
+  price, the page says "Ask a pro" instead of showing a made-up range.
+- **Dashboard:** the next visit comes first (who, when, where, cost, progress) and changes live. Then
+  later visits, the photo check, a star rating and "Book again" with pictures.
+- **New: customers can cancel a visit** until the provider sets out, from the dashboard or the
+  booking page. The API could already do it, but there was no button.
+- **New: rate a visit from the dashboard**, instead of finding the provider's profile first.
+- **Removed from the dashboard:** the "Warning timeframe" setting (it did nothing), the policy box
+  (it promised fees that don't exist) and the row of number cards.
+- **README:** no longer claims identity checks, background checks or payments. v2 has none of them.
+
 ## [#51] Photos are cleaned before upload — 2026-12-22
 - **Fixed: photo uploads failed on the live site** (error 403). The firewall in front of it (AWS
   WAF) blocked anything over 8 KB, and mistook the hidden notes inside some photos for a script.

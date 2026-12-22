@@ -235,6 +235,23 @@ class TestAssessImage:
         assert result["assessment"] == "Wall has minor cracks."
         assert result["confidence_score"] == "85%"
 
+    @pytest.mark.parametrize("title, expected", [
+        ('"title": "Your tap has a worn-out washer", ', "Your tap has a worn-out washer"),
+        ("", ""),                 # left out: the answer still counts
+        ('"title": 5, ', ""),     # wrong type
+    ])
+    def test_title_is_optional(self, monkeypatch, title, expected):
+        monkeypatch.setenv("GEMINI_API_KEY", "fake-key")
+        mock_client = MagicMock()
+        mock_client.models.generate_content.return_value = _mock_genai_response(
+            "{" + title + VALID_JSON_RESPONSE[1:]
+        )
+        with patch("gemini_vision.genai.Client", return_value=mock_client):
+            result = assess_image(make_jpeg_bytes(), "image/jpeg", "Check for damage")
+
+        assert result["title"] == expected
+        assert result["assessment"] == "Wall has minor cracks."
+
     def test_returns_none_when_model_response_is_not_json(self, monkeypatch):
         monkeypatch.setenv("GEMINI_API_KEY", "fake-key")
         mock_client = MagicMock()

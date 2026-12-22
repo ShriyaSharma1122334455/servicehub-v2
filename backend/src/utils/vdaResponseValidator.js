@@ -19,6 +19,8 @@ const MAX_LENGTHS = {
   confidence_score: 8,
 };
 
+// A short headline. Optional: without a usable one the page has its own.
+const TITLE_MAX_LENGTH = 81;
 const REQUIRED_FIELDS = ['assessment', 'recommendation', 'estimated_cost_usd', 'confidence_score'];
 
 /**
@@ -131,6 +133,12 @@ export function validateVdaResponse(vdaResponse) {
     // format-validated above.
     sanitized[field] = HTML_ESCAPED_FIELDS.has(field) ? escapeHtml(value) : value;
   }
+
+  const title = vdaResponse.title;
+  sanitized.title =
+    typeof title === 'string' && title.length <= TITLE_MAX_LENGTH && !hasDisallowedControlChar(title)
+      ? escapeHtml(title.trim())
+      : '';
 
   // If any validation errors, return invalid
   if (errors.length > 0) {

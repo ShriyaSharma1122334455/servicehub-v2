@@ -89,6 +89,7 @@ curl -X POST http://localhost:8000/assess \
 
 ```json
 {
+  "title": "Your wall has water damage",
   "assessment": "The wall shows significant water damage with visible staining and paint peeling in a 3x4 foot area.",
   "recommendation": "Professional drywall repair and repainting recommended. Check for underlying moisture issues before repair.",
   "estimated_cost_usd": "$400-600",

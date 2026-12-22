@@ -78,6 +78,7 @@ curl -X POST "http://localhost:8000/assess" \
 **Output (Success - 200):**
 ```json
 {
+  "title": "Your wall has water damage",
   "assessment": "The wall shows significant water damage with visible mold growth in the corners...",
   "recommendation": "You should hire a professional mold remediation specialist...",
   "estimated_cost_usd": "$2,500-$4,000",

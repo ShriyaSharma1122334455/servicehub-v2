@@ -1532,3 +1532,42 @@ the photo check and by bookings.
 **Testing.** All 9 sample photos, cleaned at 3 sizes/crops, sent through the live firewall: 27 of 27
 passed (6 of 9 originals were blocked). A sideways 3000×2000 photo came out upright at 1067×1600
 with no EXIF. A file the browser can't read is sent unchanged, and the API rejects it.
+
+---
+
+## 2026-12-22 — Photo result and customer dashboard (PR #52, branch `feat/main-screens`)
+
+**Problem.** The landing page looked new, but the pages behind it didn't. The photo answer was a long
+report ("Indicative cost", "Model confidence", "Negotiation quote guidance"). The dashboard opened with
+six number cards, and the next visit was further down. One setting did nothing, and customers couldn't
+cancel.
+
+**What changed**
+
+| Where | What | Why |
+|---|---|---|
+| `gemini_vision.py`, `vdaResponseValidator.js` | the AI also returns a short `title` | A headline can't be cut out of a paragraph reliably |
+| `customerDashboardController.js` | each booking also has its exact step, price, address and the pro's name | The page would otherwise need one more request per booking |
+| `pages/VisualDamageAssessment.tsx` | the photo stays, the form turns into the answer | You never lose sight of what is being talked about |
+| `pages/CustomerDashboard.tsx` | next visit, later visits, rating, book again | Ordered by what someone opens the page for |
+| `components/PriceTag`, `SnapCard`, `CancelBookingButton`, `RateVisit` | small shared pieces | The provider dashboard can reuse them |
+| `lib/servicePhotos.ts` | a photo per service, falling back to its category | A new service never shows a broken picture |
+
+**Concepts worth remembering:**
+- **Adding a field without breaking anything:** `title` is *optional* at every step. An older photo
+  service, or an answer without a title, still works, so the two parts can be deployed in any order.
+- **`<dialog>` with `showModal()`** is built into the browser. It keeps the keyboard inside, closes on
+  Escape and dims the page, with no library.
+- **Ask before what can't be undone.** Cancelling asks once and names the visit. Rating doesn't need
+  to, because nothing is sent until "Post review".
+- **Put the message where the eyes are.** "Thanks, your review is posted" was first at the top of the
+  page, out of sight for someone who had scrolled down to the stars.
+- **Don't show numbers you don't have.** Without a price from the AI, the server fills in a stand-in
+  range ($120-$450). Showing that as "should cost" would be a guess dressed up as an answer.
+- **A day isn't always 24 hours.** "Tomorrow" is worked out from midnight to midnight and rounded,
+  because clock changes make 23 and 25 hour days.
+
+**Testing.** 368 backend tests (2 new) and 77 photo-service tests (3 new cases). In the browser with
+the local test customer: real photo checks of a tap and of loose wiring, cancel, rating, an empty
+dashboard, desktop and phone width. When the provider tapped "on the way", the open dashboard changed
+by itself and the Cancel button went away.

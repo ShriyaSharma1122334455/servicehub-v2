@@ -49,8 +49,11 @@ problem → measurement before → change → measurement after.
       priority, and resolve or close them with a note the customer sees. *Done: #46*
 - [x] **New look + landing page**: shared colours, fonts, logo and top bar on every page. *Done: #47*
 - [x] **One free photo check for guests**, with tight limits per visitor and for the whole site. *Done: #48*
-- [ ] **Main screens redesigned** to match: sign up, photo result, services and pros, booking,
-      dashboards
+- [x] **Photo result and customer dashboard redesigned**, with cancel and rating. *Done: #52*
+- [ ] **Provider dashboard redesigned**: next job with its action button, requests to accept, earnings
+      on top (hidden until tapped)
+- [ ] **Remaining screens redesigned** to match: sign up, services (with a photo per service),
+      booking and tracking
 - [ ] **ZIP matching**: pros whose travel distance covers the customer's ZIP, plus demo pros
 - [ ] **Reminders** the day and the hour before, and "Add to calendar"
 

@@ -421,11 +421,7 @@ const App = () => {
           user && String(user.role).toLowerCase() === "provider" ? (
             <ProviderBookings token={getToken()} onNavigate={navigate} />
           ) : (
-            <CustomerDashboard
-              user={user}
-              token={getToken()}
-              onNavigate={navigate}
-            />
+            <CustomerDashboard user={user} onNavigate={navigate} />
           )
         ) : null;
       case "/register":
@@ -452,11 +448,7 @@ const App = () => {
         if (user?.role === UserRole.ADMIN) return <AdminComplaints />;
         if (user && String(user.role).toLowerCase() === "customer") {
           return (
-            <CustomerDashboard
-              user={user}
-              token={getToken()}
-              onNavigate={navigate}
-            />
+            <CustomerDashboard user={user} onNavigate={navigate} />
           );
         }
         return (

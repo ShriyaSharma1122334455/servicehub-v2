@@ -50,13 +50,18 @@ export const getCustomerDashboard = async (req, res) => {
       ),
       query(
         `SELECT b.id, b.status, lower(b.scheduled_period) AS date,
-                s.name AS service_name, p.business_name AS provider_name,
+                s.name AS service_name, s.slug AS service_slug, c.slug AS category_slug,
+                p.business_name AS provider_name, u.full_name AS provider_person,
                 b.provider_id,
+                coalesce(b.estimate_cents, b.price_cents) / 100.0::float8 AS price,
+                concat_ws(', ', b.address_line1, b.address_city) AS address,
                 EXISTS (SELECT 1 FROM reviews r WHERE r.booking_id = b.id) AS reviewed
            FROM bookings b
            JOIN provider_services ps ON ps.id = b.provider_service_id
            JOIN services s           ON s.id = ps.service_id
+           JOIN categories c         ON c.id = s.category_id
            JOIN providers p          ON p.user_id = b.provider_id
+           JOIN users u              ON u.id = b.provider_id
           WHERE b.customer_id = $1
             AND ${filter.where}
             AND ($2::text IS NULL OR p.business_name ILIKE $2)
@@ -85,6 +90,12 @@ export const getCustomerDashboard = async (req, res) => {
         reviewed:     b.reviewed,
         date:         b.date,
         status:       toApiStatus(b.status),
+        state:        b.status,   // the exact step: pending, confirmed, on_the_way, …
+        serviceSlug:  b.service_slug,
+        categorySlug: b.category_slug,
+        providerPerson: b.provider_person,
+        price:        b.price,
+        address:      b.address,
       })),
     });
   } catch (err) {

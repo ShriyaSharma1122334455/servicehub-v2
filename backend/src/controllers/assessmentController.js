@@ -181,6 +181,7 @@ export const assessVisualDamage = async (req, res) => {
     }
 
     const {
+      title,
       assessment: sanitizedAssessment,
       recommendation: sanitizedRecommendation,
       estimated_cost_usd,
@@ -220,6 +221,7 @@ export const assessVisualDamage = async (req, res) => {
       success: true,
       data: {
         vda: {
+          title: decodeHtmlEntities(title),
           assessment,
           recommendation,
           estimated_cost_usd,
