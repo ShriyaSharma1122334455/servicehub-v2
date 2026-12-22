@@ -64,6 +64,8 @@ export const BrowseServices: React.FC<BrowseServicesProps> = ({
   const [offers, setOffers] = useState<Offer[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);   // "Try again" loads everything once more
 
   const [query, setQuery] = useState(initialQuery);
   const [debouncedQuery, setDebouncedQuery] = useState(initialQuery.trim());
@@ -87,7 +89,7 @@ export const BrowseServices: React.FC<BrowseServicesProps> = ({
         if (data.success && data.data) setCategories(data.data);
       })
       .catch((err) => console.error("Error fetching categories:", err));
-  }, []);
+  }, [attempt]);
 
   // Debounce: one request when the user pauses, not one per keystroke.
   useEffect(() => {
@@ -118,10 +120,13 @@ export const BrowseServices: React.FC<BrowseServicesProps> = ({
 
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
+    setFailed(false);
     fetch(url, { signal: controller.signal })
       .then((res) => res.json())
       .then((data) => {
-        const rows = data.success && Array.isArray(data.data) ? data.data : [];
+        // An error answer isn't the same as "no results".
+        if (!data.success || !Array.isArray(data.data)) throw new Error(data.error ?? "Unexpected answer");
+        const rows = data.data;
         if (searching) {
           setOffers(rows as Offer[]);
           setTotal(Number(data.total ?? rows.length));
@@ -130,13 +135,15 @@ export const BrowseServices: React.FC<BrowseServicesProps> = ({
         }
       })
       .catch((err) => {
-        if (err?.name !== "AbortError") console.error("Error loading results:", err);
+        if (err?.name === "AbortError") return;
+        console.error("Error loading results:", err);
+        setFailed(true);
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [searching, debouncedQuery, activeCategoryId, maxPrice, minRating, availableToday, sort]);
+  }, [searching, debouncedQuery, activeCategoryId, maxPrice, minRating, availableToday, sort, attempt]);
 
   const clearAll = () => {
     setQuery("");
@@ -161,6 +168,19 @@ export const BrowseServices: React.FC<BrowseServicesProps> = ({
       {[1, 2, 3, 4, 5, 6].map((i) => (
         <div key={i} className="animate-pulse bg-slate-100 rounded-2xl h-64"></div>
       ))}
+    </div>
+  );
+
+  const renderFailed = () => (
+    <div role="alert" className="flex flex-col items-center justify-center py-20 text-center glass-panel rounded-3xl">
+      <p className="text-xl font-bold text-slate-800">We couldn’t load the services</p>
+      <p className="text-slate-500 mt-2 max-w-sm">Check your connection, then try again.</p>
+      <button
+        onClick={() => setAttempt((n) => n + 1)}
+        className="mt-6 px-6 py-2.5 bg-slate-900 text-white rounded-full text-sm font-bold hover:bg-slate-800 transition-colors"
+      >
+        Try again
+      </button>
     </div>
   );
 
@@ -347,7 +367,7 @@ export const BrowseServices: React.FC<BrowseServicesProps> = ({
             <option value="price">Lowest price</option>
             <option value="rating">Top rated</option>
           </select>
-          {searching && !loading && (
+          {searching && !loading && !failed && (
             <span className="text-sm text-slate-500">
               {total} result{total === 1 ? "" : "s"}
               {debouncedQuery && <> for “{debouncedQuery}”</>}
@@ -358,6 +378,8 @@ export const BrowseServices: React.FC<BrowseServicesProps> = ({
         {/* Results */}
         {loading ? (
           renderSkeletons()
+        ) : failed ? (
+          renderFailed()
         ) : searching ? (
           offers.length === 0 ? renderEmpty() : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

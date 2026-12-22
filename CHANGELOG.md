@@ -3,10 +3,15 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
-## [#49] Photo check button on the dashboard — 2026-12-22
+## [#49] Photo check button on the dashboard, clearer errors on Services — 2026-12-22
 - **Customers get a floating camera button** on their dashboard, just above the chat button. One
   tap opens the photo check. Hovering or tabbing to it shows "Photo to price".
 - Customers only, since providers can't use the photo check. An open chat window covers it.
+- **Fixed:** when the server can't be reached, the Services page said "No services found, try
+  different words". It now says it couldn't load them and offers "Try again".
+- **Fixed:** a local production build (`npm run build`, then `npm run preview`) used the API
+  address from `.env`, which the security policy blocks, so its pages were empty. Built sites now
+  always use their own address. The live site was never affected.
 
 ## [#48] Free photo check without an account — 2026-12-21
 - **Visitors can try the photo check before signing up.** The camera button on the landing page
