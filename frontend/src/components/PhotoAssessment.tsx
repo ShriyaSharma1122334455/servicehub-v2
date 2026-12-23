@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Camera, Loader2, Sparkles, AlertCircle } from "lucide-react";
 import { API_BASE, authFetch } from "../lib/session";
+import { useBookingPhoto } from "../lib/useBookingPhoto";
 
 // The customer's photo on a booking and the AI's assessment of it, which the
 // worker fills in a few seconds after the upload (backend/src/queue/
@@ -26,26 +27,7 @@ interface Props {
 
 export const PhotoAssessment: React.FC<Props> = ({ bookingId, assessment: initial }) => {
   const [assessment, setAssessment] = useState(initial);
-  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
-
-  // The photo needs the login token, which an <img src> can't send: fetch it
-  // and show it from memory. Revoke the object URL when we're done with it.
-  useEffect(() => {
-    let url: string | null = null;
-    let cancelled = false;
-    authFetch(`${API_BASE}/api/bookings/${bookingId}/photo`)
-      .then((res) => (res.ok ? res.blob() : null))
-      .then((blob) => {
-        if (!blob || cancelled) return;
-        url = URL.createObjectURL(blob);
-        setPhotoUrl(url);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [bookingId]);
+  const photoUrl = useBookingPhoto(bookingId);
 
   // While the worker is on it, check back every few seconds.
   useEffect(() => {

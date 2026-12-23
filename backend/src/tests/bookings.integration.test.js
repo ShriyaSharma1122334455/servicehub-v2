@@ -216,10 +216,22 @@ describeIfDb('availability and bookings (real database)', () => {
   });
 
   // ── Status changes ────────────────────────────────────────────────────────
+  it('hides the street address from the provider until they accept', async () => {
+    const one = await request(app).get(`/api/bookings/${mayaBookingId}`).set(auth(PAT));
+    expect(one.body.data.address).toMatchObject({ line1: null, line2: null, city: 'Newark', postal_code: '07102' });
+    const list = await request(app).get('/api/bookings?status=pending').set(auth(PAT));
+    expect(list.body.data.find((b) => b.id === mayaBookingId).address.line1).toBeNull();
+
+    // The customer always sees their own address.
+    const own = await request(app).get(`/api/bookings/${mayaBookingId}`).set(auth(MAYA));
+    expect(own.body.data.address.line1).toBe('88 Halsey St');
+  });
+
   it('provider accepts, then completes; history records each step', async () => {
     const accept = await request(app).put(`/api/bookings/${mayaBookingId}/accept`).set(auth(PAT));
     expect(accept.statusCode).toBe(200);
     expect(accept.body.data.status).toBe('confirmed');
+    expect(accept.body.data.address.line1).toBe('88 Halsey St');
 
     const again = await request(app).put(`/api/bookings/${mayaBookingId}/accept`).set(auth(PAT));
     expect(again.statusCode).toBe(409);

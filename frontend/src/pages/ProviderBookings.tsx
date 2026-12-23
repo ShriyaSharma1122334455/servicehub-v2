@@ -407,7 +407,7 @@ export const ProviderBookings: React.FC<ProviderBookingsProps> = ({
 
                     {addressText && (
                       <p className="text-xs text-slate-500">
-                        📍 {addressText}
+                        📍 {addressText}{isPending && ". You’ll see the street address after you accept."}
                       </p>
                     )}
 

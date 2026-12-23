@@ -27,12 +27,14 @@ const LENA = { id: '01900000-0000-7000-8000-00000000c003', email: 'lena.park@exa
 const PAT  = { id: '01900000-0000-7000-8000-00000000b001', email: 'pat.rivera@example.com',  role: 'provider' };
 const SAM  = { id: '01900000-0000-7000-8000-00000000b002', email: 'sam.okafor@example.com',  role: 'provider' };
 
+const IVY  = { id: '01900000-0000-7000-8000-00000000b005', email: 'ivy.grant@example.com',   role: 'provider' };
+
 const tokens = {};
 const get = (user, path) => request(app).get(path).set('Authorization', `Bearer ${tokens[user.id]}`);
 
 describeIfDb('dashboards (real database, dev seed)', () => {
   beforeAll(async () => {
-    for (const u of [MAYA, OMAR, LENA, PAT, SAM]) tokens[u.id] = await signAccessToken(u);
+    for (const u of [MAYA, OMAR, LENA, PAT, SAM, IVY]) tokens[u.id] = await signAccessToken(u);
   });
   afterAll(closePool);
 
@@ -109,7 +111,33 @@ describeIfDb('dashboards (real database, dev seed)', () => {
       expect(res.body.data.provider).toMatchObject({ business_name: 'Rivera Plumbing', rating_avg: 5 });
       expect(res.body.data.stats).toEqual({
         total_bookings: 2, pending: 0, confirmed: 1, completed: 1, cancelled: 0, total_earnings: 125,
+        week_earnings: expect.any(Number),
       });
+    });
+
+    it('counts a job in this week\'s earnings from Monday 00:00 in the provider\'s time zone', async () => {
+      const finishedAt = (sql) => query(
+        `UPDATE bookings SET completed_at = ${sql} WHERE provider_id = $1 AND status = 'completed'`, [PAT.id]);
+      const monday = "date_trunc('week', now() AT TIME ZONE 'America/New_York') AT TIME ZONE 'America/New_York'";
+      const week = async () => (await get(PAT, '/api/dashboard/provider')).body.data.stats.week_earnings;
+
+      const { rows } = await query(
+        "SELECT completed_at FROM bookings WHERE provider_id = $1 AND status = 'completed'", [PAT.id]);
+      await finishedAt(monday);
+      expect(await week()).toBe(125);
+      await finishedAt(`${monday} - interval '1 second'`);
+      expect(await week()).toBe(0);
+      await finishedAt(`'${rows[0].completed_at.toISOString()}'`);
+    });
+
+    it('gives the street address of accepted jobs, and only the area of requests', async () => {
+      // Ivy: one request from Maya, not accepted yet
+      const ivy = await get(IVY, '/api/dashboard/provider');
+      expect(ivy.body.data.breakdown.pending[0]).toMatchObject({ address: null, area: 'Newark, NJ 07102' });
+      expect(JSON.stringify(ivy.body)).not.toContain('Halsey');
+
+      const pat = await get(PAT, '/api/dashboard/provider');
+      expect(pat.body.data.breakdown.confirmed[0].address).toMatch(/^\d+ .+, .+ \d{5}/);
     });
 
     it('counts declined bookings as cancelled for the provider too', async () => {

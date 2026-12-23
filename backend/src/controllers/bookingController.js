@@ -68,6 +68,13 @@ async function fetchBooking(id, db = { query }) {
 const canSee = (booking, user) =>
   user.role === 'admin' || booking.customer.id === user.id || booking.provider.id === user.id;
 
+// Until a provider accepts, they see the area of the job but not the street
+// address, so a request (or one they declined) never reveals where someone lives.
+const visibleTo = (user, booking) =>
+  booking.provider.id === user.id && !booking.confirmed_at
+    ? { ...booking, address: { ...booking.address, line1: null, line2: null } }
+    : booking;
+
 const notFound = (res) => res.status(404).json({ success: false, error: 'Booking not found' });
 
 // ── Input validation ──────────────────────────────────────────────────────
@@ -342,7 +349,9 @@ export const listBookings = async (req, res) => {
         LIMIT $3 OFFSET $4`,
       [req.user.id, status, limit, offset],
     );
-    return res.json({ success: true, count: rows.length, page, limit, data: rows });
+    return res.json({
+      success: true, count: rows.length, page, limit, data: rows.map((b) => visibleTo(req.user, b)),
+    });
   } catch (err) {
     console.error('listBookings error:', err);
     return res.status(500).json({ success: false, error: 'Failed to list bookings' });
@@ -355,7 +364,7 @@ export const getBooking = async (req, res) => {
     if (!UUID_RE.test(req.params.id)) return notFound(res);
     const booking = await fetchBooking(req.params.id);
     if (!booking || !canSee(booking, req.user)) return notFound(res);
-    return res.json({ success: true, data: booking });
+    return res.json({ success: true, data: visibleTo(req.user, booking) });
   } catch (err) {
     console.error('getBooking error:', err);
     return res.status(500).json({ success: false, error: 'Failed to fetch booking' });
@@ -402,7 +411,7 @@ function statusChange({ to, who, needsReason = false }) {
           }
           throw err;
         }
-        return { status: 200, booking: await fetchBooking(booking.id, client) };
+        return { status: 200, booking: visibleTo(req.user, await fetchBooking(booking.id, client)) };
       }, { actorId: req.user.id });
 
       if (result.error) return res.status(result.status).json({ success: false, error: result.error });

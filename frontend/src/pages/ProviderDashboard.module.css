@@ -1,0 +1,95 @@
+/* The provider's day. Colours and buttons come from Screens.module.css. */
+.day { display: grid; grid-template-columns: minmax(0, 1fr) 350px; grid-template-rows: auto 1fr; gap: 40px 56px; }
+.main { grid-column: 1; grid-row: 1 / 3; }
+.side { grid-column: 2; }
+
+.setup { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 32px; margin-bottom: 24px; padding: 30px 36px; border-radius: 28px; background: var(--butter-soft); }
+.setup ul { flex: 1 1 260px; }
+.setup li { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.setup svg { flex: none; width: 22px; color: var(--plum-2); }
+.setup .tick { color: var(--muted); }
+.setup .tick svg { color: var(--leaf); }
+
+/* ── the next job ── */
+.job { display: grid; grid-template-columns: 1fr 250px; min-height: 380px; border-radius: 32px; overflow: hidden; background: var(--plum); color: #fff; }
+.jobText { display: flex; flex-direction: column; padding: 44px 32px 40px 44px; }
+.job h1 { font-size: clamp(38px, 4vw, 56px); font-weight: 800; }
+.job p { margin-top: 16px; font-size: 19px; color: #ecdcea; }
+.job p b { color: #fff; }
+.jobActs { display: flex; flex-wrap: wrap; gap: 12px; margin-top: auto; padding-top: 30px; }
+.jobActs > * { min-height: 60px !important; }
+.jobPhoto { position: relative; min-height: 220px; }
+.jobPhoto img { position: absolute; inset: 0; }
+.jobPhoto small { position: absolute; left: 12px; bottom: 12px; padding: 5px 12px; border-radius: 999px; background: #fff; color: var(--plum); font-size: 14px; font-weight: 600; }
+
+/* ── requests ── */
+.requests { margin-top: 48px; }
+.request { display: grid; grid-template-columns: 104px 1fr auto; gap: 22px; align-items: center; padding: 22px 0; border-bottom: 1.5px solid var(--line); }
+.thumb { width: 104px; height: 104px; border-radius: 22px; overflow: hidden; background: var(--lilac); }
+.request h3 { font-size: 23px; font-weight: 700; line-height: 1.2; }
+.request p { font-size: 16px; color: var(--muted); }
+.request .words { margin-top: 6px; color: var(--ink); }
+.answer { text-align: right; }
+.price { display: block; margin-bottom: 12px; font: 800 32px/1 var(--display); color: var(--plum); }
+.buttons { display: flex; gap: 8px; }
+.buttons button { min-height: 48px; padding: 0 20px; }
+.problem { grid-column: 1 / -1; }
+
+/* ── earnings ── */
+.money { padding: 22px 30px 30px; border-radius: 28px; background: var(--butter); color: var(--plum); }
+.moneyTop { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
+.moneyTop button { min-height: 44px; padding-left: 12px; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+.total { font: 800 58px/1.05 var(--display); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.money dl { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 12px; margin-top: 22px; padding-top: 18px; border-top: 2px dashed rgba(59, 18, 56, .3); }
+.money dt { font-size: 15px; font-weight: 500; }
+.money dd { font: 700 24px/1.2 var(--display); }
+
+/* ── the next seven days ── */
+.side h2 { font-size: 26px; }
+.week li { display: grid; grid-template-columns: 76px 1fr; gap: 12px; padding: 11px 0; border-bottom: 1.5px solid var(--line); font-size: 16px; }
+.week b { color: var(--plum); }
+.week small { font-size: 15px; color: var(--muted); }
+.free { color: var(--muted); }
+.today b::after { content: ""; display: inline-block; width: 8px; height: 8px; margin-left: 7px; border-radius: 50%; background: #e0a800; vertical-align: 2px; }
+
+/* ── calendar ── */
+.calendar { margin-top: 56px; }
+.calendarTop { display: flex; align-items: center; gap: 10px; }
+.calendarTop h2 { margin-right: auto; }
+.calendar h3 { margin-top: 28px; font-size: 23px; font-weight: 700; }
+.month { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; margin-top: 18px; }
+.weekday { text-align: center; font-size: 15px; font-weight: 600; color: var(--muted); }
+.cell { display: flex; justify-content: space-between; align-items: flex-start; min-height: 74px; padding: 9px 12px; border: 2px solid var(--line); border-radius: 18px; font-weight: 600; }
+.cell:hover { background: var(--lilac); }
+.cell[aria-pressed="true"] { border-color: var(--plum); }
+.cell[aria-current="date"] { background: var(--butter-soft); }
+.cell i { min-width: 26px; padding: 0 6px; border-radius: 999px; background: var(--plum); color: #fff; font-size: 15px; font-style: normal; text-align: center; }
+.outside { opacity: .45; }
+
+@media (max-width: 900px) {
+  .day { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; gap: 0; }
+  .main, .side { grid-area: auto; }
+  .setup { padding: 26px 22px; }
+  .money { margin-bottom: 14px; padding: 12px 20px 18px; border-radius: 24px; }
+  .total { font-size: 42px; }
+  .money dl { margin-top: 12px; padding-top: 12px; }
+  .money dd { font-size: 20px; }
+  .job { grid-template-columns: 1fr; border-radius: 26px; }
+  .jobText { padding: 26px 22px 24px; }
+  .jobPhoto { min-height: 150px; }
+  .job p { margin-top: 12px; font-size: 18px; }
+  .jobActs { padding-top: 22px; }
+  .jobActs > * { flex: 1; padding: 0 14px !important; }
+  .requests { margin-top: 40px; }
+  .request { grid-template-columns: 76px 1fr auto; gap: 14px; align-items: start; }
+  .thumb { width: 76px; height: 76px; border-radius: 18px; }
+  .request h3 { font-size: 20px; }
+  .answer { display: contents; }
+  .price { margin: 0; font-size: 26px; }
+  .buttons { grid-column: 1 / -1; }
+  .buttons button { flex: 1; }
+  .next { margin-top: 40px; }
+  .month { gap: 4px; }
+  .cell { flex-direction: column; align-items: center; min-height: 58px; padding: 6px 0; border-radius: 14px; }
+  .cell i { min-width: 22px; font-size: 13px; line-height: 20px; }
+}
