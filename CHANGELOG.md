@@ -3,6 +3,12 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#60] System design document, shorter README — 2026-12-23
+- **[System design](docs/system-design.md):** what was slow or wrong in the first version, how each part was fixed, how it
+  works now, what happens when something fails, and what would change with more users.
+- **README cut from 324 to 155 lines.** Claims about the market and competitors that we can't back up are gone, and so is
+  the long status table. Setup now includes the worker, the queue, the photo service and the demo pros.
+
 ## [#59] Load tests: Redis before and after, and the live site — 2026-12-23
 - **Redis more than doubles the throughput** (laptop, 5,041 pros): 580 → 1,244 requests/s with one API instance,
   1,025 → 2,705 with three. No failed requests.

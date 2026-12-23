@@ -1,7 +1,6 @@
 # ServiceHub — Database Schema Design
 
-Working design for the Postgres schema rebuild. Tables are agreed here first,
-then turned into migrations. Status: **in progress**.
+The PostgreSQL schema and the reasons behind it. The migrations in `backend/db/migrations/` are the exact definition.
 
 ## Conventions
 
@@ -149,7 +148,6 @@ constraint tests in `backend/db/tests/0001_core_schema.test.sql`.
 
 Implemented in `backend/db/migrations/0003_scheduling_and_bookings.sql`,
 `0004_reviews_complaints_verifications.sql` and `0005_auth_payments_ai_outbox.sql`.
-Not run or tested yet.
 
 ## Change to providers — add a time zone
 

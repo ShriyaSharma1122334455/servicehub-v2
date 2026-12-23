@@ -61,7 +61,7 @@ problem → measurement before → change → measurement after.
 - [x] **Deployment**: database, Redis, backend, worker, frontend, VDA. *Live Dec 18 on AWS
   (#16, #17); VDA added in #19.*
 - [x] **Load test re-run** with Redis before/after numbers, and on the live site. *Done: #59*
-- [ ] **`docs/system-design.md`**: architecture, plus "how it scales"
+- [x] **`docs/system-design.md`**: architecture, how it got here, plus "how it scales". *Done: #60*
 - [x] **Polish + demo data**: labelled demo profiles, private sample passwords, honest FAQ. *Done: #56, #57*
 
 ### Grant deliverables
@@ -102,8 +102,7 @@ Deployment, the guest photo check, the video and the posts are fixed.
 
 ## Considered and left out (on purpose)
 
-These go into `docs/system-design.md` as "what we'd add, and at what point", rather than
-being built now:
+The short version is in the [system design](system-design.md#11-left-out-on-purpose).
 
 | Idea | Why not now | When it would make sense |
 |---|---|---|

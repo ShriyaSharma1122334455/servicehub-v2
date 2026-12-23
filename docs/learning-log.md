@@ -1847,3 +1847,29 @@ the second, everything has to be real: internet, HTTPS, CloudFront and the small
 ### Testing
 - The visitor test first ran on the laptop, then with 5 visitors on the live site, then in full.
 - The site's health check answered normally every 15 seconds during the full run.
+
+## 2026-12-23 — System design document and README (PR #60, branch `docs/system-design`)
+
+### The problem
+The reasons behind the system were spread over 59 pull requests. And the README still described a plan: old numbers, a
+diagram without Redis or the queue, and claims about competitors that nobody had checked.
+
+### What changed
+- **`docs/system-design.md`** tells the whole story, including the first version. I read its code in the git history and
+  counted: creating a booking took 7 trips over the internet, one after another.
+- **The README** answers four questions: what is it, how is it built, what are the results, how do I run it.
+
+### Concepts
+- **Latency adds up when steps wait for each other.** Seven trips of 30 ms would be 210 ms before any real work. (30 ms is
+  only an example; the old version was never measured.) Fewer trips and a closer database help more than faster code.
+- **Say what wasn't measured.** The old version has no speed numbers and its database is gone. "It made 7 trips" is a
+  fact from the code; "it was 5 times slower" would be made up.
+- **A design document explains choices.** What each part is for, what it costs, what breaks, and when you'd choose
+  something else. A list of technologies doesn't.
+- **Grow for a reason.** A quick sum shows that speed isn't the first problem here. Depending on one server is.
+
+### Testing
+- All links checked, and all four diagrams drawn with Mermaid, the tool GitHub uses.
+- The API and the photo service start with only the example settings from the README. A complete setup on a clean
+  computer wasn't tried.
+- A booking timed on the laptop: median 30 ms over 18 bookings, one at a time.
