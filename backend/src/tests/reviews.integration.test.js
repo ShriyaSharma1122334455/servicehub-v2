@@ -186,6 +186,22 @@ describeIfDb('reviews (real database)', () => {
     expect(bad.statusCode).toBe(400);
   });
 
+  it('shows the same rating in the catalog, and null (not 0) for a service nobody reviewed', async () => {
+    const summary = await request(app).get(`/api/reviews/service/${DRAIN_CLEANING}`);
+    const res = await request(app).get(`/api/services/${DRAIN_CLEANING}`);
+    expect(res.body.data.rating_avg).toBe(summary.body.data.avgRating);
+    expect(res.body.data.rating_count).toBe(summary.body.data.count);
+
+    const { rows } = await query(
+      `SELECT s.id FROM services s
+        WHERE NOT EXISTS (SELECT 1 FROM reviews r
+                            JOIN bookings b ON b.id = r.booking_id
+                            JOIN provider_services ps ON ps.id = b.provider_service_id
+                           WHERE ps.service_id = s.id) LIMIT 1`);
+    const unrated = await request(app).get(`/api/services/${rows[0].id}`);
+    expect(unrated.body.data).toMatchObject({ rating_avg: null, rating_count: 0 });
+  });
+
   it('serves the provider profile from PostgreSQL with the new rating and services', async () => {
     const res = await request(app).get(`/api/providers/${PAT.id}`);
     expect(res.statusCode).toBe(200);

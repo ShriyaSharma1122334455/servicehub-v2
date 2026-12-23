@@ -1,6 +1,6 @@
 /* Shared by the photo result and the dashboard: the same buttons, price tag and
    viewfinder as the landing page, at the size of an everyday screen. */
-.page, .dialog {
+.page, .dialog, .sheet {
   --plum: #3b1238;
   --plum-2: #5a2355;
   --butter: #ffd55a;
@@ -21,7 +21,7 @@
   margin-inline: auto;
   padding: 12px 0 120px;
 }
-.page h1, .page h2, .page h3, .dialog h2 {
+.page h1, .page h2, .page h3, .dialog h2, .sheet h2, .sheet h3 {
   font-family: var(--display);
   line-height: 1.04;
   letter-spacing: -.02em;
@@ -312,7 +312,91 @@
 .dialog .acts { margin-top: 24px; justify-content: flex-end; }
 .dialogError { color: #8f1d1d; font-weight: 600; }
 
+/* ── services: what it is on the left, its photo and button on the right ── */
+.title { padding-top: 26px; font-size: clamp(42px, 5vw, 68px); font-weight: 800; color: var(--plum); }
+.search { position: relative; margin-top: 24px; }
+.search svg { position: absolute; left: 22px; top: 50%; translate: 0 -50%; color: var(--plum-2); pointer-events: none; }
+.search input {
+  width: 100%;
+  height: 62px;
+  padding: 0 60px 0 58px;
+  border: 2px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 18px;
+}
+.search button { position: absolute; right: 9px; top: 9px; width: 44px; height: 44px; border-radius: 50%; }
+.search button:hover { background: var(--lilac); }
+.search button svg { position: static; translate: none; margin: auto; }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 18px; }
+.chip {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 2px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.chip:hover { background: var(--lilac); }
+.chip[aria-pressed="true"] { background: var(--plum); border-color: var(--plum); color: #fff; }
+.group { margin-top: 56px; }
+.works { display: grid; grid-template-columns: 1fr 1fr; column-gap: 64px; margin-top: 8px; }
+.work {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 190px;
+  gap: 24px;
+  padding: 30px 0 44px;
+  border-bottom: 1.5px solid var(--line);
+}
+.work h3 { font-size: 25px; font-weight: 700; line-height: 1.12; }
+.star { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 16px; color: var(--muted); }
+.star svg { width: 18px; fill: var(--butter); stroke: var(--plum); stroke-width: 1.6; }
+.star b { color: var(--ink); }
+.cost { margin-top: 6px; font-weight: 700; }
+.cost small { font-size: 16px; font-weight: 400; color: var(--muted); }
+.about { margin-top: 10px; font-size: 16px; line-height: 1.45; color: var(--muted); }
+.work .link { position: relative; z-index: 1; }
+.workPhoto { position: relative; height: 158px; }
+.workPhoto img { display: block; width: 100%; height: 100%; max-width: none; object-fit: cover; border-radius: 24px; }
+.workPhoto .btn {
+  position: absolute;
+  left: 50%;
+  bottom: -22px;
+  translate: -50% 0;
+  min-height: 46px;
+  padding: 0 22px;
+  box-shadow: 0 0 0 5px #fff;
+}
+.none .workPhoto img { filter: grayscale(1); opacity: .55; }
+.message { margin-top: 56px; padding: 44px 36px; border-radius: 28px; background: var(--butter-soft); }
+.message p { margin: 8px 0 22px; }
+.bone { height: 158px; margin: 30px 0 44px; border-radius: 24px; background: var(--lilac); animation: pulse 1.6s ease-in-out infinite; }
+
+/* the landing page's category pop-up */
+.sheet { width: min(620px, 100vw - 32px); max-height: min(780px, 100dvh - 48px); margin: auto; padding: 0 32px 24px; border: 0; border-radius: 28px; background: #fff; overflow-y: auto; }
+.sheet::backdrop { background: rgba(43, 10, 40, .55); }
+.sheet header { position: sticky; z-index: 2; top: 0; display: flex; justify-content: space-between; align-items: center; padding: 24px 0 14px; background: #fff; }
+.sheet h2 { font-size: 34px; font-weight: 800; color: var(--plum); }
+.sheet .works { grid-template-columns: 1fr; margin: 0; }
+.sheet .work:last-child { border: 0; }
+.close { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--lilac); color: var(--plum); }
+
 @media (max-width: 900px) {
+  .search input { height: 58px; font-size: 17px; }
+  .search button { top: 7px; }
+  .chips { flex-wrap: nowrap; margin-inline: -18px; padding-inline: 18px; overflow-x: auto; scrollbar-width: none; }
+  .chip { flex: none; }
+  .group { margin-top: 40px; }
+  .works { grid-template-columns: 1fr; }
+  .work { grid-template-columns: 1fr 128px; gap: 16px; padding: 24px 0 40px; }
+  .work h3 { font-size: 21px; }
+  .workPhoto { height: 128px; }
+  .workPhoto .btn { padding: 0 16px; min-height: 44px; font-size: 15px; }
+  .message { margin-top: 40px; padding: 32px 24px; }
+  .sheet { padding-inline: 20px; }
   .page { width: calc(100% - 36px); padding-top: 4px; }
   .page h2 { font-size: 27px; }
   .hang { --w: 168px; --drop: 14px; right: 12px; }

@@ -10,7 +10,8 @@ const SERVICES_TTL_SECONDS = 60;
 
 // ── Catalog reads (PostgreSQL) ────────────────────────────────────────────
 // Each catalog service is returned with its category and a summary of the
-// active offers for it: how many providers offer it and their price range.
+// active offers for it: how many providers offer it, their price range, and
+// the average of the visible reviews for it (null when there are none).
 // Prices are integer cents; starting_price is the same value in dollars.
 const SERVICE_SELECT = `
   SELECT s.id, s.slug, s.name, s.description, s.default_duration_minutes, s.price_unit,
@@ -18,7 +19,9 @@ const SERVICE_SELECT = `
          coalesce(o.provider_count, 0)  AS provider_count,
          o.min_price_cents,
          o.max_price_cents,
-         o.min_price_cents / 100.0::float8 AS starting_price
+         o.min_price_cents / 100.0::float8 AS starting_price,
+         r.rating_avg,
+         r.rating_count
     FROM services s
     JOIN categories c ON c.id = s.category_id
     LEFT JOIN LATERAL (
@@ -28,7 +31,15 @@ const SERVICE_SELECT = `
         FROM provider_services ps
         JOIN providers p ON p.user_id = ps.provider_id AND p.is_active
        WHERE ps.service_id = s.id AND ps.is_active
-    ) o ON true`;
+    ) o ON true
+    LEFT JOIN LATERAL (
+      SELECT round(avg(rv.rating), 1)::float8 AS rating_avg,
+             count(*)                         AS rating_count
+        FROM provider_services ps
+        JOIN bookings b ON b.provider_service_id = ps.id
+        JOIN reviews rv ON rv.booking_id = b.id AND NOT rv.is_hidden
+       WHERE ps.service_id = s.id
+    ) r ON true`;
 
 const dollarsToCents = (value) => {
   const n = Number(value);

@@ -3,6 +3,19 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#53] A photo for every service — 2026-12-22
+- **Services page redesigned:** each service shows its name, rating, "From" price and time on the
+  left, and its own photo with a "See pros" button on the right. Services are grouped by type.
+- **Search results and the landing page's category pop-up** use the same row.
+- **Seven new photos** (Pexels, free to use), so all 14 services have their own.
+- **`GET /api/services` returns `rating_avg` and `rating_count`** from real reviews. A service
+  nobody has reviewed shows no stars.
+- **Guests can look at pros from the pop-up.** It used to send them to log in first. Booking still
+  needs an account.
+- **A service nobody offers yet** says "No pros yet" and has no button, instead of leading to an
+  empty page.
+- **Removed:** the "Verified" label in search results, since v2 doesn't check identities.
+
 ## [#52] Photo result and customer dashboard redesigned — 2026-12-22
 - **Photo check:** your photo stays on screen with the price on the logo's hanging tag. A short
   headline says what's wrong, then what to do now, then one button: "See who can fix it". The
