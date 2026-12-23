@@ -1571,3 +1571,37 @@ cancel.
 the local test customer: real photo checks of a tap and of loose wiring, cancel, rating, an empty
 dashboard, desktop and phone width. When the provider tapped "on the way", the open dashboard changed
 by itself and the Cancel button went away.
+
+---
+
+## 2026-12-22 — A photo for every service (PR #53, branch `feat/service-photos`)
+
+**Problem.** The services page was a wall of identical text cards. Nothing helped you spot the job you
+needed, and nothing showed whether anyone was happy with it.
+
+**What changed**
+
+| Where | What | Why |
+|---|---|---|
+| `controllers/serviceController.js` | average rating and review count per service | One query for the whole list, not one request per card |
+| `components/ServiceRow.tsx` | one row used in three places | The page, the search results and the pop-up can't drift apart |
+| `lib/servicePhotos.ts`, `assets/services/` | seven more photos | Every service has its own |
+| `pages/BrowseServices.tsx` | new look, same loading code | The search logic was tested and fine |
+
+**Concepts worth remembering:**
+- **`LEFT JOIN LATERAL`** runs a small query for each row on its left, here "the reviews of *this*
+  service". `LEFT` keeps services that have no reviews.
+- **"No rating" is `null`, not 0.** Zero would read as the worst score there is. The page checks for
+  null and leaves the stars out.
+- **Don't join two "many" tables into one count.** Offers and reviews are counted in separate
+  LATERAL queries. Joined together, a service with 3 offers and 4 reviews would count 12 rows.
+- **`loading="lazy"`** makes the browser fetch a photo only when it is about to scroll into view, so
+  14 photos don't slow down the first screen.
+- **Buttons that look the same need different names.** A screen reader hears "See pros for Leak
+  repair", not "See pros" fourteen times.
+- **Before deleting "dead" code, search for who uses it.** `serviceController.js` still has old
+  Supabase functions in it, but the same file serves the live service list.
+
+**Testing.** 369 backend tests (1 new: the list's rating matches the review summary, and an unreviewed
+service gives null). In the browser: all 14 photos load, a search with a typo, no matches, the pop-up
+with Escape, and phone width without sideways scrolling.

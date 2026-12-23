@@ -83,7 +83,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           type="button"
           onClick={() => go(homePath)}
           aria-label="ServiceHub home"
-          className="flex shrink-0 items-center gap-2.5 font-display text-[23px] font-extrabold tracking-tight text-slate-900 sm:text-[26px]"
+          className="flex shrink-0 items-center gap-2.5 font-display text-[23px] font-extrabold tracking-tight text-slate-900 max-[359px]:gap-1.5 max-[359px]:text-[19px] sm:text-[26px]"
         >
           <LogoMark className="h-9 w-auto sm:h-10" />
           ServiceHub

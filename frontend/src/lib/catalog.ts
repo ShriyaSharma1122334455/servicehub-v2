@@ -18,6 +18,8 @@ export type CatalogService = {
   minPriceCents: number | null;
   maxPriceCents: number | null;
   category: CatalogCategory | null;
+  ratingAvg: number | null;
+  ratingCount: number;
 };
 
 /** Shape of a service in GET /api/services and GET /api/services/:id. */
@@ -32,6 +34,8 @@ type RawService = {
   min_price_cents?: number | null;
   max_price_cents?: number | null;
   category?: CatalogCategory | null;
+  rating_avg?: number | null;
+  rating_count?: number;
 };
 
 export function toCatalogService(raw: RawService): CatalogService {
@@ -46,6 +50,8 @@ export function toCatalogService(raw: RawService): CatalogService {
     minPriceCents: raw.min_price_cents ?? null,
     maxPriceCents: raw.max_price_cents ?? null,
     category: raw.category ?? null,
+    ratingAvg: raw.rating_avg ?? null,
+    ratingCount: Number(raw.rating_count ?? 0),
   };
 }
 
