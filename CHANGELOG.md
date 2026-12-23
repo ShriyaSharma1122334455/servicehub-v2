@@ -3,6 +3,13 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#59] Load tests: Redis before and after, and the live site — 2026-12-23
+- **Redis more than doubles the throughput** (laptop, 5,041 pros): 580 → 1,244 requests/s with one API instance,
+  1,025 → 2,705 with three. No failed requests.
+- **The live site served 800 visitors at once** at 389 requests/s, p95 48 ms, no failed requests. Its limit wasn't found.
+- **New `visitors.js`:** browses like a person, climbs in steps, and stops itself if the site struggles.
+- [Results and what they don't cover](loadtest/RESULTS.md).
+
 ## [#58] Reminders, arrival time and "Add to calendar" — 2026-12-23
 - **Reminders in the bell** the day before and an hour before an accepted visit, for the customer and the pro.
   One of each, even with several workers. Cancelled visits send nothing. No emails or texts.

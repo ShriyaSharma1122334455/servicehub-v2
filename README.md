@@ -78,7 +78,7 @@ What works on the rebuilt stack today, and what is being moved over.
 | Booking a slot (no double booking, even under concurrent requests)                                               | ✅ Done                                              |
 | Booking status: accept, decline, complete, cancel (API + provider screen)                                        | ✅ Done                                              |
 | Customer & provider dashboards                                                                                   | ✅ Done                                              |
-| Load testing: k6 + nginx load balancer, failover                                                                 | ✅ Done ([results](loadtest/RESULTS.md))             |
+| Load testing: k6, 1 vs 3 instances, failover, with and without Redis, and the live site                         | ✅ Done ([results](loadtest/RESULTS.md))             |
 | Redis: rate limits shared by all instances, catalog cache (app keeps working if Redis is down)                   | ✅ Done                                              |
 | CI on every PR: lint, tests (Postgres, Redis, SQS), builds, Docker images, dependency audit, secret scan        | ✅ Done                                              |
 | Reviews: rate a completed visit, rating on the provider profile, provider replies shown                          | ✅ Done                                              |

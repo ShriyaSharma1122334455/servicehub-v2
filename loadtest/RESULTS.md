@@ -1,4 +1,50 @@
-# Load test results — catalog & search API
+# Load test results
+
+## The live site on AWS
+
+Run on 2026-12-23 with `visitors.js` from a laptop, over the internet, against https://dapg4srre2igy.cloudfront.net
+(CloudFront → one `t4g.small`: 2 vCPU, 2 GB, running the API, PostgreSQL, Redis, the worker and the photo service).
+
+A visitor opens the services, the pros near a ZIP, one profile and their free times, with 1–3 seconds between pages.
+The live database has only about 40 pros, nearly all samples.
+
+| Visitors at once | Requests/s | Median | p95 | p99 | Failed |
+|---|---|---|---|---|---|
+| **800** | **389** | 26 ms | 48 ms | 81 ms | **0** |
+
+- **The limit wasn't found.** 800 visitors was the highest step, and answers were about as fast as with 5 visitors (p95 41 ms).
+- **0 of 67,056 requests failed** over the two runs, which also covered 25, 50, 100, 200 and 400 visitors
+  (p95 at most 123 ms in any step). Every answer was checked for the right status.
+- **Why only 800 is in the table:** in the first run the steps drifted ahead of the script's clock (cause not found),
+  so the numbers per step are mixed and the 800 step was cut short. The second run repeated the last two steps, and
+  its 800 step was measured for 39 s without overlap. The script now goes by the visitors that are really active.
+- **Not covered:** login, booking, search (limited to 120 a minute per address), photo checks, and page images.
+  The live database is small; the runs below use 5,041 pros.
+
+Raw output: `results/dec23-aws-visitors.json` and `results/dec23-aws-visitors-top.json`.
+
+## December 2026: with and without Redis
+
+Run on 2026-12-23 with `browse.js`, 200 virtual users and no pauses, for 60 s at peak after a 30 s ramp-up. Same
+laptop and limits as the October runs below (1 CPU and 512 MB per API instance), with 5,041 providers and 16,241 offers.
+One run each. Raw output: `results/dec23-*.json`.
+
+| API instances | Redis | Sustained req/s | Sustained p95 | Failed |
+|---|---|---|---|---|
+| 1 | off | 580 | 537 ms | **0** of 58,025 |
+| 1 | **on** | **1,244** | 246 ms | **0** of 116,820 |
+| 3 | off | 1,025 | 527 ms | **0** of 96,825 |
+| 3 | **on** | **2,705** | 202 ms | **0** of 245,925 |
+
+- **Redis gives 2.1x the throughput with one instance and 2.6x with three,** and more than halves the p95.
+- **It moves the bottleneck.** One moment sampled in each run (100% = one core): with one instance, PostgreSQL used
+  320% without Redis and 14% with it. The API is then the limit, and it scales by adding instances.
+- **Scaling from 1 to 3 instances:** 1.8x without Redis (the database is shared), 2.2x with it.
+
+**Don't compare these with October's numbers.** The list of pros now also works out each pro's next free time, so an
+uncached request does more work than it did then.
+
+## October 2026: scaling and failover (before Redis)
 
 Run on 2026-10-27 with `browse.js` (k6 1.0.0). Raw k6 output for each run is in `results/`.
 
