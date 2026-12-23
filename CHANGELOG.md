@@ -14,6 +14,7 @@ learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
   needs an account.
 - **A service nobody offers yet** says "No pros yet" and has no button, instead of leading to an
   empty page.
+- **Fixed:** the top bar no longer makes the page scroll sideways on the smallest phones.
 - **Removed:** the "Verified" label in search results, since v2 doesn't check identities.
 
 ## [#52] Photo result and customer dashboard redesigned — 2026-12-22
