@@ -33,6 +33,11 @@ const faqData: FAQSection[] = [
           "You pay your pro directly when the job is done. ServiceHub doesn't take payments or card details.",
       },
       {
+        question: "Will you remind me about a visit?",
+        answer:
+          "Yes, in the app: look for the bell the day before and an hour before. We don't send emails or texts, so add the visit to your phone's calendar too. The button is on the visit's page once your pro accepts.",
+      },
+      {
         question: "Can I cancel my booking?",
         answer:
           "Yes, until your pro sets out. Open the visit from your dashboard and choose \"Cancel visit\". It's free.",

@@ -49,7 +49,7 @@ export const getCustomerDashboard = async (req, res) => {
         [req.user.id],
       ),
       query(
-        `SELECT b.id, b.status, lower(b.scheduled_period) AS date,
+        `SELECT b.id, b.status, lower(b.scheduled_period) AS date, b.arrives_at,
                 s.name AS service_name, s.slug AS service_slug, c.slug AS category_slug,
                 p.business_name AS provider_name, u.full_name AS provider_person,
                 b.provider_id,
@@ -89,6 +89,7 @@ export const getCustomerDashboard = async (req, res) => {
         providerId:   b.provider_id,
         reviewed:     b.reviewed,
         date:         b.date,
+        arrivesAt:    b.arrives_at,   // when the pro, on the way, said they'd be there
         status:       toApiStatus(b.status),
         state:        b.status,   // the exact step: pending, confirmed, on_the_way, …
         serviceSlug:  b.service_slug,

@@ -311,6 +311,7 @@
 .dialog h2 { font-size: 30px; font-weight: 700; color: var(--plum); }
 .dialog p { margin-top: 12px; }
 .dialog .acts { margin-top: 24px; justify-content: flex-end; }
+.choices { display: grid; gap: 12px; margin-top: 24px; }
 .dialogError { color: #8f1d1d; font-weight: 600; }
 
 /* ── services: what it is on the left, its photo and button on the right ── */

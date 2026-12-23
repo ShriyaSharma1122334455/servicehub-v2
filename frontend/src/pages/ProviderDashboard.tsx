@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FC } from "react";
 import { Circle, CircleCheck } from "lucide-react";
 import type { User, Provider } from "../../types";
 import workbench from "../assets/landing/workbench.jpg";
+import { OnMyWayButton } from "../components/OnMyWayButton";
 import { JobCalendar } from "../components/JobCalendar";
 import fetchApi from "../lib/api";
 import { formatCents, formatDuration } from "../lib/catalog";
@@ -124,11 +125,11 @@ export const ProviderDashboard: FC<ProviderDashboardProps> = ({ user, onNavigate
     if (isProvider && (e.type === "booking" || e.type === "resync")) void load();
   });
 
-  const act = async (job: Job, action: string, done: string) => {
+  const act = async (job: Job, action: string, done: string, body: object = {}) => {
     setBusy(job.id);
     setProblem(null);
     setNotice(null);
-    const res = await fetchApi(`/bookings/${job.id}/${action}`, { method: "PUT", body: "{}" });
+    const res = await fetchApi(`/bookings/${job.id}/${action}`, { method: "PUT", body: JSON.stringify(body) });
     if (res.success) setNotice({ about: job.status === "pending" ? "request" : "job", text: done });
     else setProblem({ id: job.id, text: res.error ?? "That didn’t work. Please try again." });
     await load();
@@ -182,7 +183,6 @@ export const ProviderDashboard: FC<ProviderDashboardProps> = ({ user, onNavigate
     const step = nextStep(job);
     const who = firstName(job.customer_name);
     const said = {
-      "on-the-way": `We’ve told ${who} you’re on the way.`,
       start: `Started. ${who} can see you’re working on it.`,
       complete: `Done. ${job.service_name} is added to your earnings.`,
     };
@@ -197,7 +197,22 @@ export const ProviderDashboard: FC<ProviderDashboardProps> = ({ user, onNavigate
           </p>
           {problem?.id === job.id && <p role="alert"><b>{problem.text}</b></p>}
           <div className={styles.jobActs}>
-            {step ? (
+            {step?.action === "on-the-way" ? (
+              <OnMyWayButton
+                bookingId={job.id}
+                customer={who}
+                disabled={busy !== null}
+                onGo={(eta) => void act(
+                  job,
+                  step.action,
+                  eta ? `We’ve told ${who} you’ll be there in about ${eta} minutes.` : `We’ve told ${who} you’re on the way.`,
+                  { eta_minutes: eta },
+                )}
+                className={`${shared.btn} ${shared.butter}`}
+              >
+                {step.label}
+              </OnMyWayButton>
+            ) : step ? (
               <button
                 type="button"
                 disabled={busy !== null}

@@ -21,6 +21,8 @@ interface Visit {
   id: string;
   state: "pending" | "confirmed" | "on_the_way" | "in_progress" | "completed" | "cancelled" | "declined";
   date: string;
+  /** Set while the pro is on the way, if they said when they'll be there. */
+  arrivesAt: string | null;
   serviceName: string;
   serviceSlug: string;
   categorySlug: string;
@@ -113,7 +115,7 @@ export const CustomerDashboard: FC<CustomerDashboardProps> = ({ user, onNavigate
     return (
       <section className={styles.visit} aria-label="Your next visit">
         <div className={styles.visitText}>
-          <h1 aria-live="polite">{visitHeadline(v.state, v.providerPerson, v.date)}</h1>
+          <h1 aria-live="polite">{visitHeadline(v.state, v.providerPerson, v.date, v.arrivesAt)}</h1>
           <p className={styles.sub}>{v.serviceName}{when}<br />{v.address}</p>
           <VisitTrack status={v.state} />
           <div className={styles.acts}>

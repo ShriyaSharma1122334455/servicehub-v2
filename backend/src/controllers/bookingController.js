@@ -29,7 +29,7 @@ const BOOKING_SELECT = `
            'line1', b.address_line1, 'line2', b.address_line2, 'city', b.address_city,
            'state', b.address_state, 'postal_code', b.address_postal_code
          )                                          AS address,
-         b.created_at, b.confirmed_at, b.on_the_way_at, b.started_at, b.completed_at, b.cancelled_at,
+         b.created_at, b.confirmed_at, b.on_the_way_at, b.arrives_at, b.started_at, b.completed_at, b.cancelled_at,
          -- every status change, oldest first: the booking's timeline
          (SELECT json_agg(json_build_object('status', e.to_status, 'at', e.created_at) ORDER BY e.id)
             FROM booking_events e WHERE e.booking_id = b.id)                             AS timeline,
@@ -201,6 +201,8 @@ async function saveAddress(client, userId, address, label) {
 }
 
 const reasonSchema = z.object({ reason: z.string().trim().min(1).max(500).optional() });
+// Setting out: how long until they arrive. Optional, they may not know.
+const setOutSchema = z.object({ eta_minutes: z.literal([10, 20, 30], 'Choose 10, 20 or 30 minutes').optional() });
 
 const validationError = (res, error) => res.status(400).json({
   success: false,
@@ -397,9 +399,9 @@ export const getBooking = async (req, res) => {
 // pending → confirmed → on_the_way → in_progress → completed, plus declining
 // and cancelling), fills in the timestamps, and logs each change with who made
 // it. That log (booking_events) feeds notifications and live updates.
-function statusChange({ to, who, needsReason = false }) {
+function statusChange({ to, who, needsReason = false, schema = reasonSchema }) {
   return async (req, res) => {
-    const parsed = reasonSchema.safeParse(req.body ?? {});
+    const parsed = schema.safeParse(req.body ?? {});
     if (!parsed.success) return validationError(res, parsed.error);
     if (!UUID_RE.test(req.params.id)) return notFound(res);
 
@@ -422,9 +424,10 @@ function statusChange({ to, who, needsReason = false }) {
           await client.query(
             `UPDATE bookings
                 SET status = $2,
-                    cancellation_reason = COALESCE($3, cancellation_reason)
+                    cancellation_reason = COALESCE($3, cancellation_reason),
+                    arrives_at = COALESCE(now() + make_interval(mins => $4), arrives_at)
               WHERE id = $1`,
-            [booking.id, to, reason],
+            [booking.id, to, reason, parsed.data.eta_minutes ?? null],
           );
         } catch (err) {
           if (err.code === '23514') {
@@ -450,8 +453,8 @@ export const acceptBooking   = statusChange({ to: 'confirmed', who: ['provider']
 export const rejectBooking   = statusChange({ to: 'declined',  who: ['provider'], needsReason: true });
 // PUT /api/bookings/:id/complete  provider: confirmed → completed
 export const completeBooking = statusChange({ to: 'completed', who: ['provider'] });
-// PUT /api/bookings/:id/on-the-way  provider: confirmed → on_the_way
-export const onTheWayBooking = statusChange({ to: 'on_the_way', who: ['provider'] });
+// PUT /api/bookings/:id/on-the-way  provider: confirmed → on_the_way, body { eta_minutes? }
+export const onTheWayBooking = statusChange({ to: 'on_the_way', who: ['provider'], schema: setOutSchema });
 // PUT /api/bookings/:id/start       provider: confirmed/on_the_way → in_progress
 export const startBooking    = statusChange({ to: 'in_progress', who: ['provider'] });
 // PUT /api/bookings/:id/cancel    customer or provider: pending/confirmed → cancelled

@@ -5,9 +5,10 @@
 // Runs next to the API as its own process (its own container), so slow or
 // failing background work never slows down a web request.
 //
-// Two loops:
+// Three loops:
 //   relay     outbox table ─► SQS            (every second when idle)
 //   consumer  SQS ─► handlers (notifications) (long polling, 20 s)
+//   reminders visits coming up ─► notifications (every minute)
 //
 // Without QUEUE_URL there is no SQS: the relay hands each message straight to
 // its handler ("inline" mode). Same retries and outbox bookkeeping, just no
@@ -19,6 +20,7 @@ import { queueUrl, sendBatch } from './queue/sqs.js';
 import { relayBatch, BATCH_SIZE } from './queue/relay.js';
 import { consumeBatch } from './queue/consumer.js';
 import { dispatch } from './queue/handlers.js';
+import { remindDue } from './queue/reminders.js';
 
 dotenv.config();
 
@@ -27,6 +29,7 @@ dotenv.config();
 // so the first message doesn't find it still connecting.
 getRedis();
 const IDLE_MS  = 1000;   // relay: pause when the outbox is empty
+const REMIND_MS = 60_000;   // how often to look for due reminders
 const ERROR_MS = 5000;   // pause after an unexpected error (e.g. database down)
 
 const mode = queueUrl() ? 'sqs' : 'inline';
@@ -82,6 +85,18 @@ async function consumerLoop() {
   }
 }
 
+async function reminderLoop() {
+  while (!stop.signal.aborted) {
+    try {
+      const n = await remindDue();
+      if (n > 0) console.log(`⏰ reminded people about ${n} visit(s)`);
+    } catch (err) {
+      console.error('❌ Reminder error:', err.message);
+    }
+    await pause(REMIND_MS);
+  }
+}
+
 // ── Graceful shutdown ─────────────────────────────────────────────────────
 // `docker compose stop` sends SIGTERM. Stop taking new work, let the current
 // batch finish (it's inside a transaction, so it either completes or rolls
@@ -100,4 +115,4 @@ process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT',  () => shutdown('SIGINT'));
 
 console.log(`🛠️  Worker started (${mode === 'sqs' ? 'SQS queue' : 'inline, no queue'})`);
-loops = [relayLoop(), ...(mode === 'sqs' ? [consumerLoop()] : [])];
+loops = [relayLoop(), reminderLoop(), ...(mode === 'sqs' ? [consumerLoop()] : [])];

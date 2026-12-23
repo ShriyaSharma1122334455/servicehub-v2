@@ -11,8 +11,11 @@ import {
   Search,
   AlertCircle,
   Truck,
+  CalendarPlus,
   Wrench,
 } from "lucide-react";
+import { AddToCalendar } from "../components/AddToCalendar";
+import { OnMyWayButton } from "../components/OnMyWayButton";
 import { formatCents } from "../lib/catalog";
 import { API_BASE } from "../lib/session";
 import { PhotoAssessment, type BookingAssessment } from "../components/PhotoAssessment";
@@ -24,6 +27,7 @@ interface BookingRow {
   id: string;
   status: string;
   scheduled_at: string;
+  ends_at: string;
   price_cents: number;
   /** Worked out from the job details; null on bookings made before them. */
   estimate_cents?: number | null;
@@ -157,7 +161,7 @@ export const ProviderBookings: React.FC<ProviderBookingsProps> = ({
     if (e.type === "booking" || e.type === "resync") void fetchBookings(true);
   });
 
-  async function handleAction(bookingId: string, action: BookingAction) {
+  async function handleAction(bookingId: string, action: BookingAction, etaMinutes?: number) {
     setActionLoading((prev) => ({ ...prev, [bookingId]: action }));
     setActionError((prev) => ({ ...prev, [bookingId]: null }));
 
@@ -171,7 +175,7 @@ export const ProviderBookings: React.FC<ProviderBookingsProps> = ({
         body:
           action === "reject"
             ? JSON.stringify({ reason: "Declined by provider" })
-            : undefined,
+            : JSON.stringify({ eta_minutes: etaMinutes }),
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
@@ -463,12 +467,30 @@ export const ProviderBookings: React.FC<ProviderBookingsProps> = ({
                       </div>
                     )}
 
+                    {isConfirmed && (
+                      <AddToCalendar
+                        event={{
+                          id: booking.id,
+                          title: `${booking.service?.name ?? "Job"} for ${booking.customer?.full_name ?? "a customer"}`,
+                          startsAt: booking.scheduled_at,
+                          endsAt: booking.ends_at,
+                          place: addressText,
+                          details: booking.notes ? `Customer’s notes: ${booking.notes}` : "Booked on ServiceHub.",
+                        }}
+                        className="inline-flex items-center gap-1.5 min-h-[44px] text-sm font-bold text-teal-700 underline underline-offset-4"
+                      >
+                        <CalendarPlus size={14} /> Add to calendar
+                      </AddToCalendar>
+                    )}
+
                     {/* Next step for an accepted job. Customers see each one live. */}
                     {(isConfirmed || isOnTheWay || isInProgress) && (
                       <div className="flex gap-2 pt-1">
                         {isConfirmed && (
-                        <button
-                          onClick={() => handleAction(booking.id, "on-the-way")}
+                        <OnMyWayButton
+                          bookingId={booking.id}
+                          customer={booking.customer?.full_name?.split(" ")[0] ?? "your customer"}
+                          onGo={(eta) => handleAction(booking.id, "on-the-way", eta)}
                           disabled={!!rowLoading}
                           className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-sky-200 text-sky-700 hover:bg-sky-50 font-bold text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
@@ -478,7 +500,7 @@ export const ProviderBookings: React.FC<ProviderBookingsProps> = ({
                             <Truck size={14} />
                           )}
                           On my way
-                        </button>
+                        </OnMyWayButton>
                         )}
                         {(isConfirmed || isOnTheWay) && (
                         <button

@@ -3,10 +3,9 @@ import { Bell } from "lucide-react";
 import { API_BASE, authFetch } from "../lib/session";
 import { useLiveEvents } from "../lib/liveEvents";
 
-// The background worker writes notifications when bookings change
-// (backend/src/queue/handlers.js). This bell reads them: it checks every
-// 30 seconds and whenever the tab comes back into view. The live booking
-// timeline (a later step) will push them instantly instead.
+// The background worker writes notifications when bookings change and when a
+// visit is coming up (backend/src/queue). The bell hears about new ones live,
+// and also checks every 30 seconds in case the live connection is down.
 
 type Notification = {
   id: string;
@@ -108,7 +107,7 @@ export const NotificationBell: React.FC<Props> = ({ onOpenBookings }) => {
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-3 w-80 max-h-[26rem] overflow-y-auto bg-white rounded-2xl shadow-xl border border-slate-100 z-50">
+        <div className="fixed inset-x-4 top-20 sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-3 sm:w-80 max-h-[26rem] overflow-y-auto bg-white rounded-2xl shadow-xl border border-slate-100 z-50">
           <div className="px-4 py-3 border-b border-slate-100 text-sm font-bold text-slate-900">
             Notifications
           </div>
