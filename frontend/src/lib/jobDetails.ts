@@ -33,6 +33,8 @@ export type Quote = {
   price_cents: number;
   price_unit: "fixed" | "hourly";
   duration_minutes: number;
+  /** A sample profile, not a real business. */
+  is_demo: boolean;
   base_cents: number;
   estimate_cents: number;
   lines: { label: string; cents: number }[];

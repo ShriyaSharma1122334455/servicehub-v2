@@ -35,7 +35,7 @@ SELECT id, row_number() OVER (ORDER BY id) AS n
 
 -- ── Provider profiles (about 8% paused; ratings 0–200 reviews, 3.5–5.0 avg)
 INSERT INTO providers (user_id, business_name, description, years_experience,
-                       service_radius_km, is_active, rating_count, rating_sum)
+                       service_radius_km, is_active, rating_count, rating_sum, home_zip)
 SELECT lt.id,
        format('Load Test Services %s', lt.n),
        'Synthetic provider generated for load testing.',
@@ -43,8 +43,11 @@ SELECT lt.id,
        10 + (random() * 40)::int,
        random() > 0.08,
        r.cnt,
-       round(r.cnt * (3.5 + random() * 1.5))::int
+       round(r.cnt * (3.5 + random() * 1.5))::int,
+       z.zip
   FROM lt_providers lt
+  -- One provider per ZIP, spread over the whole country.
+  JOIN (SELECT zip, row_number() OVER (ORDER BY random()) AS n FROM zip_locations) z USING (n)
  CROSS JOIN LATERAL (SELECT (random() * 200)::int AS cnt) AS r;
 
 -- ── Trades: one primary trade each, about 30% also have a second ───────────

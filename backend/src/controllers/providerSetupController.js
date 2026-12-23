@@ -3,6 +3,7 @@
 //   GET    /api/providers/me/setup             everything the page shows, in one call
 //   PUT    /api/providers/me/services/:id      add or change an offer for catalog service :id
 //   PUT    /api/providers/me/hours             replace the weekly hours
+//   PUT    /api/providers/me/area              home ZIP and how far they travel
 //   POST   /api/providers/me/time-off          block a period
 //   DELETE /api/providers/me/time-off/:id      unblock it
 //
@@ -11,6 +12,7 @@
 import { z } from 'zod';
 import { query, withTransaction } from '../config/database.js';
 import { invalidate } from '../cache/cache.js';
+import { KM_PER_MILE, zipSchema, unknownZip } from '../services/zipMatching.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -28,7 +30,7 @@ export const getSetup = async (req, res) => {
   const id = req.user.id;
   try {
     const [profile, catalog, hours, timeOff, upcoming] = await Promise.all([
-      query('SELECT business_name, time_zone FROM providers WHERE user_id = $1', [id]),
+      query('SELECT business_name, time_zone, home_zip, service_radius_km FROM providers WHERE user_id = $1', [id]),
       // Every active catalog service, with this provider's offer if there is one.
       query(
         `SELECT s.id AS service_id, s.name, s.description AS service_description,
@@ -68,11 +70,14 @@ export const getSetup = async (req, res) => {
 
     const activeOffers = catalog.rows.filter((r) => r.is_active).length;
     const hasHours = hours.rows.length > 0;
+    const hasArea = profile.rows[0].home_zip !== null;
     return res.json({
       success: true,
       data: {
         business_name: profile.rows[0].business_name,
         time_zone: profile.rows[0].time_zone,
+        home_zip: profile.rows[0].home_zip,
+        travel_miles: Math.round(profile.rows[0].service_radius_km / KM_PER_MILE),
         services: catalog.rows,
         hours: hours.rows,
         time_off: timeOff.rows,
@@ -81,7 +86,8 @@ export const getSetup = async (req, res) => {
         checklist: {
           has_active_service: activeOffers > 0,
           has_hours: hasHours,
-          bookable: activeOffers > 0 && hasHours,
+          has_area: hasArea,
+          bookable: activeOffers > 0 && hasHours && hasArea,
         },
       },
     });
@@ -210,6 +216,32 @@ export const replaceHours = async (req, res) => {
     if (err.code === '23P01') return fail(res, 400, 'Two time ranges on the same day overlap.');
     console.error('replaceHours error:', err);
     return fail(res, 500, 'Failed to save your hours');
+  }
+};
+
+// ── PUT /api/providers/me/area ────────────────────────────────────────────
+// Body: { home_zip: "07105", travel_miles: 15 }
+// Customers only find a provider when their ZIP is inside this area. The
+// covered area itself is worked out by a database trigger (0013).
+const areaSchema = z.object({
+  home_zip: zipSchema,
+  travel_miles: z.number().int('Travel distance must be a whole number of miles')
+    .min(1, 'Travel distance must be at least 1 mile').max(100, 'Travel distance can be at most 100 miles'),
+}).strict();
+
+export const updateArea = async (req, res) => {
+  const parsed = areaSchema.safeParse(req.body);
+  if (!parsed.success) return zodFail(res, parsed.error);
+  const { home_zip: homeZip, travel_miles: miles } = parsed.data;
+  try {
+    await query('UPDATE providers SET home_zip = $2, service_radius_km = $3 WHERE user_id = $1',
+      [req.user.id, homeZip, Math.round(miles * KM_PER_MILE)]);
+    await clearCustomerCaches();
+    return res.json({ success: true, data: { home_zip: homeZip, travel_miles: miles } });
+  } catch (err) {
+    if (err.code === '23503') return unknownZip(res);   // not in zip_locations
+    console.error('updateArea error:', err);
+    return fail(res, 500, 'Failed to save your area');
   }
 };
 

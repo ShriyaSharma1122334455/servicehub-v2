@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PriceTag } from "../components/PriceTag";
 import { SnapCard } from "../components/SnapCard";
+import { ZipForm } from "../components/ZipForm";
 import { postFormData } from "../lib/api";
 import { cleanPhoto } from "../lib/cleanPhoto";
 import { formatDuration } from "../lib/catalog";
@@ -176,13 +177,17 @@ export const VisualDamageAssessment = ({ onNavigate, isGuest }: VisualDamageAsse
           {r.vda.recommendation}
         </div>
 
-        <button
-          type="button"
-          onClick={() => (service ? book(service.id) : onNavigate("/browse-services"))}
-          className={`${styles.btn} ${styles.butter} ${styles.go}`}
-        >
-          {service ? "See who can fix it" : "Browse all services"}
-        </button>
+        {service ? (
+          <ZipForm label="Get exact prices near you" button="See who can fix it" onZip={() => book(service.id)} />
+        ) : (
+          <button
+            type="button"
+            onClick={() => onNavigate("/browse-services")}
+            className={`${styles.btn} ${styles.butter} ${styles.go}`}
+          >
+            Browse all services
+          </button>
+        )}
 
         {hasPrice && (
           <details>

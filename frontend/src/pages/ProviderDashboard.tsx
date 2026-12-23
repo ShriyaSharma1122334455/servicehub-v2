@@ -11,13 +11,14 @@ import { servicePhoto } from "../lib/servicePhotos";
 import { useBookingPhoto } from "../lib/useBookingPhoto";
 import { timeText, whenText } from "../lib/when";
 import shared from "./Screens.module.css";
+import { milesAway } from "../lib/zip";
 import styles from "./ProviderDashboard.module.css";
 
 /** The parts of GET /api/providers/me/setup used here. */
 interface Setup {
   hours: { day_of_week: number }[];   // 1 = Monday … 7 = Sunday
   time_off: { starts_at: string; ends_at: string }[];
-  checklist: { has_active_service: boolean; has_hours: boolean; bookable: boolean };
+  checklist: { has_active_service: boolean; has_hours: boolean; has_area: boolean; bookable: boolean };
 }
 
 const HIDDEN = "****";
@@ -263,6 +264,7 @@ export const ProviderDashboard: FC<ProviderDashboardProps> = ({ user, onNavigate
             {[
               { done: setup.checklist.has_active_service, text: "Turn on a service and set its price" },
               { done: setup.checklist.has_hours, text: "Set the hours you work" },
+              { done: setup.checklist.has_area, text: "Say where you work and how far you travel" },
             ].map((s) => (
               <li key={s.text} className={s.done ? styles.tick : undefined}>
                 {s.done ? <CircleCheck aria-label="Done:" /> : <Circle aria-label="To do:" />}
@@ -298,7 +300,7 @@ export const ProviderDashboard: FC<ProviderDashboardProps> = ({ user, onNavigate
                       {new Date(job.scheduled_at).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })},{" "}
                       {timeText(job.scheduled_at)}, about {formatDuration(job.duration_minutes)}
                     </p>
-                    <p>{firstName(job.customer_name)} in {job.area}</p>
+                    <p>{firstName(job.customer_name)} in {job.area}{job.distance_miles != null && <>, {milesAway(job.distance_miles).toLowerCase()}</>}</p>
                     {job.notes && <p className={styles.words}>“{job.notes}”</p>}
                   </div>
                   <div className={styles.answer}>

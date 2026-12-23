@@ -43,12 +43,12 @@ INSERT INTO users (id, email, email_verified_at, password_hash, full_name, phone
 
 -- ── Providers and their trades ──────────────────────────────────────────────
 INSERT INTO providers (user_id, business_name, description, years_experience, license_number,
-                       service_radius_km, stripe_account_id, payouts_enabled) VALUES
-  ('01900000-0000-7000-8000-00000000b001', 'Rivera Plumbing',        'Family-run plumbing in Essex County. Same-week appointments.', 14, 'NJ-MP-36BI00412', 30, 'acct_seedrivera01', true),
-  ('01900000-0000-7000-8000-00000000b002', 'Okafor Home Repair',     'Handyman for small plumbing and electrical jobs.',              19, NULL,              25, 'acct_seedokafor01', true),
-  ('01900000-0000-7000-8000-00000000b003', 'Bright Home Cleaning',   'Eco-friendly supplies, insured, background-checked team.',      7,  NULL,              20, 'acct_seedbright01', true),
-  ('01900000-0000-7000-8000-00000000b004', 'Green Shield Pest Control', 'Pet-safe treatments and rodent exclusion.',                 11, 'NJ-PA-98000213',  40, 'acct_seedgreen01',  true),
-  ('01900000-0000-7000-8000-00000000b005', 'Volt Pro Electric',      'Licensed electricians: panels, EV chargers, lighting.',         9,  'NJ-EC-34EB01927', 35, 'acct_seedvolt01',   true);
+                       service_radius_km, stripe_account_id, payouts_enabled, home_zip) VALUES
+  ('01900000-0000-7000-8000-00000000b001', 'Rivera Plumbing',        'Family-run plumbing in Essex County. Same-week appointments.', 14, 'NJ-MP-36BI00412', 30, 'acct_seedrivera01', true, '07105'),
+  ('01900000-0000-7000-8000-00000000b002', 'Okafor Home Repair',     'Handyman for small plumbing and electrical jobs.',              19, NULL,              25, 'acct_seedokafor01', true, '07302'),
+  ('01900000-0000-7000-8000-00000000b003', 'Bright Home Cleaning',   'Eco-friendly supplies, insured, background-checked team.',      7,  NULL,              20, 'acct_seedbright01', true, '07104'),
+  ('01900000-0000-7000-8000-00000000b004', 'Green Shield Pest Control', 'Pet-safe treatments and rodent exclusion.',                 11, 'NJ-PA-98000213',  40, 'acct_seedgreen01',  true, '07003'),
+  ('01900000-0000-7000-8000-00000000b005', 'Volt Pro Electric',      'Licensed electricians: panels, EV chargers, lighting.',         9,  'NJ-EC-34EB01927', 35, 'acct_seedvolt01',   true, '07030');
 
 INSERT INTO provider_categories (provider_id, category_id) VALUES
   ('01900000-0000-7000-8000-00000000b001', 1),   -- Rivera: plumbing

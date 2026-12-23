@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  AlertTriangle, CalendarOff, CheckCircle2, Circle, Clock, Copy, Loader2, Plus, Trash2, Wrench, X,
+  AlertTriangle, CalendarOff, CheckCircle2, Circle, Clock, Copy, Loader2, MapPin, Plus, Trash2, Wrench, X,
 } from "lucide-react";
 import { API_BASE, authFetch } from "../lib/session";
+import { isZip } from "../lib/zip";
 
 // "My business": what a provider sells, for how much, and when they work.
 // Everything here changes what customers can book (backend:
@@ -29,11 +30,13 @@ type TimeOff = { id: string; starts_at: string; ends_at: string; reason: string 
 type Setup = {
   business_name: string;
   time_zone: string;
+  home_zip: string | null;
+  travel_miles: number;
   services: Service[];
   hours: Range[];
   time_off: TimeOff[];
   upcoming_bookings: number;
-  checklist: { has_active_service: boolean; has_hours: boolean; bookable: boolean };
+  checklist: { has_active_service: boolean; has_hours: boolean; has_area: boolean; bookable: boolean };
 };
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -84,7 +87,7 @@ const fmtWhen = (iso: string, timeZone: string) =>
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
-type Tab = "services" | "hours" | "time-off";
+type Tab = "services" | "hours" | "area" | "time-off";
 
 export const MyBusiness: React.FC<{ onNavigate: (path: string) => void }> = ({ onNavigate }) => {
   const [setup, setSetup] = useState<Setup | null>(null);
@@ -123,6 +126,7 @@ export const MyBusiness: React.FC<{ onNavigate: (path: string) => void }> = ({ o
   const tabs: { id: Tab; label: string; icon: React.ReactNode; done: boolean }[] = [
     { id: "services", label: "Services & prices", icon: <Wrench size={16} />, done: setup.checklist.has_active_service },
     { id: "hours", label: "Weekly hours", icon: <Clock size={16} />, done: setup.checklist.has_hours },
+    { id: "area", label: "Where you work", icon: <MapPin size={16} />, done: setup.checklist.has_area },
     { id: "time-off", label: "Time off", icon: <CalendarOff size={16} />, done: true },
   ];
 
@@ -157,6 +161,7 @@ export const MyBusiness: React.FC<{ onNavigate: (path: string) => void }> = ({ o
 
       {tab === "services" && <ServicesTab services={setup.services} onSaved={load} />}
       {tab === "hours" && <HoursTab initial={setup.hours} onSaved={load} />}
+      {tab === "area" && <AreaTab zip={setup.home_zip} miles={setup.travel_miles} onSaved={load} />}
       {tab === "time-off" && (
         <TimeOffTab items={setup.time_off} timeZone={setup.time_zone} onChanged={load} onNavigate={onNavigate} />
       )}
@@ -178,6 +183,7 @@ export const SetupStatus: React.FC<{ setup: Pick<Setup, "checklist">; onGo: (tab
   const steps = [
     { done: checklist.has_active_service, text: "Turn on at least one service and set its price", tab: "services" as Tab },
     { done: checklist.has_hours, text: "Set the hours you work", tab: "hours" as Tab },
+    { done: checklist.has_area, text: "Say where you work and how far you travel", tab: "area" as Tab },
   ];
   return (
     <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
@@ -354,6 +360,79 @@ const Switch: React.FC<{ checked: boolean; busy?: boolean; label: string; onChan
     <span className={`absolute left-0 top-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform ${checked ? "translate-x-5" : "translate-x-0.5"}`} />
   </button>
 );
+
+// ─── Where you work ──────────────────────────────────────────────────────────
+
+const MILES = [5, 10, 15, 20, 25, 30, 40, 50];
+
+const AreaTab: React.FC<{ zip: string | null; miles: number; onSaved: () => void }> = ({ zip: savedZip, miles: savedMiles, onSaved }) => {
+  const [zip, setZip] = useState(savedZip ?? "");
+  const [miles, setMiles] = useState(savedMiles);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const choices = [...new Set([...MILES, savedMiles])].sort((a, b) => a - b);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!isZip(zip)) return setMessage({ ok: false, text: "Enter the 5 digits of your ZIP code." });
+    setSaving(true);
+    const { ok, body } = await api("/api/providers/me/area", {
+      method: "PUT", body: JSON.stringify({ home_zip: zip, travel_miles: miles }),
+    });
+    setSaving(false);
+    setMessage(ok
+      ? { ok: true, text: `Saved. Customers within ${miles} miles of ${zip} can find you.` }
+      : { ok: false, text: body.error || "Couldn't save." });
+    if (ok) onSaved();
+  }
+
+  return (
+    <form onSubmit={save} noValidate className="rounded-3xl border border-slate-200 bg-white p-4 sm:p-6">
+      <p className="text-sm text-slate-500">
+        Customers type their ZIP code and see the pros who come there. They see how far away you are, never your ZIP.
+      </p>
+      <div className="mt-5 flex flex-wrap gap-4">
+        <label className="text-sm font-semibold text-slate-700">
+          ZIP code you start from
+          <input
+            inputMode="numeric"
+            autoComplete="postal-code"
+            maxLength={5}
+            value={zip}
+            onChange={(e) => { setZip(e.target.value.replace(/[^0-9]/g, "")); setMessage(null); }}
+            placeholder="07105"
+            className="mt-1 block w-44 min-h-[44px] rounded-xl border border-slate-200 px-3 text-base"
+          />
+        </label>
+        <label className="text-sm font-semibold text-slate-700">
+          How far you travel
+          <select
+            value={miles}
+            onChange={(e) => { setMiles(Number(e.target.value)); setMessage(null); }}
+            className="mt-1 block w-44 min-h-[44px] rounded-xl border border-slate-200 px-3 text-base bg-white"
+          >
+            {choices.map((m) => <option key={m} value={m}>Up to {m} miles</option>)}
+          </select>
+        </label>
+      </div>
+      <p className="mt-3 text-xs text-slate-500">Measured in a straight line, so the drive can be longer.</p>
+      <div className="mt-5 flex flex-wrap items-center gap-3">
+        <button
+          type="submit"
+          disabled={saving}
+          className="inline-flex items-center gap-2 px-5 min-h-[44px] rounded-xl bg-teal-600 text-white text-sm font-bold hover:bg-teal-700 disabled:opacity-60"
+        >
+          {saving && <Loader2 size={14} className="animate-spin" />} Save
+        </button>
+        {message && (
+          <span role={message.ok ? "status" : "alert"} className={`text-sm font-semibold ${message.ok ? "text-emerald-700" : "text-red-600"}`}>
+            {message.text}
+          </span>
+        )}
+      </div>
+    </form>
+  );
+};
 
 // ─── Weekly hours ────────────────────────────────────────────────────────────
 

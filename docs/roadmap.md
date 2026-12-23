@@ -54,7 +54,7 @@ problem → measurement before → change → measurement after.
       on top (hidden until tapped). *Done: #54*
 - [x] **Services redesigned**, with a photo and rating per service. *Done: #53*
 - [x] **Remaining screens redesigned** to match: login, sign up, booking and tracking. *Done: #55*
-- [ ] **ZIP matching**: pros whose travel distance covers the customer's ZIP, plus demo pros
+- [x] **ZIP matching**: pros whose travel distance covers the customer's ZIP, plus demo pros. *Done: #56*
 - [ ] **Reminders** the day and the hour before, and "Add to calendar"
 
 ### Ship
@@ -87,7 +87,7 @@ problem → measurement before → change → measurement after.
 | Dec 21 | New look + landing page | Done (#47). Plan below re-agreed Dec 21 |
 | Dec 22 | **Deploy 1 to AWS** (SQS, Gemini key, `./deploy.sh`, security headers) · guest photo check | Shriya runs the deploy |
 | Dec 23 | Main screens redesigned | |
-| Dec 24 | ZIP matching + demo pros | |
+| Dec 24 | ZIP matching + demo pros | Done Dec 22 (#56), 2 days early |
 | Dec 25 | Day off / catch-up | |
 | Dec 26 | Reminders + add to calendar · **Deploy 2** · **Feature freeze** | No new features after this |
 | Dec 27 | Load test on AWS + `docs/system-design.md` · fixes | Moved here so it measures the final code |
