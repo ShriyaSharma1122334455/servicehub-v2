@@ -48,8 +48,6 @@ if (process.env.NODE_ENV !== 'test') {
   });
   validateVdaServiceConfig();
   validateVdaAuthConfig();
-  // The booking-reminder and auto-complete jobs still use the old Supabase
-  // code, so they're off until they move to the queue worker (docs/roadmap.md).
 }
 
 // ── Rate limiters ─────────────────────────────────────────────────────────

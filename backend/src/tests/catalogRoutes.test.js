@@ -11,15 +11,8 @@
 import { jest } from '@jest/globals';
 
 process.env.NODE_ENV = 'test';
-process.env.SUPABASE_URL = 'https://test.supabase.co';
-process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-key';
 
 const mockQuery = jest.fn();
-
-jest.unstable_mockModule('../config/supabase.js', () => ({
-  default: {},
-  checkSupabaseConnection: jest.fn(),
-}));
 
 jest.unstable_mockModule('../config/database.js', () => ({
   query: mockQuery,

@@ -385,19 +385,23 @@ Wait until the distribution's **Last modified** shows a date instead of
 ## Step 11 — Demo data
 
 A brand-new database has the service catalog (it's in the migrations) but no
-providers, so search shows nothing. Load the demo marketplace:
+providers, so search shows nothing. Add the demo profiles:
 
 ```bash
 cd ~/servicehub/deploy/aws
-docker compose exec -T postgres psql -q -U servicehub -d servicehub -v ON_ERROR_STOP=1 \
-  < ../../backend/db/seeds/dev_seed.sql > /dev/null && echo "✅ demo data loaded"
+docker compose exec api npm run demo:add
 ```
 
-⚠️ These are the development accounts. Their shared password is written in
-`backend/db/README.md`, so anyone can sign in as them on the live site. That's
-fine for a demo, and it lets grant reviewers try it. The **Polish + demo seed**
-step (Dec 27) replaces them with proper demo accounts. Load the seed only once:
-a second run fails on duplicate IDs.
+They're marked "(demo)" and nobody can log in as them. Create your own customer
+and pro accounts on the site to try bookings.
+
+**If you loaded `dev_seed.sql` earlier** (older versions of this guide said so),
+its accounts, including an admin, share a password that is written in this
+repository. Give them new private passwords. The command prints them once:
+
+```bash
+docker compose exec api npm run demo:secure
+```
 
 ## Step 12 — Check it works
 

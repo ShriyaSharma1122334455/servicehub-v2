@@ -1,39 +1,5 @@
 import { jest } from '@jest/globals';
 
-let mockFromResult = { data: [], error: null }; 
-function createChainProxy() {
-  const handler = {
-    get(target, prop) {
-      // When awaited, JS calls .then()
-      if (prop === 'then') {
-        return (resolve) => resolve(mockFromResult);
-      }
-      // Any chained method returns the proxy itself
-      return jest.fn().mockReturnValue(new Proxy({}, handler));
-    },
-  };
-  return new Proxy({}, handler);
-}
-
-const mockFrom = jest.fn(() => createChainProxy());
-
-// ✅ FIX: use signUp (not admin.createUser) — matches what authController calls
-const mockSignUp = jest.fn();
-const mockSignIn = jest.fn();
-
-const mockSupabaseClient = {
-  from: mockFrom,
-  auth: {
-    signUp: mockSignUp,
-    signInWithPassword: mockSignIn,
-  },
-};
-
-jest.unstable_mockModule('../config/supabase.js', () => ({
-  default: mockSupabaseClient,
-  checkSupabaseConnection: jest.fn(),
-}));
-
 // Health checks hit PostgreSQL; these tests don't need a real database.
 const mockCheckDatabaseConnection = jest.fn().mockResolvedValue({ ok: true, version: 'test', latencyMs: 0 });
 jest.unstable_mockModule('../config/database.js', () => ({
@@ -52,8 +18,6 @@ import { describe, it, expect, beforeEach } from '@jest/globals';
 // ── Reset mocks between tests ─────────────────────────────────────────────
 beforeEach(() => {
   jest.clearAllMocks();
-  mockFromResult = { data: [], error: null };
-  mockFrom.mockImplementation(() => createChainProxy());
 });
 
 // ─── 1. Health check ──────────────────────────────────────────────────────
@@ -82,15 +46,7 @@ describe('Health', () => {
 
 // ─── 4. Providers ─────────────────────────────────────────────────────────
 describe('Providers – /api/providers', () => {
-  it('GET / is switched off until search moves to PostgreSQL (501)', async () => {
-    const res = await request(app).get('/api/providers');
-    expect(res.statusCode).toBe(501);
-    expect(res.body.error).toBe('NOT_AVAILABLE');
-  });
-
   it('GET /:id returns 404 for non-existent provider', async () => {
-    mockFromResult = { data: null, error: { message: 'not found' } };
-
     const res = await request(app).get('/api/providers/non-existent-uuid');
     expect(res.statusCode).toBe(404);
   });
@@ -104,7 +60,7 @@ describe('Protected route guard', () => {
   const protectedRoutes = [
     { method: 'get', path: '/api/bookings' },
     { method: 'post', path: '/api/bookings' },
-    { method: 'get', path: '/api/users/profile' },
+    { method: 'get', path: '/api/users/me' },
     { method: 'get', path: '/api/dashboard/provider' },
   ];
 
@@ -122,6 +78,22 @@ describe('Input validation', () => {
     const res = await request(app).post('/api/auth/register').send({ email: 'x@x.com' });
     expect(res.statusCode).toBe(400);
     expect(res.body).toHaveProperty('error', 'Invalid input');
+  });
+
+  it('POST /api/auth/register is rate limited', async () => {
+    const res = await request(app).post('/api/auth/register').send({ email: 'x@x.com' });
+    expect(res.headers['ratelimit-limit']).toBe('5');
+  });
+
+  it('the catalog is read-only: there is no way to add, change or delete a service', async () => {
+    const answers = await Promise.all([
+      request(app).post('/api/services'), request(app).put('/api/services/101'), request(app).delete('/api/services/101'),
+    ]);
+    expect(answers.map((r) => r.statusCode)).toEqual([404, 404, 404]);
+  });
+
+  it('nobody can list users', async () => {
+    expect((await request(app).get('/api/users')).statusCode).toBe(404);
   });
 
   it('Responses include Content-Type: application/json', async () => {

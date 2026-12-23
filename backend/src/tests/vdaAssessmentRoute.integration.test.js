@@ -2,7 +2,7 @@
  * VDA-MED-02 — Integration-style tests for task sanitization through the real
  * Express stack (auth → rate limit → multer → assessVisualDamage).
  *
- * Mocks: Supabase module, file-type, global fetch (VDA). No real network.
+ * Mocks: file-type, global fetch (VDA). No real network.
  */
 
 import { jest, describe, it, expect, beforeEach, afterEach } from '@jest/globals';
@@ -11,60 +11,16 @@ import request from 'supertest';
 process.env.NODE_ENV = 'test';
 process.env.VDA_SERVICE_URL = 'https://vda.integration.test';
 process.env.VDA_SERVICE_API_KEY = 'integration-vda-key-16';
-process.env.SUPABASE_URL = 'https://test.supabase.co';
-process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-key';
 delete process.env.GEMINI_API_KEY;
 delete process.env.GOOGLE_API_KEY;
-
-let mockFromResult = { data: [], error: null };
-
-function createChainProxy() {
-  const handler = {
-    get(_target, prop) {
-      if (prop === 'then') {
-        return (resolve) => resolve(mockFromResult);
-      }
-      return jest.fn().mockReturnValue(new Proxy({}, handler));
-    },
-  };
-  return new Proxy({}, handler);
-}
-
-const mockFrom = jest.fn(() => createChainProxy());
-const mockSupabaseClient = {
-  from: mockFrom,
-  auth: {
-    signUp: jest.fn(),
-    signInWithPassword: jest.fn(),
-  },
-};
-
-jest.unstable_mockModule('../config/supabase.js', () => ({
-  default: mockSupabaseClient,
-  checkSupabaseConnection: jest.fn(),
-}));
 
 const mockFileTypeFromBuffer = jest.fn();
 jest.unstable_mockModule('file-type', () => ({
   fileTypeFromBuffer: mockFileTypeFromBuffer,
 }));
 
-const noopEmail = jest.fn().mockResolvedValue({ success: true });
-jest.unstable_mockModule('../services/emailService.js', () => ({
-  sendEmail: noopEmail,
-  sendWelcomeEmail: noopEmail,
-  sendBookingConfirmation: noopEmail,
-  sendBookingReminderEmail: noopEmail,
-  default: {
-    sendEmail: noopEmail,
-    sendWelcomeEmail: noopEmail,
-    sendBookingConfirmation: noopEmail,
-    sendBookingReminderEmail: noopEmail,
-  },
-}));
-
 const { default: app } = await import('../server.js');
-import { setSupabaseClient, resetSupabaseClient } from './helpers/legacyAuth.js';
+const { setAccessTokenVerifier, resetAccessTokenVerifier } = await import('../middleware/authMiddleware.js');
 
 const GOOD_VDA = {
   assessment: 'Wall has minor cracks.',
@@ -73,56 +29,15 @@ const GOOD_VDA = {
   confidence_score: '88%',
 };
 
-function mockCustomerAuth() {
-  setSupabaseClient({
-    auth: {
-      getUser: jest.fn().mockResolvedValue({
-        data: {
-          user: {
-            id: 'auth-customer-1',
-            email: 'customer@test.com',
-            user_metadata: { role: 'customer' },
-          },
-        },
-        error: null,
-      }),
-    },
-  });
-}
-
-function mockProviderAuth() {
-  setSupabaseClient({
-    auth: {
-      getUser: jest.fn().mockResolvedValue({
-        data: {
-          user: {
-            id: 'auth-provider-1',
-            email: 'provider@test.com',
-            user_metadata: { role: 'provider' },
-          },
-        },
-        error: null,
-      }),
-    },
-  });
-}
+const loggedInAs = (role) => setAccessTokenVerifier(async () => ({
+  id: `auth-${role}-1`, email: `${role}@test.com`, role,
+}));
+const mockCustomerAuth = () => loggedInAs('customer');
+const mockProviderAuth = () => loggedInAs('provider');
 
 describe('POST /api/assessments/visual — VDA-MED-02 task sanitization (integration)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockFromResult = {
-      data: [
-        {
-          id: 'svc-1',
-          name: 'Painting',
-          description: 'Interior paint',
-          base_price: 200,
-          duration_minutes: 120,
-          category: { slug: 'cleaning', name: 'Cleaning' },
-        },
-      ],
-      error: null,
-    };
     mockFileTypeFromBuffer.mockResolvedValue({ mime: 'image/jpeg' });
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
@@ -132,7 +47,7 @@ describe('POST /api/assessments/visual — VDA-MED-02 task sanitization (integra
   });
 
   afterEach(() => {
-    resetSupabaseClient();
+    resetAccessTokenVerifier();
   });
 
   it('returns 401 without Authorization', async () => {

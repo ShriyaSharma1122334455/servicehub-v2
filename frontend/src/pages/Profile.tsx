@@ -131,7 +131,6 @@ export const Profile: React.FC<ProfileProps> = ({
             type,
             data: {
               id: "me",
-              supabase_id: "",
               full_name:
                 (currentUser as { name?: string }).name || email.split("@")[0],
               email,

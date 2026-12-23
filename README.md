@@ -105,7 +105,7 @@ What works on the rebuilt stack today, and what is being moved over.
 | Provider week calendar                                                                                           | ✂️ Cut (time)                                        |
 | Identity verification, support form, password reset                                                              | ✂️ Removed (out of scope for v2)                     |
 
-Features still on the original Supabase code are switched off: their API answers `501 Not Available` and the UI hides them (switches in [`frontend/src/lib/features.ts`](frontend/src/lib/features.ts)). The single-provider profile and reviews are moved over next. The full plan and timeline to the grant deadline is in [`docs/roadmap.md`](docs/roadmap.md).
+The full plan and timeline to the grant deadline is in [`docs/roadmap.md`](docs/roadmap.md).
 
 ---
 
