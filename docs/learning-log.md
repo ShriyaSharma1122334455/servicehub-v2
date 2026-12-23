@@ -1777,3 +1777,44 @@ but "what here is wrong or risky when a stranger reads it?"
 - Backend tests, lint and build.
 - The password script on a throwaway database: the old password opens none of the 10 sample accounts, the admin
   and the others get different ones, and running it again doesn't add "(demo)" twice.
+
+## 2026-12-23 — Reminders, arrival time and "Add to calendar" (PR #58, branch `feat/reminders-calendar`)
+
+### The problem
+A booking was easy to forget: after "accepted", nothing happened until the pro set out. And "on the way" didn't
+say when they'd arrive.
+
+### What changed
+- **`src/queue/reminders.js`:** once a minute the worker asks the database which accepted visits start within 24
+  hours, or within one hour, and haven't had that reminder yet. It writes one for each person.
+- **Migration 0015:** a unique index allows one reminder of each kind per booking and person.
+- **`arrives_at`** on a booking, set when the pro says 10, 20 or 30 minutes.
+- **`lib/calendar.ts`** makes the calendar file in the browser. The server isn't involved.
+
+### Concepts
+- **Polling or timers?** `setTimeout` for each booking is lost when the server restarts, and has to be found and
+  removed when a visit is cancelled. Asking "what is due now?" every minute has neither problem: the database is
+  the only thing that remembers. The price is up to a minute of delay, which nobody notices here.
+- **"Exactly once" is a database rule, not careful code.** Two workers can both see that a reminder is missing
+  and both try to write it. The unique index lets one through, and `ON CONFLICT DO NOTHING` makes the other harmless.
+- **Late or skipped?** After a crash, a day-before reminder two hours before the visit is only noise, so it's
+  skipped. The hour-before one is still useful until the visit starts.
+- **Someone who has just booked doesn't need reminding.** If the pro accepts five hours before, only the
+  hour-before reminder is sent.
+- **"Tomorrow" depends on where you are.** 11:30 pm in New York is already the next day in UTC, so the day is
+  worked out in the pro's time zone.
+- **iCalendar (.ics)** is a plain text format from 1998 that every calendar app reads. Lines end in CRLF and are
+  at most 75 bytes long, and commas need a backslash.
+- **Portals:** the new dialog opened inside a dark card and picked up its pale text colour. `createPortal` puts it
+  at the end of the page instead, away from the card's styles.
+
+### Known limits
+- Reminders are in the app only. Someone who doesn't open ServiceHub won't see them, which is why the calendar
+  button matters: a phone's own calendar does ring.
+- A calendar entry is a copy. If the visit is cancelled, the person removes it themselves; the dialog says so.
+
+### Testing
+- 403 backend tests (9 new), including five checks at the same moment giving one reminder, plus lint and build.
+- The real worker, with a visit moved to 50 minutes from now: both people were reminded within a minute.
+- In the browser: the calendar file's contents, the Google link, and setting out with "20 minutes" on a phone-sized
+  screen. The file wasn't opened in Apple Calendar or Outlook.

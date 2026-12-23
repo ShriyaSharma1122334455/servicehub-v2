@@ -212,7 +212,7 @@ Decisions:
 | `customer_notes` | text | "Gate code 1234", max 1000 chars |
 | `cancellation_reason` | text | required when cancelled or declined |
 | `confirmed_at`, `completed_at`, `cancelled_at` | timestamptz | when each transition happened |
-| `reminder_sent_at` | timestamptz | so the reminder job sends each reminder once, even with many servers |
+| `arrives_at` | timestamptz | when the provider, on the way, said they'd be there; optional |
 | `created_at`, `updated_at` | timestamptz | |
 
 Decisions:

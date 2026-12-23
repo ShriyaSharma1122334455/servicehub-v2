@@ -214,14 +214,14 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, user, section }) => {
         </div>
       </section>
 
-      {/* Only the alerts the app really sends (backend/src/queue/handlers.js). */}
+      {/* Only the alerts the app really sends (backend/src/queue/handlers.js, reminders.js). */}
       <section className={styles.heads}>
         <div className={styles.wrap}>
           <div className={styles.headsTop}>
             <h2>Never miss the knock</h2>
             <p>
-              Book it and get on with your day. ServiceHub tells you when
-              something happens.
+              Book it and get on with your day. ServiceHub reminds you the day
+              before and an hour before, and you can add it to your calendar.
             </p>
           </div>
           <div className={styles.line}>
@@ -239,8 +239,8 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, user, section }) => {
             <article className={styles.note}>
               <h3>On the way</h3>
               <p>
-                Pat is heading to you now. Time to clear the space under the
-                sink.
+                Pat should arrive around 10:20. Time to clear the space under
+                the sink.
               </p>
             </article>
             <article className={styles.note}>

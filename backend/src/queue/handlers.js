@@ -5,6 +5,7 @@
 import { query } from '../config/database.js';
 import { assessmentRequested } from './assessmentHandler.js';
 import { publishToUsers } from '../live/publish.js';
+import { formatTime } from './reminders.js';
 
 // "Thu, Dec 17, 9:00 AM" in the provider's time zone (where the job happens).
 export function formatWhen(date, timeZone) {
@@ -29,7 +30,9 @@ export function notificationsFor(event, b) {
         `${b.service_name} on ${when} is confirmed.`)];
     case 'on_the_way':
       return [toCustomer('booking_on_the_way', `${b.business_name} is on the way`,
-        `Your ${b.service_name} pro is heading to you now.`)];
+        b.arrives_at
+          ? `Your ${b.service_name} pro should arrive around ${formatTime(b.arrives_at, b.time_zone)}.`
+          : `Your ${b.service_name} pro is heading to you now.`)];
     case 'in_progress':
       return [toCustomer('booking_started', 'Work has started',
         `${b.business_name} started your ${b.service_name}.`)];
@@ -58,7 +61,7 @@ export function notificationsFor(event, b) {
 
 async function bookingStatusChanged(payload) {
   const { rows } = await query(
-    `SELECT b.id, b.customer_id, b.provider_id, lower(b.scheduled_period) AS starts_at,
+    `SELECT b.id, b.customer_id, b.provider_id, lower(b.scheduled_period) AS starts_at, b.arrives_at,
             s.name AS service_name, p.business_name, p.time_zone, u.full_name AS customer_name
        FROM bookings b
        JOIN provider_services ps ON ps.id = b.provider_service_id

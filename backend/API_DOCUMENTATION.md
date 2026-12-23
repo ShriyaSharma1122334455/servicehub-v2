@@ -45,7 +45,7 @@ Base URL: `http://localhost:3000/api` in development, `https://dapg4srre2igy.clo
 | `POST /bookings/estimate`, `/bookings`, `/bookings/:id/photo` | customer | Price, book, add a photo |
 | `POST /reviews`, `POST /complaints` | customer | Review a finished visit, file a complaint |
 | `GET /dashboard/customer` | customer | Dashboard |
-| `PUT /bookings/:id/accept`, `/reject`, `/on-the-way`, `/start`, `/complete` | provider | Move a booking along |
+| `PUT /bookings/:id/accept`, `/reject`, `/on-the-way`, `/start`, `/complete` | provider | Move a booking along. `/on-the-way` takes an optional `{ "eta_minutes": 10, 20 or 30 }` |
 | `GET /dashboard/provider` | provider | Dashboard. The street address is there only after accepting |
 | `GET /providers/me/setup` | provider | Everything on "My business" |
 | `PUT /providers/me/services/:id`, `/hours`, `/area` | provider | Offers, weekly hours, home ZIP and distance |

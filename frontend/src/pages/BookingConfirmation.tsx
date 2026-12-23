@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FC } from "react";
+import { AddToCalendar } from "../components/AddToCalendar";
 import { BookAgainButton } from "../components/BookAgainButton";
 import { BookingTimeline, type TimelineEntry } from "../components/BookingTimeline";
 import { CancelBookingButton } from "../components/CancelBookingButton";
@@ -19,6 +20,8 @@ interface Booking {
   id: string;
   status: string;
   scheduled_at: string;
+  ends_at: string;
+  arrives_at: string | null;
   total_price: number;
   notes: string | null;
   address: { line1: string | null; line2: string | null; city: string; state: string; postal_code: string };
@@ -88,11 +91,12 @@ export const BookingConfirmation: FC<BookingConfirmationProps> = ({ bookingId, o
   const pro = firstName(provider.full_name);
   const picture = servicePhoto(service.slug, service.category_slug);
   const when = whenText(booking.scheduled_at);
+  const where = `${[address.line1, address.line2, address.city].filter(Boolean).join(", ")}, ${address.state} ${address.postal_code}`;
   const ended = status === "declined" || status === "cancelled";
   const canCancel = status === "pending" || status === "confirmed";
   const note: Record<string, string> = {
     pending: `We’ve sent your request. This page updates by itself when ${pro} answers.`,
-    confirmed: "This page updates by itself when they set out.",
+    confirmed: "We’ll remind you here before they come.",
     on_the_way: "They’re heading to you now.",
     in_progress: "You’ll see it here when the job is finished.",
     completed: "Pay your pro directly.",
@@ -105,7 +109,7 @@ export const BookingConfirmation: FC<BookingConfirmationProps> = ({ bookingId, o
       {problem && <p role="alert" className={styles.error} style={{ margin: "0 0 20px" }}>We couldn’t refresh this visit. It may be out of date.</p>}
       <section className={styles.visit} aria-label="Your visit">
         <div className={styles.visitText}>
-          <h1 aria-live="polite">{visitHeadline(status, provider.full_name, booking.scheduled_at)}</h1>
+          <h1 aria-live="polite">{visitHeadline(status, provider.full_name, booking.scheduled_at, booking.arrives_at)}</h1>
           <p className={styles.sub}>
             {service.name}{status === "confirmed" || status === "completed" ? "" : `, ${when}`}<br />{note[status]}
           </p>
@@ -117,7 +121,20 @@ export const BookingConfirmation: FC<BookingConfirmationProps> = ({ bookingId, o
             {(status === "completed" || status === "cancelled") && (
               <BookAgainButton bookingId={booking.id} className={`${styles.btn} ${styles.butter}`} onBooked={(id) => onNavigate(`/booking-confirmation/${id}`)} />
             )}
-            <button type="button" className={`${styles.btn} ${ended || status === "completed" ? styles.ghost : styles.butter}`} onClick={() => onNavigate("/dashboard")}>
+            {status === "confirmed" && (
+              <AddToCalendar
+                event={{
+                  id: booking.id,
+                  title: `${service.name} with ${provider.business_name}`,
+                  startsAt: booking.scheduled_at,
+                  endsAt: booking.ends_at,
+                  place: where,
+                  details: `Follow the visit: ${window.location.href}`,
+                }}
+                className={`${styles.btn} ${styles.butter}`}
+              />
+            )}
+            <button type="button" className={`${styles.btn} ${ended || status === "confirmed" || status === "completed" ? styles.ghost : styles.butter}`} onClick={() => onNavigate("/dashboard")}>
               See all my visits
             </button>
             {canCancel && (
@@ -155,7 +172,7 @@ export const BookingConfirmation: FC<BookingConfirmationProps> = ({ bookingId, o
               <dt>When</dt>
               <dd>{new Date(booking.scheduled_at).toLocaleString("en-US", { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" })}</dd>
             </div>
-            <div><dt>Where</dt><dd>{[address.line1, address.line2, address.city].filter(Boolean).join(", ")}, {address.state} {address.postal_code}</dd></div>
+            <div><dt>Where</dt><dd>{where}</dd></div>
             {booking.job_details?.map((d) => <div key={d.key}><dt>{d.label}</dt><dd>{d.display}</dd></div>)}
             {booking.notes && <div><dt>Your notes</dt><dd style={{ whiteSpace: "pre-line" }}>{booking.notes}</dd></div>}
           </dl>

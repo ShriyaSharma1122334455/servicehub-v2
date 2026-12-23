@@ -101,6 +101,7 @@ What works on the rebuilt stack today, and what is being moved over.
 | Redesigned provider dashboard (next job, requests, hidden earnings, calendar)                                   | ✅ Done                                              |
 | Redesigned login, sign up, list of pros, booking form and live visit page                                        | ✅ Done                                              |
 | ZIP matching: pros who travel to the customer's ZIP, with distance; labelled demo profiles                       | ✅ Done                                              |
+| Reminders the day and the hour before, the pro's arrival time, "Add to calendar"                                 | ✅ Done                                              |
 | Hardening: deadlock retries, idempotency keys, security headers (CSP), CORS, request ids, error pages            | ✅ Done                                              |
 | Provider week calendar                                                                                           | ✂️ Cut (time)                                        |
 | Identity verification, support form, password reset                                                              | ✂️ Removed (out of scope for v2)                     |

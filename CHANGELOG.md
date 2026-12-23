@@ -3,6 +3,19 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#58] Reminders, arrival time and "Add to calendar" — 2026-12-23
+- **Reminders in the bell** the day before and an hour before an accepted visit, for the customer and the pro.
+  One of each, even with several workers. Cancelled visits send nothing. No emails or texts.
+- **"I'm on my way" asks how long:** 10, 20 or 30 minutes, or not sure. The customer then sees
+  "Pat arrives around 2:20 pm".
+- **"Add to calendar"** on an accepted visit, for both sides: Google Calendar, or a file for Apple and Outlook
+  with its own alert an hour before.
+- **The bell's list** was cut off on phones; fixed.
+- **The landing page and FAQ** now mention reminders. The assistant knows about them too, and no longer says
+  pros are checked by ServiceHub.
+- **API:** `PUT /api/bookings/:id/on-the-way` takes an optional `eta_minutes`; bookings have `arrives_at`.
+- **Database:** migration 0015.
+
 ## [#57] Cleanup before going public — 2026-12-22
 - **Removed the last Supabase code:** the old client, the switched-off create/edit/delete-service code, the
   email service, two unused components and the `@supabase/supabase-js` and `nodemailer` packages.

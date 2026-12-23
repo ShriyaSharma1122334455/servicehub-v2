@@ -55,7 +55,7 @@ problem → measurement before → change → measurement after.
 - [x] **Services redesigned**, with a photo and rating per service. *Done: #53*
 - [x] **Remaining screens redesigned** to match: login, sign up, booking and tracking. *Done: #55*
 - [x] **ZIP matching**: pros whose travel distance covers the customer's ZIP, plus demo pros. *Done: #56*
-- [ ] **Reminders** the day and the hour before, and "Add to calendar"
+- [x] **Reminders** the day and the hour before, the pro's arrival time, and "Add to calendar". *Done: #58*
 
 ### Ship
 - [x] **Deployment**: database, Redis, backend, worker, frontend, VDA. *Live Dec 18 on AWS
@@ -88,10 +88,11 @@ problem → measurement before → change → measurement after.
 | Dec 22 | **Deploy 1 to AWS** (SQS, Gemini key, `./deploy.sh`, security headers) · guest photo check | Shriya runs the deploy |
 | Dec 23 | Main screens redesigned | |
 | Dec 24 | ZIP matching + demo pros | Done Dec 22 (#56), 2 days early |
-| Dec 25 | Day off / catch-up | |
-| Dec 26 | Reminders + add to calendar · **Deploy 2** · **Feature freeze** | No new features after this |
-| Dec 27 | Load test on AWS + `docs/system-design.md` · fixes | Moved here so it measures the final code |
-| Dec 28 | Video script and recording | |
+| Dec 25 | Day off | |
+| Dec 23 | Reminders + add to calendar · **Feature freeze** | Done (#58), 3 days early. No new features after this |
+| Dec 24 | Load test on AWS + `docs/system-design.md` · fixes | Measures the final code |
+| Dec 26 | Final cleanup · click through the live site | |
+| Dec 27–28 | Video script and recording | |
 | Dec 29 | DEV.to post · repo public | Revoke the old Resend key first |
 | Dec 30 | LinkedIn/X posts · **Submit** | |
 | Dec 31 | Spare day | |
