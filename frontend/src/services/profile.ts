@@ -4,7 +4,6 @@ import type { ApiResponse } from '../lib/api';
 export type BackendUser = {
   verificationStatus: 'unverified' | 'pending' | 'verified' | 'failed';
   id: string;
-  supabase_id: string;
   full_name: string;
   email?: string;
   phone?: string;
@@ -28,7 +27,6 @@ export type BackendProvider = {
   verificationStatus: 'unverified' | 'pending' | 'verified' | 'failed';
   id: string;
   user_id?: string;
-  supabase_id?: string;
   full_name?: string;
   business_name?: string;
   email?: string;
@@ -60,21 +58,10 @@ export const profileService = {
     return fetchApi<GetMeResponse>('/users/me');
   },
 
-  async listUsers(): Promise<ApiResponse<BackendUser[]>> {
-    const res = await fetchApi<{ users: BackendUser[] }>('/users');
-    if (!res.success) return { success: false, error: res.error };
-    return { success: true, data: res.data?.users ?? [] };
-  },
-
   async getProvider(id: string): Promise<ApiResponse<BackendProvider>> {
     return fetchApi<BackendProvider>(`/providers/${id}`);
   },
 
-  async listProviders(): Promise<ApiResponse<BackendProvider[]>> {
-    const res = await fetchApi<{ providers: BackendProvider[] }>('/providers');
-    if (!res.success) return { success: false, error: res.error };
-    return { success: true, data: res.data?.providers ?? [] };
-  },
   // Editing your profile (PUT /users/me) lives in pages/EditProfile.tsx: it
   // needs the per-field errors, which fetchApi doesn't pass on.
 };

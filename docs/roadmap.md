@@ -62,7 +62,7 @@ problem → measurement before → change → measurement after.
   (#16, #17); VDA added in #19.*
 - [ ] **Load test re-run** with Redis before/after numbers
 - [ ] **`docs/system-design.md`**: architecture, plus "how it scales"
-- [ ] **Polish + demo seed data**
+- [x] **Polish + demo data**: labelled demo profiles, private sample passwords, honest FAQ. *Done: #56, #57*
 
 ### Grant deliverables
 - [ ] Demo video (2–3 min)

@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { query, withTransaction } from '../config/database.js';
-import { PROFILE_NOT_FOUND_MESSAGE } from '../utils/internalUser.js';
 
 // getMe — GET /api/users/me (PostgreSQL)
 // The logged-in user's profile. Providers also get their business details and
@@ -28,7 +27,7 @@ export const getMe = async (req, res) => {
     );
     const user = rows[0];
     if (!user) {
-      return res.status(404).json({ success: false, error: PROFILE_NOT_FOUND_MESSAGE });
+      return res.status(404).json({ success: false, error: 'Profile not found' });
     }
 
     const common = {

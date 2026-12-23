@@ -3,6 +3,16 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#57] Cleanup before going public — 2026-12-22
+- **Removed the last Supabase code:** the old client, the switched-off create/edit/delete-service code, the
+  email service, two unused components and the `@supabase/supabase-js` and `nodemailer` packages.
+- **Switched-off endpoints are gone.** They answered 501 "not available"; now they're a plain 404.
+- **The FAQ tells the truth.** It promised background checks, Stripe payments, refunds, a 15% commission and
+  nationwide cover. None of that exists in v2.
+- **`npm run demo:secure`:** new private passwords for the sample accounts on a public site, ends their open
+  logins, and marks the sample pros "(demo)".
+- **API documentation rewritten** for the current API, and the deploy guide no longer loads the dev seed.
+
 ## [#56] Pros near your ZIP code — 2026-12-22
 - **"Where do you need help?"** The photo result and every service page ask for a ZIP, then show only
   the pros who travel there, with their own price and distance. The ZIP is remembered in the browser.

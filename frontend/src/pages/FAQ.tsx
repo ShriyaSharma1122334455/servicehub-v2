@@ -20,27 +20,32 @@ const faqData: FAQSection[] = [
       {
         question: "How do I book a service?",
         answer:
-          "Browse available service categories on the home page, select the type of service you need, and choose a verified provider near you. Pick a time slot that works for you and confirm your booking — it's that simple!",
+          "Pick a service, or add a photo of the problem and we'll suggest one. Type your ZIP code to see the pros who come to you, with their own prices. Then choose a free time and send your request. The pro accepts or declines it.",
       },
       {
-        question: "What payment methods are accepted?",
+        question: "How does the photo check work?",
         answer:
-          "We accept all major credit and debit cards through our secure Stripe payment gateway. Your card details are never stored on our servers — all transactions are encrypted and processed by Stripe.",
+          "An AI service (Google Gemini) looks at your photo and tells you what it sees, what to do now and what the repair should cost. It's an estimate: your pro confirms the price before starting. Leave out faces and personal papers.",
+      },
+      {
+        question: "How do I pay?",
+        answer:
+          "You pay your pro directly when the job is done. ServiceHub doesn't take payments or card details.",
       },
       {
         question: "Can I cancel my booking?",
         answer:
-          "Yes, you can cancel a booking before the provider has started the service. Go to 'My Bookings' in your dashboard, select the booking, and click 'Cancel'. Please note that cancellation policies may vary depending on how close to the appointment time you cancel.",
+          "Yes, until your pro sets out. Open the visit from your dashboard and choose \"Cancel visit\". It's free.",
       },
       {
-        question: "How do I leave a review after a service?",
+        question: "How do I leave a review?",
         answer:
-          "Once your booking is marked as 'Completed', you will see a 'Leave a Review' option in your bookings dashboard. You can rate your experience from 1 to 5 stars and leave a written comment to help other customers.",
+          "When a visit is done, your dashboard asks you to rate it from 1 to 5 stars. You can add a few words. Only customers with a finished visit can review a pro.",
       },
       {
-        question: "What if the provider does not show up?",
+        question: "What if the pro doesn't show up?",
         answer:
-          "If a provider fails to show up for your appointment, please submit a complaint through the 'Support' button in your dashboard. Our support team will investigate the issue and process a full refund if applicable.",
+          "Tell the ServiceHub assistant (the chat bubble at the bottom right when you're logged in). It files a complaint with a number, and you get a notification when our team has an answer.",
       },
     ],
   },
@@ -49,29 +54,29 @@ const faqData: FAQSection[] = [
     emoji: "🔧",
     items: [
       {
-        question: "How do I register as a service provider?",
+        question: "How do I start getting bookings?",
         answer:
-          "Click 'Get Started' on the home page and choose 'Register as Provider'. You will need to complete your profile with your business details, the services you offer, and your pricing. You will then be guided through the verification process.",
+          "Sign up as a pro, then finish three steps in \"My business\": turn on a service and set its price, set the hours you work, and say where you work and how far you travel. Customers in that area can then find you.",
       },
       {
-        question: "What does the verification process involve?",
+        question: "Does ServiceHub check pros?",
         answer:
-          "Providers are reviewed and marked Verified by the ServiceHub team. This includes background checks, license verification (if applicable), and confirmation of your service offerings. You will receive an email notification once your account is verified.",
+          "Not at the moment. We don't do background or license checks. Customers choose by your profile, your price and reviews from finished visits.",
       },
       {
         question: "How do I manage my bookings?",
         answer:
-          "Log in and go to your Provider Dashboard. Under the 'Bookings' tab you can view all upcoming, in-progress, and completed bookings. You can accept or reject new booking requests from there.",
+          "New requests are on your dashboard, with the customer's words and photo. You see the area and distance first, and the street address after you accept. On the day, tap \"I'm on my way\", \"Start job\" and \"Mark as done\" so the customer can follow along.",
       },
       {
         question: "When and how do I get paid?",
         answer:
-          "Payments are processed through Stripe. Once a booking is marked as completed, the payout (minus the 15% platform commission) is initiated to your registered bank account. Payouts typically arrive within 2–3 business days.",
+          "Your customer pays you directly. ServiceHub takes no commission. \"Earned so far\" on your dashboard adds up the prices of your finished jobs.",
       },
       {
-        question: "What happens if a customer files a complaint against me?",
+        question: "Can I take time off?",
         answer:
-          "Our support team will reach out to both parties to understand the situation. You will have the opportunity to provide your side of the story. Decisions are made fairly and are based on the evidence provided by both sides.",
+          "Yes. Add it under \"Time off\" in \"My business\" and customers can't book you then. If you already have bookings in that period, decline or cancel them first.",
       },
     ],
   },
@@ -82,27 +87,22 @@ const faqData: FAQSection[] = [
       {
         question: "What is ServiceHub?",
         answer:
-          "ServiceHub is an AI-powered home services marketplace connecting verified homeowners with verified, background-checked service professionals across the United States. We cover Plumbing, Electrical, Cleaning, and Pest Control services.",
+          "A place to find help at home: plumbing, electrical work, cleaning and pest control. A photo tells you what a repair should cost before you book.",
       },
       {
-        question: "Which cities is ServiceHub available in?",
+        question: "Where does ServiceHub work?",
         answer:
-          "ServiceHub is currently available nationwide across the United States. Coverage may vary by specific zip code. You can check availability by entering your address when searching for providers.",
+          "Type your ZIP code on any service page to see who comes to you. Most profiles are around Newark and Jersey City, New Jersey. Those marked \"(demo)\" are samples: you can try booking them, but nobody will come.",
       },
       {
-        question: "Is my personal information safe?",
+        question: "What happens to my information?",
         answer:
-          "Absolutely. We take data privacy seriously. All personal data is encrypted and stored securely. We never sell your information to third parties. Authentication is handled by Supabase, a secure and industry-standard auth provider.",
+          "We only ask for what a booking needs. Your password is stored in a form that can't be read back, a pro sees your street address only after accepting your request, and we never sell your information.",
       },
       {
         question: "How do I contact support?",
         answer:
-          "You can report it through the ServiceHub assistant (chat bubble) in the bottom-right corner of the dashboard) or email us at",
-      },
-      {
-        question: "What is the platform commission?",
-        answer:
-          "ServiceHub charges a 15% commission on each completed booking. This fee covers platform maintenance, payment processing, customer support, and the cost of provider verification.",
+          "Log in and open the ServiceHub assistant, the chat bubble at the bottom right. It can answer questions and file a complaint for our team.",
       },
     ],
   },
@@ -145,7 +145,7 @@ export const FAQ: React.FC<FAQProps> = ({ userRole }) => {
           </h1>
           <p className="text-xl text-slate-500 font-medium leading-relaxed">
             Everything you need to know about ServiceHub. Can't find your
-            answer? Contact our support team.
+            answer? Ask our assistant.
           </p>
         </div>
       </section>
@@ -215,9 +215,8 @@ export const FAQ: React.FC<FAQProps> = ({ userRole }) => {
               Still have questions?
             </h3>
             <p className="text-slate-500 font-medium mb-6">
-              Log in to your account and use the <strong>Support</strong> button
-              in your dashboard to submit a ticket. Our team will respond within
-              24 hours.
+              Log in and open the assistant, the chat bubble at the bottom right.
+              It can file a complaint for our team, too.
             </p>
           </div>
         </div>

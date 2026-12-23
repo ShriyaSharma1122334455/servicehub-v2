@@ -3,8 +3,6 @@
 PostgreSQL 18+ schema for ServiceHub. The design and the reasoning behind each table
 are in [`../docs/schema-design.md`](../docs/schema-design.md).
 
-> **Status:** the SQL has not been run yet. Testing (and running it in Docker) is the next step.
-
 ## Layout
 
 | Path | What it is |
@@ -55,7 +53,8 @@ psql -v ON_ERROR_STOP=1 -d servicehub_dev -f tests/0001_core_schema.test.sql
 
 ## Dev accounts (from `seeds/dev_seed.sql`)
 
-Local development only. Every account uses the password **`ServiceHub-dev-2026`**.
+Local development only. On a public site, run `npm run demo:secure` first: it gives these accounts new
+random passwords and marks the pros "(demo)". Every account uses the password **`ServiceHub-dev-2026`**.
 
 | Email | Role |
 |---|---|

@@ -1743,3 +1743,37 @@ Distances are straight lines, so a river or bridge isn't counted. The coverage s
 - In the browser: no ZIP, short, unknown and far-away ZIPs, photo result to list, search, an address too far
   away, a booking with its distance on the pro's side, the new tab. No sideways scroll from 320 to 1280 px on the four pages checked.
 - The photo result was checked with a stand-in answer, not a real AI call.
+
+## 2026-12-22 — Cleanup before going public (PR #57, branch `chore/cleanup-before-public`)
+
+### The problem
+Once the repo is public, everything in it can be read by anyone. So the question was not only "what is unused?"
+but "what here is wrong or risky when a stranger reads it?"
+
+### What turned up
+- **A known admin password on the live site.** The deploy guide loaded the development seed, and its shared
+  password is in the repo. After going public, anyone could have logged in as admin.
+- **A FAQ from the first version** promising background checks, Stripe, refunds and a commission.
+- **API documentation** for the Supabase version.
+- **Dead code** that still pulled in two packages.
+
+### What changed
+- **`secureSampleData.js`** makes random passwords, prints them once and saves only the hash. It also ends open
+  sessions, because a new password alone doesn't log out someone who is already in.
+- **Old routes were deleted, not fixed.** Providers make offers on a shared catalog, so nobody needs to create a
+  service. Less code is less to attack and less to explain.
+
+### Concepts
+- **A secret in git is public,** even if it's deleted later, because the history keeps it. The fix is to change
+  the secret, not to hide the file.
+- **`.gitignore` or `.git/info/exclude`?** Both make git skip files. `.gitignore` is shared with everybody;
+  `.git/info/exclude` is only for your own computer. The design mockups are in the second one.
+- **501 or 404?** 501 says "planned, not built". For something that isn't planned, 404 is honest.
+- **A test can pass for the wrong reason.** One checked that `/api/users/profile` needs a login. That page never
+  existed; an unrelated route happened to answer. Removing the route showed it.
+- **Text in the app is a promise.** It needs the same review as code.
+
+### Testing
+- Backend tests, lint and build.
+- The password script on a throwaway database: the old password opens none of the 10 sample accounts, the admin
+  and the others get different ones, and running it again doesn't add "(demo)" twice.

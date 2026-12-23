@@ -33,7 +33,7 @@ import { NotFoundPage } from "./components/ErrorPage";
 import { MyBusiness } from "./pages/MyBusiness";
 import { AdminComplaints } from "./pages/AdminComplaints";
 
-// Left behind by the old Supabase login (it stored the access token here).
+// Left behind by the first version's login (it stored the access token here).
 // Removed on startup; the new session never touches localStorage.
 const LEGACY_STORAGE_KEYS = ["servicehub-auth", "servicehub-migration-version"];
 
