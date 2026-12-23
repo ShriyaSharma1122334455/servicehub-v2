@@ -50,8 +50,8 @@ problem → measurement before → change → measurement after.
 - [x] **New look + landing page**: shared colours, fonts, logo and top bar on every page. *Done: #47*
 - [x] **One free photo check for guests**, with tight limits per visitor and for the whole site. *Done: #48*
 - [x] **Photo result and customer dashboard redesigned**, with cancel and rating. *Done: #52*
-- [ ] **Provider dashboard redesigned**: next job with its action button, requests to accept, earnings
-      on top (hidden until tapped)
+- [x] **Provider dashboard redesigned**: next job with its action button, requests to accept, earnings
+      on top (hidden until tapped). *Done: #54*
 - [x] **Services redesigned**, with a photo and rating per service. *Done: #53*
 - [ ] **Remaining screens redesigned** to match: sign up, booking and tracking
 - [ ] **ZIP matching**: pros whose travel distance covers the customer's ZIP, plus demo pros

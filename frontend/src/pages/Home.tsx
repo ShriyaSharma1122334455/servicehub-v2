@@ -19,19 +19,35 @@ import styles from "./Home.module.css";
 
 const SERVICES = [
   {
-    name: ServiceCategory.CLEANING, slug: "cleaning", icon: "✨", photo: cleanersPhoto, focus: "68% 50%",
+    name: ServiceCategory.CLEANING,
+    slug: "cleaning",
+    icon: "✨",
+    photo: cleanersPhoto,
+    focus: "68% 50%",
     text: "Regular, deep, or the whole place before you move",
   },
   {
-    name: ServiceCategory.ELECTRICAL, slug: "electrical", icon: "⚡", photo: electricianPhoto, focus: "0 40%",
+    name: ServiceCategory.ELECTRICAL,
+    slug: "electrical",
+    icon: "⚡",
+    photo: electricianPhoto,
+    focus: "0 40%",
     text: "Outlets, wiring, panels and light fixtures",
   },
   {
-    name: ServiceCategory.PLUMBING, slug: "plumbing", icon: "🔧", photo: sinkPhoto, focus: "50% 50%",
+    name: ServiceCategory.PLUMBING,
+    slug: "plumbing",
+    icon: "🔧",
+    photo: sinkPhoto,
+    focus: "50% 50%",
     text: "Leaks, drains, water heaters",
   },
   {
-    name: ServiceCategory.PEST_CONTROL, slug: "pest-control", icon: "🐛", photo: waspsPhoto, focus: "50% 50%",
+    name: ServiceCategory.PEST_CONTROL,
+    slug: "pest-control",
+    icon: "🐛",
+    photo: waspsPhoto,
+    focus: "50% 50%",
     text: "Insects, rodents, prevention",
   },
 ];
@@ -51,7 +67,9 @@ interface HomeProps {
 
 export const Home: React.FC<HomeProps> = ({ onNavigate, user, section }) => {
   const [categories, setCategories] = useState<BackendCategory[]>([]);
-  const [activeCategory, setActiveCategory] = useState<BackendCategory | null>(null);
+  const [activeCategory, setActiveCategory] = useState<BackendCategory | null>(
+    null,
+  );
   const [query, setQuery] = useState("");
   const [jobIndex, setJobIndex] = useState(0);
   const demo = useRef<HTMLElement>(null);
@@ -95,7 +113,7 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, user, section }) => {
         <div className={styles.frame}>
           <HeroVideo />
           <div className={styles.heroCopy}>
-            <h1>Know the price before they knock.</h1>
+            <h1>Get a clear idea of Home repair costs before booking.</h1>
             <p>
               Take a photo of what’s broken. See what it should cost, book
               someone nearby, and get a heads-up before they arrive.
@@ -109,8 +127,17 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, user, section }) => {
             <p>Nothing broken? Try one of these</p>
             <div className={styles.thumbs}>
               {SAMPLE_JOBS.map((job, i) => (
-                <button key={job.name} type="button" className={styles.thumb} onClick={() => showSample(i)}>
-                  <img src={job.photo} alt="" style={{ objectPosition: job.focus }} />
+                <button
+                  key={job.name}
+                  type="button"
+                  className={styles.thumb}
+                  onClick={() => showSample(i)}
+                >
+                  <img
+                    src={job.photo}
+                    alt=""
+                    style={{ objectPosition: job.focus }}
+                  />
                   <span>{job.name}</span>
                 </button>
               ))}
@@ -123,9 +150,16 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, user, section }) => {
         <div className={styles.wrap}>
           <div className={styles.tryHead}>
             <h2>From “what is that?” to fixed</h2>
-            <p>This is the whole thing, start to finish. Click through it. The people and prices are examples.</p>
+            <p>
+              This is the whole thing, start to finish. Click through it. The
+              people and prices are examples.
+            </p>
           </div>
-          <BookingDemo key={jobIndex} jobIndex={jobIndex} onTryOwnPhoto={() => onNavigate("/visual-damage")} />
+          <BookingDemo
+            key={jobIndex}
+            jobIndex={jobIndex}
+            onTryOwnPhoto={() => onNavigate("/visual-damage")}
+          />
         </div>
       </section>
 
@@ -138,7 +172,11 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, user, section }) => {
             onSubmit={(e) => {
               e.preventDefault();
               const q = query.trim();
-              onNavigate(q ? `/browse-services?q=${encodeURIComponent(q)}` : "/browse-services");
+              onNavigate(
+                q
+                  ? `/browse-services?q=${encodeURIComponent(q)}`
+                  : "/browse-services",
+              );
             }}
           >
             <input
@@ -148,12 +186,24 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, user, section }) => {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
-            <button type="submit" className={`${styles.btn} ${styles.plum}`}>Search</button>
+            <button type="submit" className={`${styles.btn} ${styles.plum}`}>
+              Search
+            </button>
           </form>
           <div className={styles.svcGrid}>
             {SERVICES.map((s) => (
-              <button key={s.slug} type="button" className={styles.svc} onClick={() => openService(s.slug)}>
-                <img src={s.photo} alt="" loading="lazy" style={{ objectPosition: s.focus }} />
+              <button
+                key={s.slug}
+                type="button"
+                className={styles.svc}
+                onClick={() => openService(s.slug)}
+              >
+                <img
+                  src={s.photo}
+                  alt=""
+                  loading="lazy"
+                  style={{ objectPosition: s.focus }}
+                />
                 <span>
                   <strong>{s.name}</strong>
                   <small>{s.text}</small>
@@ -169,10 +219,17 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, user, section }) => {
         <div className={styles.wrap}>
           <div className={styles.headsTop}>
             <h2>Never miss the knock</h2>
-            <p>Book it and get on with your day. ServiceHub tells you when something happens.</p>
+            <p>
+              Book it and get on with your day. ServiceHub tells you when
+              something happens.
+            </p>
           </div>
           <div className={styles.line}>
-            <svg viewBox="0 0 1440 70" preserveAspectRatio="none" aria-hidden="true">
+            <svg
+              viewBox="0 0 1440 70"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
               <path vectorEffect="non-scaling-stroke" d="M0 8Q720 72 1440 8" />
             </svg>
             <article className={styles.note}>
@@ -181,7 +238,10 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, user, section }) => {
             </article>
             <article className={styles.note}>
               <h3>On the way</h3>
-              <p>Pat is heading to you now. Time to clear the space under the sink.</p>
+              <p>
+                Pat is heading to you now. Time to clear the space under the
+                sink.
+              </p>
             </article>
             <article className={styles.note}>
               <h3>All fixed</h3>
@@ -202,12 +262,20 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, user, section }) => {
             </p>
           </div>
           <div className={styles.pic}>
-            <img src={sofaPhoto} alt="A woman on her sofa typing a message on her phone" loading="lazy" style={{ objectPosition: "52% 50%" }} />
+            <img
+              src={sofaPhoto}
+              alt="A woman on her sofa typing a message on her phone"
+              loading="lazy"
+              style={{ objectPosition: "52% 50%" }}
+            />
             <ul className={styles.chat}>
-              <li className={styles.me}>The tap’s dripping again after yesterday</li>
+              <li className={styles.me}>
+                The tap’s dripping again after yesterday
+              </li>
               <li>
-                That’s your leak repair with Pat. I’ve filed it as <b>CMP-000214</b>, and
-                support will let you know what happens next.
+                That’s your leak repair with Pat. I’ve filed it as{" "}
+                <b>CMP-000214</b>, and support will let you know what happens
+                next.
               </li>
             </ul>
           </div>
@@ -232,7 +300,12 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, user, section }) => {
               </button>
             </div>
             <div className={styles.im}>
-              <img src={workbenchPhoto} alt="A smiling tradesperson at a workbench" loading="lazy" style={{ objectPosition: "58% 50%" }} />
+              <img
+                src={workbenchPhoto}
+                alt="A smiling tradesperson at a workbench"
+                loading="lazy"
+                style={{ objectPosition: "58% 50%" }}
+              />
             </div>
           </div>
         </section>
@@ -244,7 +317,9 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, user, section }) => {
         <ServiceCatalogModal
           categoryId={activeCategory.id}
           categoryName={activeCategory.name}
-          categoryIcon={SERVICES.find((s) => s.slug === activeCategory.slug)?.icon ?? "🔧"}
+          categoryIcon={
+            SERVICES.find((s) => s.slug === activeCategory.slug)?.icon ?? "🔧"
+          }
           onClose={() => setActiveCategory(null)}
           user={user}
           onNavigate={onNavigate}

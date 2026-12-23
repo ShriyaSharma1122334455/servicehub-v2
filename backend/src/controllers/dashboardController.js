@@ -30,17 +30,28 @@ function normalizeStatuses(input) {
 
 // One booking row as the dashboard shows it. Date and time are in the
 // dashboard's time zone ($2), so "Mon 09:00" means 9 AM where the provider is.
+// The street address is there only once the provider has accepted.
 const ROW_SELECT = `
   SELECT b.id, b.status,
          lower(b.scheduled_period)                                         AS scheduled_at,
+         (extract(epoch FROM upper(b.scheduled_period) - lower(b.scheduled_period)) / 60)::int AS duration_minutes,
          to_char(lower(b.scheduled_period) AT TIME ZONE $2, 'YYYY-MM-DD')  AS scheduled_date,
          to_char(lower(b.scheduled_period) AT TIME ZONE $2, 'HH24:MI')     AS scheduled_time,
          coalesce(b.estimate_cents, b.price_cents) / 100.0::float8         AS total_price,
          s.name                                                            AS service_name,
+         s.slug                                                            AS service_slug,
+         c.slug                                                            AS category_slug,
+         b.address_city || ', ' || b.address_state || ' ' || b.address_postal_code AS area,
+         CASE WHEN b.confirmed_at IS NOT NULL
+              THEN concat_ws(', ', b.address_line1, b.address_line2, b.address_city,
+                             b.address_state || ' ' || b.address_postal_code) END AS address,
+         b.customer_notes                                                  AS notes,
+         b.damage_assessment_id IS NOT NULL                                AS has_photo,
          cu.full_name                                                      AS customer_name
     FROM bookings b
     JOIN provider_services ps ON ps.id = b.provider_service_id
     JOIN services s           ON s.id = ps.service_id
+    JOIN categories c         ON c.id = s.category_id
     JOIN users cu             ON cu.id = b.customer_id
    WHERE b.provider_id = $1`;
 
@@ -60,7 +71,7 @@ export const getProviderDashboard = async (req, res) => {
     const calendarStatuses = normalizeStatuses(req.query.statuses);
 
     const { rows: providerRows } = await query(
-      `SELECT user_id AS id, business_name, time_zone,
+      `SELECT user_id AS id, business_name, time_zone, rating_count,
               CASE WHEN rating_count > 0 THEN round(rating_sum::numeric / rating_count, 2)::float8 END AS rating_avg
          FROM providers WHERE user_id = $1`,
       [req.user.id],
@@ -83,9 +94,13 @@ export const getProviderDashboard = async (req, res) => {
                 count(*) FILTER (WHERE status IN ${ACTIVE})                      AS confirmed,
                 count(*) FILTER (WHERE status = 'completed')                     AS completed,
                 count(*) FILTER (WHERE status IN ('cancelled', 'declined'))      AS cancelled,
-                coalesce(sum(coalesce(estimate_cents, price_cents)) FILTER (WHERE status = 'completed'), 0) AS earnings_cents
+                coalesce(sum(coalesce(estimate_cents, price_cents)) FILTER (WHERE status = 'completed'), 0) AS earnings_cents,
+                -- finished since Monday 00:00 in the dashboard's time zone
+                coalesce(sum(coalesce(estimate_cents, price_cents)) FILTER (
+                  WHERE status = 'completed'
+                    AND completed_at >= date_trunc('week', now() AT TIME ZONE $2) AT TIME ZONE $2), 0) AS week_cents
            FROM bookings WHERE provider_id = $1`,
-        [req.user.id],
+        [req.user.id, timezone],
       ),
       query(`${ROW_SELECT} AND b.status = 'pending'
              ORDER BY lower(b.scheduled_period) LIMIT ${BREAKDOWN_LIMIT}`, [req.user.id, timezone]),
@@ -118,6 +133,7 @@ export const getProviderDashboard = async (req, res) => {
           id:            provider.id,
           business_name: provider.business_name,
           rating_avg:    provider.rating_avg,
+          rating_count:  provider.rating_count,
         },
         stats: {
           total_bookings: s.total_bookings,
@@ -126,6 +142,7 @@ export const getProviderDashboard = async (req, res) => {
           completed:      s.completed,
           cancelled:      s.cancelled,
           total_earnings: s.earnings_cents / 100,
+          week_earnings:  s.week_cents / 100,
         },
         breakdown: {
           pending:   pendingResult.rows,

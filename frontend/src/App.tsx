@@ -452,11 +452,7 @@ const App = () => {
           );
         }
         return (
-          <ProviderDashboard
-            user={user}
-            token={getToken()}
-            onNavigate={navigate}
-          />
+          <ProviderDashboard user={user} onNavigate={navigate} />
         );
 
       case "/my-business":

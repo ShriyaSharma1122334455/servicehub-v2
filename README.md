@@ -98,6 +98,7 @@ What works on the rebuilt stack today, and what is being moved over.
 | Free photo check without an account (one a day per browser, with per-address and whole-site limits)              | ✅ Done                                              |
 | Redesigned photo result and customer dashboard (next visit first, cancel, rate, book again)                      | ✅ Done                                              |
 | Services page with a photo, price and rating for each service                                                   | ✅ Done                                              |
+| Redesigned provider dashboard (next job, requests, hidden earnings, calendar)                                   | ✅ Done                                              |
 | Hardening: deadlock retries, idempotency keys, security headers (CSP), CORS, request ids, error pages            | ✅ Done                                              |
 | Provider week calendar                                                                                           | ✂️ Cut (time)                                        |
 | Identity verification, support form, password reset                                                              | ✂️ Removed (out of scope for v2)                     |

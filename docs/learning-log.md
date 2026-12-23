@@ -1605,3 +1605,39 @@ needed, and nothing showed whether anyone was happy with it.
 **Testing.** 369 backend tests (1 new: the list's rating matches the review summary, and an unreviewed
 service gives null). In the browser: all 14 photos load, a search with a typo, no matches, the pop-up
 with Escape, and phone width without sideways scrolling.
+
+---
+
+## 2026-12-22 — Provider dashboard (PR #54, branch `feat/provider-dashboard`)
+
+**Problem.** A provider opened the dashboard to five number cards and a calendar. To do anything they
+had to go to another page. Also, the API sent every provider the customer's street address with the
+request, before they had accepted it.
+
+**What changed**
+
+| Where | What | Why |
+|---|---|---|
+| `bookingController.js` | `visibleTo()` removes the street until `confirmed_at` is set | One function for the list, the single booking and the answer to accept/decline |
+| `dashboardController.js` | area, address, photo flag and this week's earnings | The page needs one request, not one per job |
+| `pages/ProviderDashboard.tsx` | next job, requests, earnings, next 7 days | Ordered by what a provider does next |
+| `components/JobCalendar.tsx` | month view, loaded only when opened | Most visits don't need it |
+| `lib/useBookingPhoto.ts` | loading a private photo, moved out of one component | Now two places use it |
+
+**Concepts worth remembering:**
+- **Hiding something on the page doesn't make it private.** Anyone can read the API's answer in the
+  browser's developer tools. Private data has to be left out by the server.
+- **Fail closed.** The rule is "no `confirmed_at`, no street". A new status added later is hidden by
+  default, instead of leaking until someone remembers to add it to a list.
+- **"This week" needs a time zone.** `date_trunc('week', now() AT TIME ZONE tz) AT TIME ZONE tz` means
+  Monday 00:00 where the provider is. Without it, Sunday evening jobs in New Jersey would count
+  in the next week, because it is already Monday in UTC.
+- **One button that changes** beats three buttons where two are wrong. The status decides which step
+  comes next, and the database still refuses steps in the wrong order.
+- **Ignore answers that arrive late.** Switching months quickly sends several requests. Each effect
+  marks itself as old when the month changes, so a slow answer can't replace a newer one.
+
+**Testing.** 372 backend tests (3 new: address hidden then shown, dashboard shows only the area, and a
+job finished exactly at Monday 00:00 counts while one a second earlier doesn't). In the browser: a
+job from "on my way" to "done" with earnings going from $125 to $220, accepting a request, a
+customer's photo, the setup checklist, and the calendar on desktop and phone.

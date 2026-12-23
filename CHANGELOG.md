@@ -3,6 +3,21 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#54] Provider dashboard redesigned — 2026-12-22
+- **Privacy fix:** a provider now sees only the city and ZIP of a request. The API sends the street
+  address once they accept. Before, it was in every request, including ones they declined.
+- **Next job first,** with one button that changes: "I'm on my way", "Start job", "Mark as done". The
+  first one appears only on the day of the job, because the customer is told right away.
+- **"Open in Maps"** for the job's address, and the customer's own photo when they sent one.
+- **Earnings on top,** hidden as `****` until "Show" is tapped: total, this week, jobs done, rating.
+  They add up finished jobs; ServiceHub doesn't handle payments.
+- **New requests** can be accepted or declined right there, with the customer's words and photo.
+- **Next 7 days,** with free days and days off, and a full month calendar.
+- **"Finish setup" checklist** for new providers who can't be booked yet.
+- **`GET /api/dashboard/provider`** also returns `week_earnings`, `rating_count` and, per booking,
+  `area`, `address`, `notes`, `has_photo`, `duration_minutes` and the service's slugs.
+- **Landing page:** new headline.
+
 ## [#53] A photo for every service — 2026-12-22
 - **Services page redesigned:** each service shows its name, rating, "From" price and time on the
   left, and its own photo with a "See pros" button on the right. Services are grouped by type.
