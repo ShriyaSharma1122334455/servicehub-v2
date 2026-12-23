@@ -3,6 +3,21 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#56] Pros near your ZIP code — 2026-12-22
+- **"Where do you need help?"** The photo result and every service page ask for a ZIP, then show only
+  the pros who travel there, with their own price and distance. The ZIP is remembered in the browser.
+- **Nobody there yet?** "We're not in 90001 yet", with the closest ZIP that works. A ZIP that isn't on
+  the map (PO boxes, single buildings) asks for one close by.
+- **Search** has a "Near ZIP" filter.
+- **Pros set where they work:** new "Where you work" tab in My business (ZIP and miles), and a third step
+  in the setup checklist. **A pro without a ZIP isn't shown in ZIP results.**
+- **Requests show the distance** ("11 miles away"), measured between ZIP codes, never to the door.
+- **Bookings outside a pro's area are refused** with a clear message.
+- **36 demo profiles** around Newark and Jersey City: `npm run demo:add` / `demo:remove`. Marked "(demo)"
+  everywhere, no reviews, nobody can log in as them, and the booking form says nobody will come.
+- **Database:** 33,791 ZIP codes from the US Census Bureau (migrations 0013 and 0014).
+- **API:** `GET /api/providers/by-service/:id?zip=`, `GET /api/search?zip=`, `PUT /api/providers/me/area`.
+
 ## [#55] Login, sign up, booking and tracking redesigned — 2026-12-22
 - **Login:** just email and password. The "User / Provider / Admin" picker is gone; the server knows.
 - **Sign up asks only for what we save.** Before, it asked for a date of birth and a full home

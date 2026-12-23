@@ -14,6 +14,8 @@ are in [`../docs/schema-design.md`](../docs/schema-design.md).
 | `migrations/0003_scheduling_and_bookings.sql` | providers.time_zone, working hours, time off, bookings (no double booking), booking_events |
 | `migrations/0004_reviews_complaints_verifications.sql` | Rating counters, reviews, complaints, verification attempts |
 | `migrations/0005_auth_payments_ai_outbox.sql` | sessions, auth_tokens, Stripe columns, payments, stripe_events, damage assessments, outbox |
+| `migrations/0013_zip_matching.sql` | ZIP map, where each provider works, distance functions, coverage index |
+| `migrations/0014_zip_locations_data.sql` | 33,791 ZIP codes with their centre (US Census Bureau, public domain) |
 | `seeds/dev_seed.sql` | Sample marketplace data for local development (**never production**) |
 | `tests/0001_core_schema.test.sql` | Constraint tests for 0001–0002 (tests for 0003–0005 still to write) |
 
@@ -32,6 +34,7 @@ from the `backend` folder:
 |---|---|
 | `npm run db:migrate` | Applies any migrations not applied yet |
 | `npm run db:seed` | Loads `seeds/dev_seed.sql` (dev only) |
+| `npm run demo:add` / `demo:remove` | Adds or removes 36 labelled demo profiles around Newark. Also meant for the live site |
 | `npm run db:reset` | Wipes the database, re-runs every migration, then loads the seed (dev only) |
 
 The same commands work inside the backend container, e.g.

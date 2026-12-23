@@ -14,6 +14,7 @@ import {
   type PriceUnit,
 } from "../lib/catalog";
 import { servicePhoto } from "../lib/servicePhotos";
+import { isZip, milesAway, savedZip, saveZip } from "../lib/zip";
 import styles from "./Screens.module.css";
 
 interface BrowseServicesProps {
@@ -30,6 +31,8 @@ interface Offer {
   price_cents: number;
   duration_minutes: number;
   next_available: string | null;
+  /** Only when searching near a ZIP. */
+  distance_miles?: number;
   service: { id: number; name: string; slug: string; price_unit: PriceUnit };
   category: CatalogCategory;
   provider: {
@@ -39,6 +42,7 @@ interface Offer {
     avatar_url: string | null;
     rating_avg: number | null;
     rating_count: number;
+    is_demo: boolean;
   };
 }
 
@@ -67,6 +71,9 @@ export const BrowseServices: React.FC<BrowseServicesProps> = ({
   const [minRating, setMinRating] = useState("");
   const [availableToday, setAvailableToday] = useState(false);
   const [sort, setSort] = useState<Sort>("");
+  const [zip, setZip] = useState(() => savedZip() ?? "");
+  const nearZip = isZip(zip) ? zip : "";
+  const [zipProblem, setZipProblem] = useState<string | null>(null);
 
   const [bookingTarget, setBookingTarget] = useState<Offer | null>(null);
   const isCustomer = !!user && String(user.role).toLowerCase() === "customer";
@@ -104,6 +111,7 @@ export const BrowseServices: React.FC<BrowseServicesProps> = ({
       if (minRating) params.set("minRating", minRating);
       if (availableToday) params.set("availableToday", "true");
       if (sort) params.set("sort", sort);
+      if (nearZip) params.set("zip", nearZip);
       params.set("limit", "24");
       url = `${API_BASE}/api/search?${params}`;
     } else {
@@ -114,9 +122,11 @@ export const BrowseServices: React.FC<BrowseServicesProps> = ({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
     setFailed(false);
+    setZipProblem(null);
     fetch(url, { signal: controller.signal })
       .then((res) => res.json())
       .then((data) => {
+        if (data.code === "ZIP_UNKNOWN") return setZipProblem(data.error);
         // An error answer isn't the same as "no results".
         if (!data.success || !Array.isArray(data.data)) throw new Error(data.error ?? "Unexpected answer");
         const rows = data.data;
@@ -136,7 +146,7 @@ export const BrowseServices: React.FC<BrowseServicesProps> = ({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [searching, debouncedQuery, activeCategoryId, maxPrice, minRating, availableToday, sort, attempt]);
+  }, [searching, debouncedQuery, activeCategoryId, maxPrice, minRating, availableToday, sort, nearZip, attempt]);
 
   const clearAll = () => {
     setQuery("");
@@ -176,6 +186,14 @@ export const BrowseServices: React.FC<BrowseServicesProps> = ({
       return message("We couldn’t load the services", "Check your connection, then try again.",
         "Try again", () => setAttempt((n) => n + 1), true);
     }
+    if (zipProblem) {
+      return message("Check the ZIP code", zipProblem, "Search without a ZIP", () => setZip(""), true);
+    }
+    if (searching && offers.length === 0 && nearZip) {
+      return message(`No matches near ${nearZip}`,
+        "Nobody who comes to this ZIP fits your search. Try fewer filters or look everywhere.",
+        "Look everywhere", () => setZip(""));
+    }
     if ((searching ? offers : services).length === 0) {
       return message("No matches",
         availableToday
@@ -186,7 +204,10 @@ export const BrowseServices: React.FC<BrowseServicesProps> = ({
     if (searching) {
       return (
         <section className={styles.group}>
-          <h2>{total} {total === 1 ? "match" : "matches"}{debouncedQuery && <> for “{debouncedQuery}”</>}</h2>
+          <h2>{total} {total === 1 ? "match" : "matches"}{debouncedQuery && <> for “{debouncedQuery}”</>}{nearZip && <> near {nearZip}</>}</h2>
+          {offers.some((o) => o.provider.is_demo) && (
+            <p className={styles.fine}>Profiles marked (demo) are samples to try ServiceHub with. Nobody will come to your home.</p>
+          )}
           <ul className={styles.works}>
             {offers.map((offer) => (
               <WorkRow
@@ -197,7 +218,10 @@ export const BrowseServices: React.FC<BrowseServicesProps> = ({
                 ratingCount={offer.provider.rating_count}
                 price={formatPrice(offer.price_cents, offer.service.price_unit)}
                 time={formatDuration(offer.duration_minutes)}
-                about={`Next free: ${formatNextAvailable(offer.next_available)}`}
+                about={[
+                  offer.distance_miles != null && milesAway(offer.distance_miles),
+                  `Next free: ${formatNextAvailable(offer.next_available)}`,
+                ].filter(Boolean).join(". ")}
                 action="Book"
                 actionLabel={`Book ${offer.service.name} with ${offer.provider.business_name}`}
                 onAction={() => startBooking(offer)}
@@ -267,6 +291,23 @@ export const BrowseServices: React.FC<BrowseServicesProps> = ({
       </div>
 
       <div className={styles.chips}>
+        {searching && (
+          <label className={`${styles.chip} ${styles.zipChip}`}>
+            Near ZIP
+            <input
+              inputMode="numeric"
+              autoComplete="postal-code"
+              maxLength={5}
+              placeholder="07105"
+              value={zip}
+              onChange={(e) => {
+                const next = e.target.value.replace(/[^0-9]/g, "");
+                setZip(next);
+                if (isZip(next)) saveZip(next);
+              }}
+            />
+          </label>
+        )}
         <button type="button" aria-pressed={availableToday} onClick={() => setAvailableToday((v) => !v)} className={styles.chip}>
           Available today
         </button>

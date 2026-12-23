@@ -92,7 +92,7 @@ describeIfDb('provider self-serve (real database)', () => {
   it('a new provider starts with nothing to book, and the checklist says so', async () => {
     const res = await setup();
     expect(res.statusCode).toBe(200);
-    expect(res.body.data.checklist).toEqual({ has_active_service: false, has_hours: false, bookable: false });
+    expect(res.body.data.checklist).toEqual({ has_active_service: false, has_hours: false, has_area: false, bookable: false });
     expect(res.body.data.services.length).toBeGreaterThan(10);
     expect(res.body.data.services.find((s) => s.service_id === LEAK_REPAIR))
       .toMatchObject({ offered: false, in_my_trades: true });
@@ -141,12 +141,16 @@ describeIfDb('provider self-serve (real database)', () => {
     expect((await putHours([{ day_of_week: 8, start_time: '09:00', end_time: '17:00' }])).statusCode).toBe(400);
   });
 
-  it('saving hours makes the provider bookable, with free slots that day', async () => {
+  it('hours and an area make the provider bookable, with free slots that day', async () => {
     const hours = [1, 2, 3, 4, 5].flatMap((d) => [
       { day_of_week: d, start_time: '09:00', end_time: '12:00' },
       { day_of_week: d, start_time: '13:00', end_time: '17:00' },
     ]);
     expect((await putHours(hours)).statusCode).toBe(200);
+    // Still missing: where they work.
+    expect((await setup()).body.data.checklist).toMatchObject({ has_area: false, bookable: false });
+    const area = await request(app).put('/api/providers/me/area').set(as(me.token)).send({ home_zip: '07105', travel_miles: 15 });
+    expect(area.statusCode).toBe(200);
     const res = await setup();
     expect(res.body.data.checklist.bookable).toBe(true);
     expect(res.body.data.hours).toHaveLength(10);

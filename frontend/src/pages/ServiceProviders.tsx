@@ -1,14 +1,16 @@
-import { useCallback, useEffect, useState, type FC } from "react";
+import { useCallback, useEffect, useRef, useState, type FC } from "react";
 import { Star } from "lucide-react";
 import type { User } from "../../types";
 import { BookingModal } from "../components/BookingModal";
+import { ZipForm } from "../components/ZipForm";
 import { formatDuration, formatPrice, toCatalogService, type CatalogService } from "../lib/catalog";
 import { servicePhoto } from "../lib/servicePhotos";
 import { API_BASE } from "../lib/session";
 import { whenText } from "../lib/when";
+import { milesAway, saveZip, savedZip } from "../lib/zip";
 import styles from "./Screens.module.css";
 
-/** GET /api/providers/by-service/:id */
+/** GET /api/providers/by-service/:id?zip= */
 interface Pro {
   id: string;
   business_name: string;
@@ -20,6 +22,8 @@ interface Pro {
   duration_minutes: number;
   custom_description: string | null;
   next_available: string | null;
+  distance_miles: number;
+  is_demo: boolean;
 }
 
 interface Review {
@@ -38,31 +42,52 @@ interface ServiceProvidersProps {
 
 const getJson = (path: string) => fetch(`${API_BASE}/api/${path}`).then((r) => r.json());
 
-/** Everyone who does one kind of job, with their own price and next free time. */
+/** Who does one kind of job near a ZIP code, with their own price and next free time. */
 export const ServiceProviders: FC<ServiceProvidersProps> = ({ serviceId, onNavigate, user = null }) => {
   const [service, setService] = useState<CatalogService | null>(null);
   const [pros, setPros] = useState<Pro[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "missing" | "failed">("loading");
   const [booking, setBooking] = useState<Pro | null>(null);
+  const [zip, setZip] = useState(savedZip);
+  const [changingZip, setChangingZip] = useState(false);
+  const [zipProblem, setZipProblem] = useState<string | null>(null);
+  const [total, setTotal] = useState(0);
+  const [tryZip, setTryZip] = useState<string | null>(null);   // the closest ZIP with someone
 
+  // Counts loads, so a slow answer for the previous ZIP can't replace a newer one.
+  const latest = useRef(0);
   const load = useCallback(async () => {
+    const mine = ++latest.current;
     try {
-      const [found, offers] = await Promise.all([getJson(`services/${serviceId}`), getJson(`providers/by-service/${serviceId}`)]);
+      const [found, offers] = await Promise.all([
+        getJson(`services/${serviceId}`),
+        zip ? getJson(`providers/by-service/${serviceId}?zip=${zip}`) : null,
+      ]);
+      if (mine !== latest.current) return;
       if (!found.success) return setState("missing");
-      if (!offers.success) return setState("failed");
+      const badZip = offers?.code === "ZIP_UNKNOWN" || offers?.code === "ZIP_INVALID";
+      if (offers && !offers.success && !badZip) return setState("failed");
       setService(toCatalogService(found.data));
-      // Best rated first. The API sends them cheapest first, which settles ties.
-      setPros([...(offers.data as Pro[])].sort((a, b) => (b.rating_avg ?? 0) - (a.rating_avg ?? 0)));
+      setZipProblem(badZip ? offers.error : null);
+      if (!offers || badZip) {
+        setPros([]);
+        return setState("ready");
+      }
+      setChangingZip(false);
+      setTotal(offers.total);
+      setTryZip(offers.try_zip ?? null);
+      // Real pros before demo ones, then best rated first. The API sends them cheapest first, which settles ties.
+      setPros([...(offers.data as Pro[])].sort((a, b) => Number(a.is_demo) - Number(b.is_demo) || (b.rating_avg ?? 0) - (a.rating_avg ?? 0)));
       setState("ready");
     } catch {
-      setState("failed");
+      if (mine === latest.current) setState("failed");
     }
     // The page works without reviews, so a problem here stays quiet.
     getJson(`reviews/service/${serviceId}?limit=4`)
       .then((r) => setReviews(((r.data?.reviews ?? []) as Review[]).filter((review) => review.comment)))
       .catch(() => {});
-  }, [serviceId]);
+  }, [serviceId, zip]);
 
   useEffect(() => {
     const first = setTimeout(() => void load(), 0);
@@ -93,7 +118,13 @@ export const ServiceProviders: FC<ServiceProvidersProps> = ({ serviceId, onNavig
 
   const photo = servicePhoto(service.slug, service.category?.slug ?? "");
   const isCustomer = String(user?.role).toLowerCase() === "customer";
-  const total = Math.max(pros.length, service.providerCount);
+  const chooseZip = (next: string) => {
+    saveZip(next);
+    setZipProblem(null);
+    // The same ZIP again: nothing to load, just close the form.
+    if (next === zip) setChangingZip(false);
+    else setZip(next);
+  };
 
   return (
     <div className={styles.page}>
@@ -106,7 +137,19 @@ export const ServiceProviders: FC<ServiceProvidersProps> = ({ serviceId, onNavig
         <div><img src={photo.src} alt="" style={{ objectPosition: photo.focus }} /></div>
       </section>
 
-      {pros.length === 0 ? (
+      {!zip || zipProblem ? (
+        <div className={styles.ask}>
+          <ZipForm label="Where do you need help?" button="See pros near me" problem={zipProblem} onZip={chooseZip} />
+          <p className={styles.fine} style={{ marginTop: 14 }}>We’ll show the pros who come to you, with their own prices.</p>
+        </div>
+      ) : pros.length === 0 && tryZip ? (
+        <div className={`${styles.message} ${styles.ask}`}>
+          <h2>We’re not in {zip} yet</h2>
+          <p>No pro travels there for {service.name.toLowerCase()} right now. The closest one is around {tryZip}.</p>
+          <button type="button" className={`${styles.btn} ${styles.plum}`} onClick={() => chooseZip(tryZip)}>See pros near {tryZip}</button>
+          <ZipForm key={zip} label="Or try another ZIP" button="Look here" onZip={chooseZip} />
+        </div>
+      ) : pros.length === 0 ? (
         <div className={styles.message}>
           <h2>No pros for this yet</h2>
           <p>Nobody offers {service.name.toLowerCase()} right now. Have a look at what else we do.</p>
@@ -114,7 +157,17 @@ export const ServiceProviders: FC<ServiceProvidersProps> = ({ serviceId, onNavig
         </div>
       ) : (
         <section className={styles.pros}>
-          <h2>{total === 1 ? "1 pro does this" : `${total} pros do this`}</h2>
+          <div className={styles.near}>
+            <h2 role="status">{total === 1 ? "1 pro" : `${total} pros`} can come to {zip}</h2>
+            <button type="button" className={styles.link} aria-expanded={changingZip} onClick={() => setChangingZip((v) => !v)}>
+              {changingZip ? "Keep this ZIP" : "Change ZIP"}
+            </button>
+          </div>
+          {changingZip && <ZipForm key={zip} label="Where do you need help?" button="Look here" onZip={chooseZip} />}
+          <p className={styles.fine}>These are their own prices for this job. Pick a time to book.</p>
+          {pros.some((p) => p.is_demo) && (
+            <p className={styles.fine}>Profiles marked (demo) are samples to try ServiceHub with. Nobody will come to your home.</p>
+          )}
           {total > pros.length && <p className={styles.fine}>Showing {pros.length}, best rated first.</p>}
           {user && !isCustomer && <p className={styles.fine}>To book, log in with a customer account.</p>}
           <ul>
@@ -130,6 +183,7 @@ export const ServiceProviders: FC<ServiceProvidersProps> = ({ serviceId, onNavig
                       <Star aria-hidden /><b>{pro.rating_avg.toFixed(1)}</b> ({pro.rating_count} {pro.rating_count === 1 ? "review" : "reviews"})
                     </p>
                   ) : <p>No reviews yet</p>}
+                  <p>{milesAway(pro.distance_miles)}</p>
                   {pro.next_available
                     ? <p className={styles.free}>Free {whenText(pro.next_available)}</p>
                     : <p>Nothing free in the next 2 weeks</p>}

@@ -1681,3 +1681,65 @@ sends the new cookie. The database proved the cause (`revoked_reason = 'reuse_de
   "pick a time" reminder, live steps from accepted to done, a declined request.
 - Every page at 320, 375, 768 and 1280 px: no sideways scrolling.
 - Tabs: 24 opened in groups of six, all stayed logged in. "Book again" with a photo.
+
+## 2026-12-22 — Pros near your ZIP code (PR #56, branch `feat/zip-matching`)
+
+### The problem
+Every customer saw every pro, even one who would never drive to them. And do 33,791 ZIP codes mean adding
+services for each one? No: that would be millions of rows that all go stale when a pro moves.
+
+### What changed
+- **The ZIP list is only a map:** ZIP → latitude and longitude. Each pro is stored once, with a home ZIP and
+  a travel distance. "Who comes to 07105?" is worked out when someone asks.
+- **`zipMatching.js`** holds the rules once; the pros list and search both use them.
+- **A trigger** keeps each pro's `coverage` square up to date when their ZIP or distance changes.
+- **The ZIP data is a migration,** because the production image has migrations but no seeds.
+
+### Making the query fast
+Working out the distance to every pro is slow: the database checks all 1,166 offers for a job to keep 13.
+So first an easy question, then the exact one:
+1. Look up the customer's ZIP (primary key, about 0.05 ms).
+2. Ask a **GiST index**: "whose square contains this point?" That leaves about 50 pros.
+3. Work out the exact distance for those, because a square's corners reach farther than the circle.
+
+| 5,005 pros across the US, 300 random ZIPs | average | p50 | p95 |
+|---|---|---|---|
+| Distance to every offer | 13.46 ms | 12.86 ms | 20.12 ms |
+| Index first, then distance | 1.61 ms | 1.40 ms | 2.69 ms |
+
+About 8 times faster, and both ways found the same pros for all 300 ZIPs. (Measured on my laptop in Docker,
+one query at a time. It times the matching part only, not the whole request.)
+
+### Why no NoSQL database
+A ZIP lookup is already far under a millisecond. A second database would add something to run, pay for and
+keep in sync, and save nothing. Redis was already there, so answers are cached for 30 seconds with the ZIP in
+the key. Without it in the key, Newark's answer could be shown to someone in Hoboken.
+
+### SQL injection
+Two separate protections: a ZIP must be exactly five digits or it's refused before the database, and it's only
+ever sent as a parameter (`$1`), which Postgres never reads as SQL. The tests send 13 bad ZIPs, including
+`07105'; DROP TABLE zip_locations; --`, to all three places that take one.
+
+### A bug the tests caught
+Every list came back empty. In `coverage_box(lat, lng, …)` I had also named a column `lat`, and in SQL functions
+**a column wins over an input with the same name**. So `lat - d.lat` was always 0 and every square was a dot.
+
+### Concepts
+- **Filter, then refine:** a cheap test that may keep a few too many, then the exact one. It must never drop a
+  right answer, and there's a test for exactly that.
+- **B-tree or GiST:** a B-tree sorts values on one line. GiST can index shapes, like "does this square contain
+  this point".
+- **Store facts, work out the rest.** Home ZIP and distance are facts. Pros per ZIP is an answer.
+- **ZIP codes are text.** As a number, 07105 becomes 7105.
+- **Check downloaded data row by row.** The check stopped on Guam and American Samoa, which I hadn't allowed for.
+- **Honest demo data:** say it's a sample everywhere, and never invent reviews.
+
+### Known limits
+Distances are straight lines, so a river or bridge isn't counted. The coverage square doesn't wrap around at the
+180° line, which only matters on Alaska's farthest islands.
+
+### Testing
+- 400 backend tests (28 new), lint and build.
+- In the browser: no ZIP, short, unknown and far-away ZIPs, photo result to list, search, an address too far
+  away, a booking with its distance on the pro's side, the new tab. No sideways scroll from 320 to 1280 px on the four pages checked.
+- The photo result was checked with a stand-in answer, not a real AI call.

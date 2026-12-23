@@ -8,6 +8,7 @@ import { photoProblem } from "../lib/pendingPhoto";
 import { addDays, dateKey } from "../lib/providerJobs";
 import { dollars, keepValidAnswers, type JobAnswers, type Quote } from "../lib/jobDetails";
 import { timeText } from "../lib/when";
+import { savedZip } from "../lib/zip";
 import shared from "../pages/Screens.module.css";
 import styles from "./Booking.module.css";
 import { JobDetailsFields } from "./JobDetailsFields";
@@ -112,7 +113,7 @@ export const BookingModal: FC<BookingModalProps> = ({
   const [addressStreet, setAddressStreet] = useState(prefill?.address?.line1 ?? "");
   const [addressCity, setAddressCity] = useState(prefill?.address?.city ?? "");
   const [addressState, setAddressState] = useState(prefill?.address?.state ?? "");
-  const [addressZip, setAddressZip] = useState(prefill?.address?.postal_code ?? "");
+  const [addressZip, setAddressZip] = useState(prefill?.address?.postal_code ?? savedZip() ?? "");
   const [notes, setNotes] = useState(prefill?.notes ?? "");
   // Optional photo of the problem: the provider gets an AI assessment of it.
   const [photo, setPhoto] = useState<File | null>(null);
@@ -316,6 +317,10 @@ export const BookingModal: FC<BookingModalProps> = ({
         </div>
         <button type="button" aria-label="Close" className={shared.close} onClick={() => dialog.current?.close()}><X /></button>
       </header>
+
+      {quote?.is_demo && (
+        <p className={shared.notice} style={{ marginTop: 0 }}>This is a sample profile for trying ServiceHub. You can send a request, but nobody will come.</p>
+      )}
 
       {quote && quote.questions.length > 0 && (
         <section>

@@ -113,7 +113,7 @@ const MAX_SAVED_ADDRESSES = 10;
 // The provider's active offer for a catalog service, with the service's questions.
 async function loadOffer(db, providerId, serviceId) {
   const { rows } = await db.query(
-    `SELECT ps.id, ps.price_cents, ps.duration_minutes, s.price_unit, s.job_questions, p.time_zone
+    `SELECT ps.id, ps.price_cents, ps.duration_minutes, s.price_unit, s.job_questions, p.time_zone, p.is_demo
        FROM provider_services ps
        JOIN services s  ON s.id = ps.service_id AND s.is_active
        JOIN providers p ON p.user_id = ps.provider_id AND p.is_active
@@ -153,6 +153,7 @@ export const estimateBooking = async (req, res) => {
         price_cents:      offer.price_cents,
         price_unit:       offer.price_unit,
         duration_minutes: offer.duration_minutes,
+        is_demo:          offer.is_demo,
         base_cents:       result.base_cents,
         estimate_cents:   result.estimate_cents,
         lines:            result.lines,
@@ -274,7 +275,23 @@ export const createBooking = async (req, res) => {
         if (!address) return { status: 400, error: 'Please enter the address where the job will happen.' };
       }
 
-      // 4. Create it. Price and address are copied in, so later edits to the
+      // 4. Does this provider travel there? An unknown ZIP or a provider who
+      //    hasn't set their area gives no row or NULL, and is let through.
+      const { rows: [trip] } = await client.query(
+        `SELECT p.business_name,
+                distance_km(p.home_latitude, p.home_longitude, z.latitude, z.longitude) > p.service_radius_km AS too_far
+           FROM providers p JOIN zip_locations z ON z.zip = left($2, 5)
+          WHERE p.user_id = $1`,
+        [input.provider_id, address.postal_code],
+      );
+      if (trip?.too_far) {
+        return {
+          status: 409, code: 'OUT_OF_AREA',
+          error: `${trip.business_name} doesn’t travel to ${address.postal_code}. Use another address or pick another pro.`,
+        };
+      }
+
+      // 5. Create it. Price and address are copied in, so later edits to the
       //    offer or the saved address never change this booking.
       const { rows: created } = await client.query(
         `INSERT INTO bookings (customer_id, provider_id, provider_service_id, scheduled_period,

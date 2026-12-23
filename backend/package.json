@@ -13,6 +13,8 @@
     "db:migrate": "node src/scripts/migrate.js",
     "db:seed": "node src/scripts/seedDev.js",
     "db:seed:loadtest": "node src/scripts/seedDev.js loadtest_seed.sql",
+    "demo:add": "node src/scripts/demoPros.js add",
+    "demo:remove": "node src/scripts/demoPros.js remove",
     "db:reset": "node src/scripts/resetDb.js",
     "lint": "eslint src"
   },

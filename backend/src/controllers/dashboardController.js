@@ -45,6 +45,8 @@ const ROW_SELECT = `
          CASE WHEN b.confirmed_at IS NOT NULL
               THEN concat_ws(', ', b.address_line1, b.address_line2, b.address_city,
                              b.address_state || ' ' || b.address_postal_code) END AS address,
+         -- Between the two ZIP codes, not to the door, so it gives nothing away.
+         round(distance_km(pr.home_latitude, pr.home_longitude, z.latitude, z.longitude) / 1.609344)::int AS distance_miles,
          b.customer_notes                                                  AS notes,
          b.damage_assessment_id IS NOT NULL                                AS has_photo,
          cu.full_name                                                      AS customer_name
@@ -53,6 +55,8 @@ const ROW_SELECT = `
     JOIN services s           ON s.id = ps.service_id
     JOIN categories c         ON c.id = s.category_id
     JOIN users cu             ON cu.id = b.customer_id
+    JOIN providers pr         ON pr.user_id = b.provider_id
+    LEFT JOIN zip_locations z ON z.zip = left(b.address_postal_code, 5)
    WHERE b.provider_id = $1`;
 
 /**

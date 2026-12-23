@@ -14,6 +14,8 @@ export interface Job {
   category_slug: string;
   customer_name: string;
   area: string;
+  /** From the pro's home ZIP to the job's; null when either isn't known. */
+  distance_miles: number | null;
   /** null until the job is accepted. */
   address: string | null;
   notes: string | null;
