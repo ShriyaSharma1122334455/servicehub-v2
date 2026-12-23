@@ -86,16 +86,23 @@ function errorMessage(json: { error?: string; details?: { message: string }[] },
 /**
  * Gets a new access token using the refresh cookie. Concurrent callers share
  * one request, so the refresh token is never used twice at the same time
- * (the API would treat that as theft and end the session).
+ * (the API would treat that as theft and end the session). Other open tabs
+ * share the cookie but not this variable, so tabs take turns with a lock.
  */
 export function refreshSession(): Promise<boolean> {
   refreshInFlight ??= (async () => {
     try {
-      const { ok, json } = await postJson("/api/auth/refresh");
+      const send = () => postJson("/api/auth/refresh");
+      const { ok, status, json } = navigator.locks
+        ? await navigator.locks.request("servicehub-refresh", send)
+        : await send();
       if (ok && json?.data?.accessToken) {
         setToken(json.data);
         return true;
       }
+      // Only 401 means the login is over. When the API is busy (429) or
+      // having trouble (5xx), stay logged in and try again later.
+      if (status !== 401) return false;
       clearToken();
       listeners.forEach((l) => l(false));
       return false;

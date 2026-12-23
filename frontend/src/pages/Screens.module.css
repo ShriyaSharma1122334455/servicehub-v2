@@ -40,6 +40,7 @@
   border-radius: 999px;
   font-weight: 700;
   white-space: nowrap;
+  gap: 8px;
   transition: background .15s;
 }
 .btn:disabled { opacity: .55; cursor: not-allowed; }
@@ -384,7 +385,43 @@
 .sheet .work:last-child { border: 0; }
 .close { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--lilac); color: var(--plum); }
 
+/* ── the pros for one service ── */
+.offer { display: grid; grid-template-columns: 1.3fr 1fr; gap: 56px; align-items: center; }
+.offer .title { padding-top: 0; }
+.offer .what { margin-top: 14px; }
+.offer > div:last-child { height: 280px; border-radius: 32px; overflow: hidden; }
+.pros { margin-top: 48px; }
+.pro { display: grid; grid-template-columns: 76px 1fr auto auto; gap: 6px 24px; align-items: center; padding: 26px 0; border-bottom: 1.5px solid var(--line); }
+.face { width: 76px; height: 76px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--lilac); color: var(--plum); font: 800 30px/1 var(--display); }
+.pro h3 { font-size: 25px; font-weight: 700; line-height: 1.12; }
+.pro p { color: var(--muted); }
+.pro .free { color: var(--leaf); font-weight: 600; }
+.pro .amount { text-align: right; font: 800 38px/1 var(--display); color: var(--plum); }
+.amount small { display: block; margin-top: 4px; font-family: inherit; font-size: 15px; font-weight: 400; line-height: 1.3; letter-spacing: 0; color: var(--muted); }
+.choose { display: grid; justify-items: center; }
+.said { display: grid; grid-template-columns: 1fr 1fr; gap: 28px 64px; margin-top: 20px; }
+.said blockquote { margin: 6px 0; font-size: 18px; }
+
+/* ── one visit: label on the left, answer on the right ── */
+.facts { margin-top: 12px; }
+.facts > div { display: grid; grid-template-columns: 150px 1fr; gap: 16px; padding: 14px 0; border-bottom: 1.5px solid var(--line); }
+.facts dt { color: var(--muted); }
+.facts dd { font-weight: 600; overflow-wrap: anywhere; }
+.page .sent { width: 260px; height: 200px; margin-top: 24px; border-radius: 24px; }
+
 @media (max-width: 900px) {
+  .offer { grid-template-columns: 1fr; gap: 22px; }
+  .offer > div:last-child { height: 190px; border-radius: 26px; }
+  .pros { margin-top: 40px; }
+  .pro { grid-template-columns: 60px 1fr auto; gap: 8px 14px; align-items: start; }
+  .face { width: 60px; height: 60px; font-size: 24px; }
+  .pro h3 { font-size: 21px; }
+  .pro .amount { font-size: 30px; }
+  .choose { grid-column: 1 / -1; grid-template-columns: 1fr auto; gap: 20px; align-items: center; }
+  .choose .btn { width: 100%; }
+  .said { grid-template-columns: 1fr; }
+  .facts > div { grid-template-columns: 108px 1fr; }
+
   .search input { height: 58px; font-size: 17px; }
   .search button { top: 7px; }
   .chips { flex-wrap: nowrap; margin-inline: -18px; padding-inline: 18px; overflow-x: auto; scrollbar-width: none; }

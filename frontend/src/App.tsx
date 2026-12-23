@@ -14,7 +14,7 @@ import {
 import { Navbar } from "./components/NavBar";
 import { Home } from "./pages/Home";
 import { Login } from "./pages/Login";
-import { Register } from "./pages/Register";
+import { Register, type Registration } from "./pages/Register";
 import { Profile } from "./pages/Profile";
 import { ProviderDashboard } from "./pages/ProviderDashboard";
 import { CustomerDashboard } from "./pages/CustomerDashboard";
@@ -36,16 +36,6 @@ import { AdminComplaints } from "./pages/AdminComplaints";
 // Left behind by the old Supabase login (it stored the access token here).
 // Removed on startup; the new session never touches localStorage.
 const LEGACY_STORAGE_KEYS = ["servicehub-auth", "servicehub-migration-version"];
-
-type ProviderRegistrationMeta = {
-  businessName: string;
-  description: string;
-  services: Array<{
-    category: string;
-    description: string;
-    price: string;
-  }>;
-};
 
 type MeProfile = {
   id: string | null;
@@ -213,11 +203,8 @@ const App = () => {
 
   const handleLogin = async (
     email: string,
-    role: UserRole,
-    password?: string,
+    password: string,
   ): Promise<{ success: boolean; message?: string }> => {
-    if (!password) return { success: false, message: "Password required" };
-
     try {
       const result = await apiLogin(email.trim(), password);
       if (!result.success) return { success: false, message: result.message };
@@ -226,17 +213,6 @@ const App = () => {
       if (!profile.success) {
         await apiLogout();
         return { success: false, message: profile.message };
-      }
-
-      // The login form asks which kind of account you're signing in to.
-      if (profile.role !== role) {
-        await apiLogout();
-        setUser(null);
-        setIsAuthenticated(false);
-        return {
-          success: false,
-          message: `Invalid role selected. This account is registered as a ${profile.role.toLowerCase()}.`,
-        };
       }
 
       // All authenticated users land on /dashboard; the route renders the
@@ -261,67 +237,36 @@ const App = () => {
   };
 
   const handleRegister = async (
-    email: string,
-    role: UserRole,
-    password?: string,
-    name?: string,
-    phone?: string,
-    _dob?: string,
-    _street?: string,
-    _city?: string,
-    _state?: string,
-    _zip?: string,
-    providerMeta?: ProviderRegistrationMeta,
+    input: Registration,
   ): Promise<{ success: boolean; message?: string }> => {
-    if (!password) return { success: false, message: "Password required" };
-
     try {
-      const isProvider = String(role).toLowerCase() === "provider";
+      const { business } = input;
 
-      // Providers pick trades by name ("Plumbing"); the API wants category IDs.
-      let provider:
-        | {
-            business_name: string;
-            description?: string;
-            category_ids: number[];
-          }
-        | undefined;
-      if (isProvider && providerMeta) {
+      // Pros pick trades by name; the API wants category ids.
+      let categoryIds: number[] = [];
+      if (business) {
         const resp = await fetch(`${API_BASE}/api/categories`);
         const json = await resp.json().catch(() => ({}));
-        const categories: { id: number; name: string; slug: string }[] =
-          json?.data ?? [];
-        const idFor = (label: string) =>
-          categories.find(
-            (c) =>
-              c.name.toLowerCase() === label.toLowerCase() ||
-              c.slug === label.toLowerCase(),
-          )?.id;
-        const categoryIds = providerMeta.services
-          .map((s) => idFor(s.category))
-          .filter((id): id is number => typeof id === "number");
+        const categories: { id: number; slug: string }[] = json?.data ?? [];
+        categoryIds = categories
+          .filter((c) => business.trades.includes(c.slug))
+          .map((c) => c.id);
         if (categoryIds.length === 0) {
-          return {
-            success: false,
-            message: "Please choose at least one service category.",
-          };
+          return { success: false, message: "We couldn’t save your trades. Please try again." };
         }
-        provider = {
-          business_name: providerMeta.businessName.trim(),
-          description: providerMeta.description?.trim() || undefined,
-          category_ids: [...new Set(categoryIds)],
-        };
       }
 
-      // Date of birth and address aren't part of sign-up on the new API yet;
-      // they're added to the profile after registration.
       const result = await apiRegister({
-        email: email.trim(),
-        password,
-        full_name: (name || email.split("@")[0]).trim(),
-        phone: toE164(phone),
-        role: isProvider ? "provider" : "customer",
-        provider,
+        email: input.email.trim(),
+        password: input.password,
+        full_name: input.name.trim(),
+        phone: toE164(input.phone),
+        role: business ? "provider" : "customer",
+        provider: business && {
+          business_name: business.name.trim(),
+          description: business.description.trim() || undefined,
+          category_ids: categoryIds,
+        },
       });
       if (!result.success) return { success: false, message: result.message };
 
@@ -329,7 +274,7 @@ const App = () => {
       const profile = await loadProfile();
       if (!profile.success) return { success: false, message: profile.message };
 
-      navigate(isProvider ? "/dashboard" : returnTo.current ?? "/dashboard");
+      navigate(input.business ? "/dashboard" : returnTo.current ?? "/dashboard");
       return { success: true };
     } catch (err) {
       console.error("Register failed", err);
@@ -374,7 +319,6 @@ const App = () => {
           serviceId={bookServiceId}
           onNavigate={navigate}
           user={user}
-          token={getToken()}
         />
       );
     }
@@ -383,7 +327,6 @@ const App = () => {
       return (
         <BookingConfirmation
           bookingId={bookingConfirmationId}
-          token={getToken()}
           onNavigate={navigate}
         />
       );

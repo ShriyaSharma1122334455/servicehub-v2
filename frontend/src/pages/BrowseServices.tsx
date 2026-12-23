@@ -297,7 +297,6 @@ export const BrowseServices: React.FC<BrowseServicesProps> = ({
           serviceId={String(bookingTarget.service.id)}
           serviceName={bookingTarget.service.name}
           servicePrice={bookingTarget.price_cents / 100}
-          token={token}
           onClose={() => setBookingTarget(null)}
           onSuccess={(bookingId) => {
             setBookingTarget(null);

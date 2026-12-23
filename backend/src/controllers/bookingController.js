@@ -33,8 +33,10 @@ const BOOKING_SELECT = `
          -- every status change, oldest first: the booking's timeline
          (SELECT json_agg(json_build_object('status', e.to_status, 'at', e.created_at) ORDER BY e.id)
             FROM booking_events e WHERE e.booking_id = b.id)                             AS timeline,
-         json_build_object('id', s.id, 'name', s.name, 'slug', s.slug)                   AS service,
+         json_build_object('id', s.id, 'name', s.name, 'slug', s.slug,
+                           'category_slug', c.slug)                                      AS service,
          json_build_object('id', p.user_id, 'business_name', p.business_name,
+                           'full_name', pu.full_name,
                            'time_zone', p.time_zone)                                     AS provider,
          json_build_object('id', cu.id, 'full_name', cu.full_name)                       AS customer,
          -- null until the customer reviews it (one review per booking)
@@ -55,7 +57,9 @@ const BOOKING_SELECT = `
     FROM bookings b
     JOIN provider_services ps ON ps.id = b.provider_service_id
     JOIN services s           ON s.id  = ps.service_id
+    JOIN categories c         ON c.id  = s.category_id
     JOIN providers p          ON p.user_id = b.provider_id
+    JOIN users pu             ON pu.id = p.user_id
     JOIN users cu             ON cu.id = b.customer_id`;
 
 async function fetchBooking(id, db = { query }) {

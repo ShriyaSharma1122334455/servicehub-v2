@@ -1,0 +1,45 @@
+/* Login and sign up. Colours, buttons and errors come from Screens.module.css. */
+.auth { display: grid; grid-template-columns: 1fr minmax(0, 480px); gap: 72px; align-items: center; min-height: 660px; }
+.picture { align-self: stretch; border-radius: 32px; overflow: hidden; background: var(--plum); }
+.form { padding: 24px 0; }
+.form h1 { font-size: clamp(40px, 4.4vw, 58px); font-weight: 800; color: var(--plum); }
+.lead { margin-top: 10px; font-size: 18px; color: var(--muted); }
+.lead button { color: var(--plum-2); font-weight: 700; text-decoration: underline; text-underline-offset: 5px; min-height: 44px; }
+
+.who { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 22px; }
+.who button { min-height: 56px; padding: 0 12px; border: 2px solid var(--line); border-radius: 18px; background: #fff; font-weight: 700; }
+.who button:hover { background: var(--lilac); }
+.who button[aria-pressed="true"] { background: var(--plum); border-color: var(--plum); color: #fff; }
+
+.field { margin-top: 20px; }
+.field > label, .field legend { display: block; margin-bottom: 7px; font-weight: 600; }
+.field label span, .field legend span { font-weight: 400; color: var(--muted); }
+.box { position: relative; }
+.field input, .field textarea {
+  width: 100%;
+  min-height: 56px;
+  padding: 0 18px;
+  border: 2px solid var(--line);
+  border-radius: 18px;
+  background: #fff;
+  color: var(--ink);
+}
+.field textarea { padding-block: 14px; resize: vertical; }
+.field [aria-invalid="true"] { border-color: #b3261e; }
+.box input { padding-right: 84px; }
+.box button { position: absolute; right: 6px; top: 6px; min-width: 66px; height: 44px; border-radius: 14px; font-weight: 700; color: var(--plum-2); }
+.box button:hover { background: var(--lilac); }
+.hint { margin-top: 6px; font-size: 15px; color: var(--muted); }
+.wrong { margin-top: 6px; font-size: 15px; font-weight: 600; color: #8f1d1d; }
+.agree { display: flex; align-items: center; gap: 12px; min-height: 44px; margin-top: 16px; cursor: pointer; }
+.agree input { width: 22px; height: 22px; accent-color: var(--plum); }
+.trades { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.trades button { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 14px 8px 8px; border: 2px solid var(--line); border-radius: 18px; background: #fff; font-weight: 700; text-align: left; line-height: 1.2; }
+.trades button:hover { background: var(--lilac); }
+.trades button[aria-pressed="true"] { border-color: var(--plum); background: var(--butter-soft); }
+.trades img { flex: none; width: 48px; height: 48px; border-radius: 12px; }
+
+@media (max-width: 900px) {
+  .auth { grid-template-columns: minmax(0, 520px); justify-content: center; min-height: 0; }
+  .picture { display: none; }
+}

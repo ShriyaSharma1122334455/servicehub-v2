@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Loader2, RotateCcw } from "lucide-react";
-import { API_BASE, authFetch, getAccessToken } from "../lib/session";
+import { API_BASE, authFetch } from "../lib/session";
 import { answersFromDetails, type JobDetail } from "../lib/jobDetails";
 import { BookingModal, type BookingPrefill } from "./BookingModal";
 
@@ -52,10 +52,7 @@ export const BookAgainButton: React.FC<BookAgainButtonProps> = ({ bookingId, onB
         type="button"
         onClick={open}
         disabled={loading}
-        className={
-          className ??
-          "inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-teal-200 text-teal-700 text-sm font-semibold hover:bg-teal-50 transition-colors disabled:opacity-60"
-        }
+        className={className}
       >
         {loading ? <Loader2 size={14} className="animate-spin" /> : <RotateCcw size={14} />}
         Book again
@@ -69,7 +66,6 @@ export const BookAgainButton: React.FC<BookAgainButtonProps> = ({ bookingId, onB
           serviceId={String(past.service.id)}
           serviceName={past.service.name}
           servicePrice={past.total_price}
-          token={getAccessToken()}
           prefill={{
             address: past.address,
             notes: past.notes,

@@ -3,6 +3,22 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#55] Login, sign up, booking and tracking redesigned — 2026-12-22
+- **Login:** just email and password. The "User / Provider / Admin" picker is gone; the server knows.
+- **Sign up asks only for what we save.** Before, it asked for a date of birth and a full home
+  address and threw them away. Pros get a short second step for their business and trades.
+- **List of pros:** one row each with price, rating and next free time, best rated first.
+- **Booking form:** shows only days and times the pro is really free, and the price stays in view
+  with "How we got this price". It says what's missing instead of a greyed-out button.
+- **Fixed: made-up times.** If a pro's free times failed to load, the old form offered invented
+  9-to-5 slots. Now it says so and offers "Try again".
+- **Visit page:** same look as the dashboard, updates live, and lets you rate or book again at the end.
+- **Fixed: being logged out with several tabs open.** Tabs that renewed the login at the same moment
+  looked like a stolen login to the server. They now take turns.
+- **A busy server no longer logs you out.** Only a real "login expired" answer does.
+- **Tablets:** the top bar uses the menu button below 1024 px, so nothing wraps or gets cut off.
+- **`GET /api/bookings`** also returns the pro's `full_name` and the service's `category_slug`.
+
 ## [#54] Provider dashboard redesigned — 2026-12-22
 - **Privacy fix:** a provider now sees only the city and ZIP of a request. The API sends the street
   address once they accept. Before, it was in every request, including ones they declined.

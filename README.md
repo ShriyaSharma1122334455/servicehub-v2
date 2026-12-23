@@ -99,6 +99,7 @@ What works on the rebuilt stack today, and what is being moved over.
 | Redesigned photo result and customer dashboard (next visit first, cancel, rate, book again)                      | ✅ Done                                              |
 | Services page with a photo, price and rating for each service                                                   | ✅ Done                                              |
 | Redesigned provider dashboard (next job, requests, hidden earnings, calendar)                                   | ✅ Done                                              |
+| Redesigned login, sign up, list of pros, booking form and live visit page                                        | ✅ Done                                              |
 | Hardening: deadlock retries, idempotency keys, security headers (CSP), CORS, request ids, error pages            | ✅ Done                                              |
 | Provider week calendar                                                                                           | ✂️ Cut (time)                                        |
 | Identity verification, support form, password reset                                                              | ✂️ Removed (out of scope for v2)                     |
