@@ -7,6 +7,7 @@ const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate(
 export const timeText = (iso: string): string =>
   new Date(iso)
     .toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
+    .replace(/\s/, "\u00a0") // keeps "9:00 am" on one line
     .replace("AM", "am")
     .replace("PM", "pm");
 

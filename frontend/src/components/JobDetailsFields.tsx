@@ -1,5 +1,6 @@
 import React from "react";
 import { Minus, Plus } from "lucide-react";
+import styles from "./Booking.module.css";
 import type { JobAnswers, JobDetail, JobQuestion } from "../lib/jobDetails";
 
 // ─── The questions, as form fields ───────────────────────────────────────────
@@ -15,42 +16,40 @@ export const JobDetailsFields: React.FC<JobDetailsFieldsProps> = ({ questions, a
   const set = (key: string, value: string | number) => onChange({ ...answers, [key]: value });
 
   return (
-    <div className="space-y-4">
+    <div>
       {questions.map((q) => {
         const id = `job-${q.key}`;
         return (
-          <div key={q.key}>
-            <p id={id} className="text-sm font-semibold text-slate-700 mb-1.5">{q.label}</p>
+          <div key={q.key} className={styles.question}>
+            <p id={id}>{q.label}</p>
 
             {q.type === "count" ? (
               (() => {
                 const n = Number(answers[q.key] ?? q.default);
                 return (
-                  <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 p-1" role="group" aria-labelledby={id}>
+                  <div className={styles.count} role="group" aria-labelledby={id}>
                     <button
                       type="button"
                       aria-label={`Fewer: ${q.label}`}
                       disabled={n <= q.min}
                       onClick={() => set(q.key, n - 1)}
-                      className="p-1.5 rounded-lg hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed"
                     >
-                      <Minus size={14} />
+                      <Minus size={20} />
                     </button>
-                    <span className="w-8 text-center text-sm font-bold text-slate-900" aria-live="polite">{n}</span>
+                    <b aria-live="polite">{n}</b>
                     <button
                       type="button"
                       aria-label={`More: ${q.label}`}
                       disabled={n >= q.max}
                       onClick={() => set(q.key, n + 1)}
-                      className="p-1.5 rounded-lg hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed"
                     >
-                      <Plus size={14} />
+                      <Plus size={20} />
                     </button>
                   </div>
                 );
               })()
             ) : (
-              <div className="flex flex-wrap gap-2" role="radiogroup" aria-labelledby={id}>
+              <div className={styles.options} role="radiogroup" aria-labelledby={id}>
                 {q.options.map((o) => {
                   const selected = (answers[q.key] ?? q.default) === o.value;
                   return (
@@ -60,11 +59,7 @@ export const JobDetailsFields: React.FC<JobDetailsFieldsProps> = ({ questions, a
                       role="radio"
                       aria-checked={selected}
                       onClick={() => set(q.key, o.value)}
-                      className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-all ${
-                        selected
-                          ? "bg-teal-600 text-white border-teal-600"
-                          : "bg-slate-50 text-slate-700 border-slate-200 hover:border-teal-300 hover:bg-teal-50"
-                      }`}
+                      className={styles.option}
                     >
                       {o.label}
                     </button>
@@ -73,7 +68,7 @@ export const JobDetailsFields: React.FC<JobDetailsFieldsProps> = ({ questions, a
               </div>
             )}
 
-            {errors[q.key] && <p role="alert" className="text-xs text-red-600 mt-1">{errors[q.key]}</p>}
+            {errors[q.key] && <p role="alert" style={{ marginTop: 6, color: "#8f1d1d", fontWeight: 600 }}>{errors[q.key]}</p>}
           </div>
         );
       })}

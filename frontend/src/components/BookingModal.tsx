@@ -1,42 +1,19 @@
-import React, { useState, useEffect, useRef } from "react";
-import {
-  X,
-  Calendar,
-  Clock,
-  MapPin,
-  ChevronLeft,
-  ChevronRight,
-  Loader2,
-  AlertCircle,
-  Camera,
-  ClipboardList,
-} from "lucide-react";
+import { useEffect, useRef, useState, type FC } from "react";
+import { Camera, X } from "lucide-react";
 import { readDamagePrefill, clearDamagePrefill } from "../lib/damagePrefill";
 import { API_BASE, authFetch } from "../lib/session";
 import { cleanPhoto } from "../lib/cleanPhoto";
 import { keyFor, type KeyMemo } from "../lib/idempotency";
-import { JobDetailsFields } from "./JobDetailsFields";
+import { photoProblem } from "../lib/pendingPhoto";
+import { addDays, dateKey } from "../lib/providerJobs";
 import { dollars, keepValidAnswers, type JobAnswers, type Quote } from "../lib/jobDetails";
+import { timeText } from "../lib/when";
+import shared from "../pages/Screens.module.css";
+import styles from "./Booking.module.css";
+import { JobDetailsFields } from "./JobDetailsFields";
 
-// ─── Types ────────────────────────────────────────────────────────────────────
-
-interface SlotRaw {
-  id: string;
-  start_time: string;   // provider's local "HH:MM"
-  end_time: string;
-  starts_at?: string;   // exact instant (ISO) to book
-  is_booked: boolean;
-  date?: string;
-}
-
-interface Slot {
-  id: string;
-  startTime: string;
-  endTime: string;
-  /** Exact start returned by the API; booked as-is so time zones can't shift it. */
-  startsAt?: string;
-  label: string;
-}
+/** The API gives free times for at most this many days per request. */
+const DAYS_PER_LOAD = 14;
 
 interface SavedAddress {
   id: string;
@@ -70,83 +47,56 @@ interface BookingModalProps {
   providerName: string;
   serviceId: string;
   serviceName: string;
+  /** Shown until the server has worked out the estimate. */
   servicePrice: number;
-  token: string;
   onClose: () => void;
   onSuccess: (bookingId: string) => void;
   /** Book again: the past booking's address, notes and job details. */
   prefill?: BookingPrefill;
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+/** Free start times by the viewer's own date: "2026-12-24" → ["2026-12-24T14:00:00Z", …] */
+type FreeTimes = Map<string, string[]>;
 
-
-/** Format a Date as YYYY-MM-DD in local time */
-function toLocalDate(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
-    d.getDate()
-  ).padStart(2, "0")}`;
-}
-
-/** Build calendar weeks for a given month */
-function buildCalendar(year: number, month: number): (Date | null)[][] {
-  const first = new Date(year, month, 1).getDay();
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const weeks: (Date | null)[][] = [];
-  let week: (Date | null)[] = Array(first).fill(null);
-  for (let d = 1; d <= daysInMonth; d++) {
-    week.push(new Date(year, month, d));
-    if (week.length === 7) {
-      weeks.push(week);
-      week = [];
-    }
+async function loadFreeTimes(providerId: string, serviceId: string, from: Date): Promise<FreeTimes> {
+  const params = new URLSearchParams({
+    start: dateKey(from),
+    end: dateKey(addDays(from, DAYS_PER_LOAD - 1)),
+    service_id: serviceId,
+  });
+  const res = await authFetch(`${API_BASE}/api/availability/${providerId}/range?${params}`);
+  const json = await res.json();
+  if (!res.ok || !json.success) throw new Error(json.error);
+  const days: FreeTimes = new Map();
+  for (const slot of (Object.values(json.data) as { starts_at: string }[][]).flat()) {
+    const day = dateKey(new Date(slot.starts_at));
+    days.set(day, [...(days.get(day) ?? []), slot.starts_at]);
   }
-  if (week.length) {
-    while (week.length < 7) week.push(null);
-    weeks.push(week);
-  }
-  return weeks;
+  return days;
 }
 
-const MONTH_NAMES = [
-  "January","February","March","April","May","June",
-  "July","August","September","October","November","December",
-];
-const DAY_NAMES = ["Su","Mo","Tu","We","Th","Fr","Sa"];
 
-function fmt12h(time24: string): string {
-  const [hStr, mStr] = time24.split(":");
-  const h = parseInt(hStr, 10);
-  const ampm = h >= 12 ? "PM" : "AM";
-  const h12 = h % 12 || 12;
-  return `${h12}:${mStr} ${ampm}`;
-}
 
-// ─── Component ────────────────────────────────────────────────────────────────
-
-export const BookingModal: React.FC<BookingModalProps> = ({
+export const BookingModal: FC<BookingModalProps> = ({
   providerId,
   providerName,
   serviceId,
   serviceName,
   servicePrice,
-  token,
   onClose,
   onSuccess,
   prefill,
 }) => {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => dialog.current?.showModal(), []);
 
-  // Calendar state
-  const [calYear, setCalYear] = useState(today.getFullYear());
-  const [calMonth, setCalMonth] = useState(today.getMonth());
-  const [selectedDate, setSelectedDate] = useState<Date | null>(null);
-
-  // Slots state
-  const [slots, setSlots] = useState<Slot[]>([]);
-  const [slotsLoading, setSlotsLoading] = useState(false);
-  const [selectedSlot, setSelectedSlot] = useState<Slot | null>(null);
+  // When: only times the pro is really free, two weeks at a time
+  const [free, setFree] = useState<FreeTimes>(new Map());
+  const [weeks, setWeeks] = useState(1);          // how many two-week blocks to show
+  const [reload, setReload] = useState(0);
+  const [timesState, setTimesState] = useState<"loading" | "ready" | "failed">("loading");
+  const [day, setDay] = useState<string | null>(null);
+  const [time, setTime] = useState<string | null>(null);
 
   // Job details and the estimate (worked out by the server from the answers)
   const [answers, setAnswers] = useState<JobAnswers>({});
@@ -171,19 +121,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   // Submission
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Tracks whether displayed slots are real provider slots or generated fallbacks
-  const [usedFallback, setUsedFallback] = useState(false);
-  const errorRef = useRef<HTMLDivElement | null>(null);
   // Same booking sent again (network error, double click) → same key → one booking.
   const idempotencyKey = useRef<KeyMemo>(null);
-
-  // Scroll the error into view whenever it appears so users actually see
-  // backend rejections instead of staring at a "still nothing" modal.
-  useEffect(() => {
-    if (error && errorRef.current) {
-      errorRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
-    }
-  }, [error]);
 
   // ── Saved addresses: pick the one this job was at before, else the default ──
   useEffect(() => {
@@ -259,94 +198,50 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     setNotes(p.job_description);
   }, [serviceId, providerId, prefill?.notes]);
 
-  // ── Fetch slots when date changes ──────────────────────────────────────────
+  // ── The pro's free times ───────────────────────────────────────────────────
   useEffect(() => {
-    if (!selectedDate) return;
-    const controller = new AbortController();
+    let current = true;
+    const from = addDays(new Date(), (weeks - 1) * DAYS_PER_LOAD);
+    loadFreeTimes(providerId, serviceId, from)
+      .then((found) => {
+        if (!current) return;
+        setFree((now) => new Map([...now, ...found]));
+        setDay((now) => now ?? [...found.keys()].sort()[0] ?? null);
+        setTimesState("ready");
+      })
+      .catch(() => current && setTimesState("failed"));
+    return () => { current = false; };
+  }, [providerId, serviceId, weeks, reload]);
 
-    async function fetchSlots() {
-      setSlotsLoading(true);
-      setSlots([]);
-      setSelectedSlot(null);
-      setUsedFallback(false);
-      const dateStr = toLocalDate(selectedDate!);
-      try {
-        const res = await fetch(
-          `${API_BASE}/api/availability/${providerId}?date=${dateStr}&service_id=${encodeURIComponent(serviceId)}`,
-          {
-            headers: { Authorization: `Bearer ${token}` },
-            signal: controller.signal,
-          }
-        );
-        const json = await res.json();
-        if (json.success && Array.isArray(json.data)) {
-          const available: Slot[] = (json.data as SlotRaw[])
-            .filter((s) => !s.is_booked)
-            .map((s) => ({
-              id: s.id,
-              startTime: s.start_time,
-              endTime: s.end_time,
-              startsAt: s.starts_at,
-              label: `${fmt12h(s.start_time)} – ${fmt12h(s.end_time)}`,
-            }));
-          setUsedFallback(false);
-          setSlots(available);
-        } else {
-          // No availability endpoint yet — fall back to generated slots
-          setUsedFallback(true);
-          setSlots(generateFallbackSlots());
-        }
-      } catch {
-        if (!controller.signal.aborted) {
-          setUsedFallback(true);
-          setSlots(generateFallbackSlots());
-        }
-      } finally {
-        if (!controller.signal.aborted) setSlotsLoading(false);
-      }
-    }
+  const refreshTimes = () => {
+    setFree(new Map());
+    setDay(null);
+    setTime(null);
+    setTimesState("loading");
+    setWeeks(1);
+    setReload((n) => n + 1);
+  };
 
-    fetchSlots();
-    return () => controller.abort();
-  }, [selectedDate, providerId, serviceId, token]);
-
-  /** Fallback: generate 9am–5pm hourly slots when no availability API data */
-  function generateFallbackSlots(): Slot[] {
-    const out: Slot[] = [];
-    for (let h = 9; h < 17; h++) {
-      const start = `${String(h).padStart(2, "0")}:00`;
-      const end = `${String(h + 1).padStart(2, "0")}:00`;
-      out.push({
-        id: `fallback-${h}`,
-        startTime: start,
-        endTime: end,
-        label: `${fmt12h(start)} – ${fmt12h(end)}`,
-      });
-    }
-    return out;
-  }
+  // A small preview of the chosen photo; the memory is freed when it changes.
+  const [preview, setPreview] = useState<string | null>(null);
+  const choosePhoto = (file: File | null) => {
+    if (preview) URL.revokeObjectURL(preview);
+    setPreview(file && URL.createObjectURL(file));
+    setPhoto(file);
+  };
 
   // ── Submit booking ─────────────────────────────────────────────────────────
   async function handleBook() {
-    if (!selectedDate || !selectedSlot) return;
-    setError(null);
+    const missing = whatIsMissing();
+    setError(missing);
+    if (missing || submitting) return;
     setSubmitting(true);
-
-    // Real slots carry their exact start from the API. Fallback slots (only
-    // when availability couldn't load) use the browser's local time.
-    let scheduledAtIso = selectedSlot.startsAt;
-    if (!scheduledAtIso) {
-      const scheduledAt = new Date(selectedDate);
-      const [h, m] = selectedSlot.startTime.split(":").map(Number);
-      scheduledAt.setHours(h, m, 0, 0);
-      scheduledAtIso = scheduledAt.toISOString();
-    }
 
     const usingSaved = addressChoice !== NEW_ADDRESS;
     const body: Record<string, unknown> = {
       provider_id: providerId,
       service_id: serviceId,
-      scheduled_at: scheduledAtIso,
+      scheduled_at: time,
       notes: notes.trim() || undefined,
       job_details: answers,
       ...(usingSaved
@@ -371,7 +266,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       const json = await res.json();
       if (!res.ok || !json.success) {
         const firstDetail = Array.isArray(json.details) ? json.details[0]?.message : null;
-        setError(firstDetail ? `${json.error} ${firstDetail}` : json.error || "Failed to create booking. Please try again.");
+        // Someone else took it while this form was open: show what's left.
+        if (json.code === "SLOT_UNAVAILABLE") refreshTimes();
+        setError(firstDetail ? `${json.error} ${firstDetail}` : json.error || "We couldn’t send your request. Please try again.");
         return;
       }
       clearDamagePrefill();
@@ -387,480 +284,208 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       }
       onSuccess(json.data.id as string);
     } catch {
-      setError("Network error. Please check your connection and try again.");
+      setError("We couldn’t reach ServiceHub. Check your connection and try again.");
     } finally {
       setSubmitting(false);
     }
   }
 
-  // ── Calendar navigation ────────────────────────────────────────────────────
-  function prevMonth() {
-    if (calMonth === 0) { setCalYear(y => y - 1); setCalMonth(11); }
-    else setCalMonth(m => m - 1);
-  }
-  function nextMonth() {
-    if (calMonth === 11) { setCalYear(y => y + 1); setCalMonth(0); }
-    else setCalMonth(m => m + 1);
-  }
+  const whatIsMissing = (): string | null => {
+    if (quoteError) return quoteError;
+    if (Object.keys(answerErrors).length) return "Check your answers about the job.";
+    if (!time) return "Pick a day and a time.";
+    if (addressChoice !== NEW_ADDRESS) return null;
+    if (!addressStreet.trim() || !addressCity.trim()) return "Add the street and city.";
+    if (!/^[A-Za-z]{2}$/.test(addressState.trim())) return "Write the state as two letters, like NJ.";
+    if (!/^[0-9]{5}(-[0-9]{4})?$/.test(addressZip.trim())) return "The ZIP needs 5 digits.";
+    return null;
+  };
 
-  const isPastDate = (d: Date) => d < today;
-  const weeks = buildCalendar(calYear, calMonth);
+  const days = [...free.keys()].sort();
+  // The estimate is in whole dollars, so the lines can be a few cents off it.
+  const rounding = quote ? quote.estimate_cents - quote.base_cents - quote.lines.reduce((sum, l) => sum + l.cents, 0) : 0;
+  const signed = (cents: number) => (cents < 0 ? `−${dollars(-cents)}` : `+${dollars(cents)}`);
+  const price = quote ? dollars(quote.estimate_cents) : dollars(Math.round(servicePrice * 100));
 
-  const addressReady =
-    addressChoice !== NEW_ADDRESS ||
-    (!!addressStreet.trim() && !!addressCity.trim() &&
-      /^[A-Za-z]{2}$/.test(addressState.trim()) && /^[0-9]{5}(-[0-9]{4})?$/.test(addressZip.trim()));
-  const answersReady = Object.keys(answerErrors).length === 0;
-
-  const canBook =
-    !!selectedDate && !!selectedSlot && addressReady && answersReady && !quoteError && !submitting;
-
-  // ── Render ─────────────────────────────────────────────────────────────────
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ backgroundColor: "rgba(0,0,0,0.45)", backdropFilter: "blur(4px)" }}
-    >
-      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-2xl max-h-[92vh] overflow-y-auto">
+    <dialog ref={dialog} className={`${shared.sheet} ${styles.form}`} aria-labelledby="book-title" onClose={onClose}>
+      <header>
+        <div>
+          <h2 id="book-title">{serviceName}</h2>
+          <p>with {providerName}</p>
+        </div>
+        <button type="button" aria-label="Close" className={shared.close} onClick={() => dialog.current?.close()}><X /></button>
+      </header>
 
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-slate-100">
-          <div>
-            <h2 className="text-xl font-bold text-slate-900">Book Appointment</h2>
-            <p className="text-sm text-slate-500 mt-0.5">
-              {serviceName} · <span className="font-semibold text-teal-700">{providerName}</span>
-            </p>
+      {quote && quote.questions.length > 0 && (
+        <section>
+          <h3 style={{ marginTop: 8 }}>About the job</h3>
+          <JobDetailsFields questions={quote.questions} answers={answers} onChange={setAnswers} errors={answerErrors} />
+        </section>
+      )}
+
+      <section>
+        <h3>When?</h3>
+        {timesState === "failed" ? (
+          <div role="alert" className={shared.notice} style={{ marginTop: 0 }}>
+            We couldn’t load {providerName}’s free times.
+            <div className={shared.acts}>
+              <button type="button" className={`${shared.btn} ${shared.plum}`} onClick={refreshTimes}>Try again</button>
+            </div>
           </div>
-          <button
-            onClick={onClose}
-            className="p-2 rounded-full hover:bg-slate-100 text-slate-500 transition-colors"
-          >
-            <X size={20} />
+        ) : timesState === "loading" && days.length === 0 ? (
+          <div role="status" aria-label="Loading free times" className={styles.waiting} />
+        ) : (
+          <>
+            {days.length === 0 && <p>Nothing free in the next {weeks * 2} weeks.</p>}
+            <div className={styles.days} role="group" aria-label="Days with free times">
+              {days.map((key) => {
+                const date = new Date(`${key}T12:00:00`);
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={key === day}
+                    aria-label={date.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
+                    onClick={() => { setDay(key); setTime(null); }}
+                  >
+                    {date.toLocaleDateString("en-US", { weekday: "short" })}
+                    <b>{date.getDate()}</b>
+                    {date.toLocaleDateString("en-US", { month: "short" })}
+                  </button>
+                );
+              })}
+              {weeks < 4 && (
+                <button
+                  type="button"
+                  className={styles.more}
+                  disabled={timesState === "loading"}
+                  onClick={() => { setTimesState("loading"); setWeeks((n) => n + 1); }}
+                >
+                  {timesState === "loading" ? "Loading…" : "Later days"}
+                </button>
+              )}
+            </div>
+            {day && (
+              <div className={`${styles.options} ${styles.times}`} role="group" aria-label="Start time">
+                {(free.get(day) ?? []).map((t) => (
+                  <button key={t} type="button" className={styles.option} aria-pressed={t === time} onClick={() => { setTime(t); setError(null); }}>
+                    {timeText(t)}
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
+      <section>
+        <h3>Where?</h3>
+        {savedAddresses.length > 0 && (
+          <div role="radiogroup" aria-label="Address">
+            {savedAddresses.map((a) => (
+              <label key={a.id} className={styles.place}>
+                <input type="radio" name="address" checked={addressChoice === a.id} onChange={() => setAddressChoice(a.id)} />
+                <span>
+                  <b>{a.label}</b>
+                  <small>{a.line1}{a.line2 ? `, ${a.line2}` : ""}, {a.city}, {a.state} {a.postal_code}</small>
+                </span>
+                <button
+                  type="button"
+                  aria-label={`Remove saved address ${a.label}`}
+                  onClick={(e) => { e.preventDefault(); void removeSavedAddress(a.id); }}
+                >
+                  Remove
+                </button>
+              </label>
+            ))}
+            <label className={styles.place}>
+              <input type="radio" name="address" checked={addressChoice === NEW_ADDRESS} onChange={() => setAddressChoice(NEW_ADDRESS)} />
+              <span><b>A different address</b></span>
+            </label>
+          </div>
+        )}
+        {addressChoice === NEW_ADDRESS && (
+          <>
+            <div className={styles.address}>
+              <label>Street<input autoComplete="address-line1" maxLength={200} value={addressStreet} onChange={(e) => setAddressStreet(e.target.value)} /></label>
+              <label>City<input autoComplete="address-level2" maxLength={100} value={addressCity} onChange={(e) => setAddressCity(e.target.value)} /></label>
+              <label>State<input autoComplete="address-level1" maxLength={2} placeholder="NJ" value={addressState} onChange={(e) => setAddressState(e.target.value)} /></label>
+              <label>ZIP<input autoComplete="postal-code" inputMode="numeric" maxLength={10} value={addressZip} onChange={(e) => setAddressZip(e.target.value)} /></label>
+            </div>
+            <label className={styles.save}>
+              <input type="checkbox" checked={saveAddress} onChange={(e) => setSaveAddress(e.target.checked)} />
+              Save this address for next time
+            </label>
+          </>
+        )}
+      </section>
+
+      <section>
+        <h3>Anything the pro should know?</h3>
+        <textarea
+          rows={3}
+          maxLength={2000}
+          aria-label="Notes for the pro (optional)"
+          placeholder="Optional. For example: it drips all night, park on the street."
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+        />
+        <label className={styles.photo}>
+          {preview ? <img src={preview} alt="" /> : <Camera size={28} aria-hidden />}
+          <span>
+            {photo ? "Your photo" : "Add a photo of the problem"}
+            <small>{photo ? photo.name : "Optional. Your pro sees it with the request."}</small>
+          </span>
+          {photo && <button type="button" onClick={(e) => { e.preventDefault(); choosePhoto(null); }}>Remove</button>}
+          <input
+            type="file"
+            accept="image/jpeg,image/png"
+            className="sr-only"
+            aria-label="Photo of the problem (optional)"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";   // picking the same file again still fires
+              if (!file) return;
+              const problem = photoProblem(file);
+              setPhotoError(problem);
+              if (!problem) choosePhoto(file);
+            }}
+          />
+        </label>
+        {photoError && <p role="alert" className={shared.error}>{photoError}</p>}
+      </section>
+
+      <div className={styles.bar}>
+        {(error || quoteError) && <p role="alert" className={styles.problem}>{error || quoteError}</p>}
+        <div className={styles.pay}>
+          <div aria-live="polite">
+            <b>{price}</b>
+            <small>{time
+              ? `${new Date(time).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}, ${timeText(time)}`
+              : "Estimate, pay when done"}</small>
+          </div>
+          <button type="button" disabled={submitting} className={`${shared.btn} ${shared.plum}`} onClick={() => void handleBook()}>
+            {submitting ? "Sending…" : "Send request"}
           </button>
         </div>
-
-        <div className="px-6 py-5 space-y-6">
-
-          {/* ── Job details + estimate ─────────────────────────────────────── */}
-          {quoteError ? (
-            <div role="alert" className="flex items-start gap-2 bg-red-50 border border-red-200 text-red-700 rounded-xl px-4 py-3 text-sm">
-              <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />
-              <span>{quoteError}</span>
-            </div>
-          ) : quote && quote.questions.length > 0 && (
-            <section>
-              <div className="flex items-center gap-2 mb-3">
-                <ClipboardList size={16} className="text-teal-600" />
-                <span className="text-sm font-bold text-slate-700 uppercase tracking-wide">
-                  About the job
-                </span>
-                <span className="ml-auto text-sm font-bold text-teal-700" aria-live="polite">
-                  Estimate {dollars(quote.estimate_cents)}
-                </span>
+        {quote && (
+          <details>
+            <summary>How we got this price</summary>
+            <dl>
+              <div>
+                <dt>{quote.price_unit === "hourly" ? `${dollars(quote.price_cents)} an hour for ${quote.duration_minutes / 60} hours` : `${providerName}’s price`}</dt>
+                <dd>{dollars(quote.base_cents)}</dd>
               </div>
-              <JobDetailsFields
-                questions={quote.questions}
-                answers={answers}
-                onChange={setAnswers}
-                errors={answerErrors}
-              />
-            </section>
-          )}
-
-          {/* ── Step 1: Date Picker ────────────────────────────────────────── */}
-          <section>
-            <div className="flex items-center gap-2 mb-3">
-              <Calendar size={16} className="text-teal-600" />
-              <span className="text-sm font-bold text-slate-700 uppercase tracking-wide">
-                Select Date
-              </span>
-            </div>
-
-            {/* Month nav */}
-            <div className="flex items-center justify-between mb-2">
-              <button
-                onClick={prevMonth}
-                className="p-1.5 rounded-full hover:bg-slate-100 transition-colors"
-              >
-                <ChevronLeft size={16} className="text-slate-600" />
-              </button>
-              <span className="text-sm font-bold text-slate-800">
-                {MONTH_NAMES[calMonth]} {calYear}
-              </span>
-              <button
-                onClick={nextMonth}
-                className="p-1.5 rounded-full hover:bg-slate-100 transition-colors"
-              >
-                <ChevronRight size={16} className="text-slate-600" />
-              </button>
-            </div>
-
-            {/* Day headers */}
-            <div className="grid grid-cols-7 mb-1">
-              {DAY_NAMES.map((d) => (
-                <div key={d} className="text-center text-[11px] font-bold text-slate-400 py-1">
-                  {d}
-                </div>
+              {quote.lines.map((l) => (
+                <div key={l.label}><dt>{l.label}</dt><dd>{signed(l.cents)}</dd></div>
               ))}
-            </div>
-
-            {/* Weeks */}
-            {weeks.map((week, wi) => (
-              <div key={wi} className="grid grid-cols-7">
-                {week.map((day, di) => {
-                  if (!day) return <div key={di} />;
-                  const past = isPastDate(day);
-                  const selected =
-                    selectedDate && toLocalDate(day) === toLocalDate(selectedDate);
-                  return (
-                    <button
-                      key={di}
-                      disabled={past}
-                      onClick={() => { setSelectedDate(day); setSelectedSlot(null); }}
-                      className={`
-                        m-0.5 rounded-xl py-2 text-sm font-semibold transition-all
-                        ${past ? "text-slate-300 cursor-not-allowed" : "hover:bg-teal-50 text-slate-700"}
-                        ${selected ? "!bg-teal-600 !text-white shadow-md shadow-teal-200" : ""}
-                      `}
-                    >
-                      {day.getDate()}
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
-          </section>
-
-          {/* ── Step 2: Slot Selector ──────────────────────────────────────── */}
-          {selectedDate && (
-            <section>
-              <div className="flex items-center gap-2 mb-3">
-                <Clock size={16} className="text-teal-600" />
-                <span className="text-sm font-bold text-slate-700 uppercase tracking-wide">
-                  Select Time Slot
-                </span>
-                <span className="text-xs text-slate-400 ml-1">
-                  {toLocalDate(selectedDate)}
-                </span>
-              </div>
-
-              {slotsLoading ? (
-                <div className="flex items-center gap-2 text-slate-400 py-4">
-                  <Loader2 size={16} className="animate-spin" />
-                  <span className="text-sm">Loading availability…</span>
-                </div>
-              ) : slots.length === 0 ? (
-                <p className="text-sm text-slate-400 py-2">
-                  No slots available on this date. Try another day.
-                </p>
-              ) : (
-                <>
-                  {usedFallback && (
-                    <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2.5 mb-2 text-xs text-amber-800">
-                      <span className="mt-0.5">⚠️</span>
-                      <span>
-                        <span className="font-bold">Suggested times only</span> — this provider hasn't set specific availability. These are general windows. The provider will confirm your chosen time after booking.
-                      </span>
-                    </div>
-                  )}
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {slots.map((slot) => (
-                    <button
-                      key={slot.id}
-                      onClick={() => setSelectedSlot(slot)}
-                      className={`
-                        py-2.5 px-3 rounded-xl text-sm font-semibold border transition-all
-                        ${
-                          selectedSlot?.id === slot.id
-                            ? "bg-teal-600 text-white border-teal-600 shadow-md shadow-teal-100"
-                            : "bg-slate-50 text-slate-700 border-slate-200 hover:border-teal-300 hover:bg-teal-50"
-                        }
-                      `}
-                    >
-                      {slot.label}
-                    </button>
-                  ))}
-                </div>
-                </>
-              )}
-            </section>
-          )}
-
-          {/* ── Step 3: Address ────────────────────────────────────────────── */}
-          {selectedSlot && (
-            <section>
-              <div className="flex items-center gap-2 mb-3">
-                <MapPin size={16} className="text-teal-600" />
-                <span className="text-sm font-bold text-slate-700 uppercase tracking-wide">
-                  Service Address
-                </span>
-              </div>
-
-              <div className="space-y-3">
-                {savedAddresses.length > 0 && (
-                  <div className="space-y-2" role="radiogroup" aria-label="Service address">
-                    {savedAddresses.map((a) => (
-                      <label
-                        key={a.id}
-                        className={`flex items-start gap-3 px-4 py-2.5 rounded-xl border cursor-pointer text-sm transition ${
-                          addressChoice === a.id ? "border-teal-500 bg-teal-50/60" : "border-slate-200 hover:border-teal-300"
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name="address"
-                          className="mt-1 accent-teal-600"
-                          checked={addressChoice === a.id}
-                          onChange={() => setAddressChoice(a.id)}
-                        />
-                        <span className="min-w-0 flex-1">
-                          <span className="block font-semibold text-slate-800">
-                            {a.label}{a.is_default && <span className="ml-2 text-[10px] font-bold uppercase text-teal-700">Default</span>}
-                          </span>
-                          <span className="block text-xs text-slate-500 truncate">
-                            {a.line1}{a.line2 ? `, ${a.line2}` : ""}, {a.city}, {a.state} {a.postal_code}
-                          </span>
-                        </span>
-                        <button
-                          type="button"
-                          onClick={(e) => { e.preventDefault(); removeSavedAddress(a.id); }}
-                          className="text-xs text-slate-400 hover:text-red-600"
-                          aria-label={`Remove saved address ${a.label}`}
-                        >
-                          Remove
-                        </button>
-                      </label>
-                    ))}
-                    <label
-                      className={`flex items-center gap-3 px-4 py-2.5 rounded-xl border cursor-pointer text-sm transition ${
-                        addressChoice === NEW_ADDRESS ? "border-teal-500 bg-teal-50/60" : "border-slate-200 hover:border-teal-300"
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="address"
-                        className="accent-teal-600"
-                        checked={addressChoice === NEW_ADDRESS}
-                        onChange={() => setAddressChoice(NEW_ADDRESS)}
-                      />
-                      <span className="font-semibold text-slate-800">A different address</span>
-                    </label>
-                  </div>
-                )}
-
-                {addressChoice === NEW_ADDRESS && (<>
-                <input
-                  type="text"
-                  placeholder="Street address"
-                  value={addressStreet}
-                  onChange={(e) => setAddressStreet(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400 focus:border-transparent transition"
-                />
-                <div className="grid grid-cols-3 gap-2">
-                  <input
-                    type="text"
-                    placeholder="City"
-                    value={addressCity}
-                    onChange={(e) => setAddressCity(e.target.value)}
-                    className="px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400 col-span-1 transition"
-                  />
-                  <input
-                    type="text"
-                    placeholder="State (NJ)"
-                    maxLength={2}
-                    value={addressState}
-                    onChange={(e) => setAddressState(e.target.value)}
-                    className="px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400 transition"
-                  />
-                  <input
-                    type="text"
-                    placeholder="ZIP"
-                    value={addressZip}
-                    onChange={(e) => setAddressZip(e.target.value)}
-                    className="px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400 transition"
-                  />
-                </div>
-                <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    className="accent-teal-600"
-                    checked={saveAddress}
-                    onChange={(e) => setSaveAddress(e.target.checked)}
-                  />
-                  Save this address for next time
-                </label>
-                </>)}
-
-                {/* Notes */}
-                <textarea
-                  rows={2}
-                  placeholder="Notes for provider (optional)"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400 resize-none transition"
-                />
-
-                {/* Photo (optional) */}
-                <label className="flex items-center gap-3 px-4 py-3 rounded-xl border border-dashed border-slate-300 text-sm text-slate-600 cursor-pointer hover:border-teal-400 hover:bg-teal-50/40 transition">
-                  <Camera size={18} className="text-teal-600 flex-shrink-0" aria-hidden />
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-semibold text-slate-800 truncate">
-                      {photo ? photo.name : "Add a photo of the problem (optional)"}
-                    </span>
-                    <span className="block text-xs text-slate-500">
-                      JPEG or PNG, up to 5 MB. The provider sees it with an AI assessment.
-                    </span>
-                  </span>
-                  {photo && (
-                    <button
-                      type="button"
-                      onClick={(e) => { e.preventDefault(); setPhoto(null); }}
-                      className="text-xs text-slate-500 hover:text-red-600"
-                    >
-                      Remove
-                    </button>
-                  )}
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png"
-                    className="sr-only"
-                    aria-label="Photo of the problem (optional)"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0] ?? null;
-                      e.target.value = "";   // picking the same file again still fires
-                      if (!file) return;
-                      if (!["image/jpeg", "image/png"].includes(file.type)) {
-                        setPhotoError("Please choose a JPEG or PNG photo.");
-                      } else if (file.size > 5 * 1024 * 1024) {
-                        setPhotoError("That photo is over 5 MB. Please choose a smaller one.");
-                      } else {
-                        setPhotoError(null);
-                        setPhoto(file);
-                      }
-                    }}
-                  />
-                </label>
-                {photoError && <p role="alert" className="text-xs text-red-600">{photoError}</p>}
-              </div>
-            </section>
-          )}
-
-          {/* ── Error ─────────────────────────────────────────────────────── */}
-          {error && (
-            <div
-              ref={errorRef}
-              role="alert"
-              aria-live="assertive"
-              className="flex items-start gap-2 bg-red-50 border border-red-200 text-red-700 rounded-xl px-4 py-3 text-sm"
-            >
-              <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {/* ── Summary + Confirm ──────────────────────────────────────────── */}
-          {selectedDate && selectedSlot && (
-            <div className="bg-slate-50 rounded-2xl p-4 space-y-1 text-sm">
-              <div className="flex justify-between text-slate-600">
-                <span>Service</span>
-                <span className="font-semibold text-slate-900">{serviceName}</span>
-              </div>
-              <div className="flex justify-between text-slate-600">
-                <span>Provider</span>
-                <span className="font-semibold text-slate-900">{providerName}</span>
-              </div>
-              <div className="flex justify-between text-slate-600">
-                <span>Date</span>
-                <span className="font-semibold text-slate-900">
-                  {selectedDate.toLocaleDateString("en-US", {
-                    weekday: "short", month: "short", day: "numeric",
-                  })}
-                </span>
-              </div>
-              <div className="flex justify-between text-slate-600">
-                <span>Time</span>
-                <span className="font-semibold text-slate-900">{selectedSlot.label}</span>
-              </div>
-              {quote ? (
-                <>
-                  <div className="flex justify-between text-slate-600 pt-1 border-t border-slate-200 mt-1">
-                    <span>
-                      Base price
-                      {quote.price_unit === "hourly" && (
-                        <span className="text-xs text-slate-400">
-                          {" "}({dollars(quote.price_cents)}/hr × {quote.duration_minutes / 60} hr)
-                        </span>
-                      )}
-                    </span>
-                    <span className="font-semibold text-slate-900">{dollars(quote.base_cents)}</span>
-                  </div>
-                  {quote.lines.map((l) => (
-                    <div key={l.label} className="flex justify-between text-slate-600">
-                      <span>{l.label}</span>
-                      <span className="font-semibold text-slate-900">
-                        {l.cents < 0 ? `−${dollars(-l.cents)}` : `+${dollars(l.cents)}`}
-                      </span>
-                    </div>
-                  ))}
-                  <div className="flex justify-between text-slate-600 pt-1 border-t border-slate-200 mt-1">
-                    <span className="font-bold">Estimated price</span>
-                    <span className="font-bold text-teal-700">{dollars(quote.estimate_cents)}</span>
-                  </div>
-                  <p className="text-[11px] text-slate-400">The provider confirms the final price on site.</p>
-                </>
-              ) : (
-                <div className="flex justify-between text-slate-600 pt-1 border-t border-slate-200 mt-1">
-                  <span className="font-bold">Estimated Price</span>
-                  <span className="font-bold text-teal-700">${servicePrice}</span>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* ── Validation hint ──────────────────────────────────────────── */}
-          {(!selectedDate || !selectedSlot) && (
-            <p className="text-xs text-slate-500 -mt-1">
-              {!selectedDate
-                ? "Pick a date to see available time slots."
-                : "Pick a time slot to confirm your booking."}
-            </p>
-          )}
-          {selectedDate && selectedSlot && !addressReady && (
-            <p className="text-xs text-slate-500 -mt-1">
-              Enter the street, city, 2-letter state and ZIP where the job will happen.
-            </p>
-          )}
-
-          {/* ── Actions ────────────────────────────────────────────────────── */}
-          <div className="flex gap-3 pb-1">
-            <button
-              onClick={onClose}
-              className="flex-1 py-3 rounded-2xl border border-slate-200 text-slate-600 font-semibold text-sm hover:bg-slate-50 transition-colors"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={handleBook}
-              disabled={!canBook}
-              className={`
-                flex-1 py-3 rounded-2xl font-bold text-sm transition-all flex items-center justify-center gap-2
-                ${canBook
-                  ? "bg-teal-600 text-white hover:bg-teal-700 shadow-lg shadow-teal-200 active:scale-[0.98]"
-                  : "bg-slate-100 text-slate-400 cursor-not-allowed"}
-              `}
-            >
-              {submitting ? (
-                <>
-                  <Loader2 size={16} className="animate-spin" />
-                  Booking…
-                </>
-              ) : (
-                "Confirm Booking"
-              )}
-            </button>
-          </div>
-        </div>
+              {rounding !== 0 && <div><dt>Rounded to the dollar</dt><dd>{signed(rounding)}</dd></div>}
+            </dl>
+            <p>Your pro confirms the final price before starting.</p>
+          </details>
+        )}
       </div>
-    </div>
+    </dialog>
   );
 };

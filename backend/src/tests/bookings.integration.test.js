@@ -200,7 +200,11 @@ describeIfDb('availability and bookings (real database)', () => {
 
   // ── Reading bookings ──────────────────────────────────────────────────────
   it('shows a booking to its customer and provider, and 404 to anyone else', async () => {
-    expect((await request(app).get(`/api/bookings/${mayaBookingId}`).set(auth(MAYA))).statusCode).toBe(200);
+    const mine = await request(app).get(`/api/bookings/${mayaBookingId}`).set(auth(MAYA));
+    expect(mine.statusCode).toBe(200);
+    // The visit page says "Pat is on the way" and picks a photo by trade.
+    expect(mine.body.data.provider.full_name).toMatch(/^Pat /);
+    expect(mine.body.data.service.category_slug).toBe('plumbing');
     expect((await request(app).get(`/api/bookings/${mayaBookingId}`).set(auth(PAT))).statusCode).toBe(200);
     expect((await request(app).get(`/api/bookings/${mayaBookingId}`).set(auth(OMAR))).statusCode).toBe(404);
   });

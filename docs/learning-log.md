@@ -1641,3 +1641,43 @@ request, before they had accepted it.
 job finished exactly at Monday 00:00 counts while one a second earlier doesn't). In the browser: a
 job from "on my way" to "done" with earnings going from $125 to $220, accepting a request, a
 customer's photo, the setup checklist, and the calendar on desktop and phone.
+
+## 2026-12-22 — Login, sign up, booking and tracking (PR #55, branch `feat/booking-screens`)
+
+### The problem
+The last old-looking screens were the ones every customer has to pass: sign up, pick a pro, book, follow
+the visit. Reading the code turned up more than looks:
+- Sign up asked for a date of birth and home address, then `App.tsx` ignored them.
+- The booking form invented 9-to-5 times whenever the pro's real times failed to load.
+- Opening several tabs at once could log you out.
+
+### What changed
+- **Login** is one form for everyone. **Sign up** went from ten boxes to four and an "I'm 18 or older" tick.
+- **Booking** uses `GET /api/availability/:id/range`, which already existed: one request for 14 days, so the
+  form can show only days with free times. "Later days" loads the next 14.
+- **`VisitTrack` and `lib/visits.ts`** hold the progress line and the headlines ("Pat is on the way"), so
+  the dashboard and the visit page can't say different things.
+- **`lib/session.ts`**: tabs take turns renewing the login.
+
+### The several-tabs bug
+Each renewal swaps the refresh token for a new one, and an old token coming back means "stolen", so the
+server ends the session. That's a good rule. But tabs share one cookie: if two send the same token at the
+same moment, the second one looks like a thief. A variable can't fix that, since each tab has its own.
+`navigator.locks.request("name", fn)` is a lock shared by all tabs of a site: the second tab waits, then
+sends the new cookie. The database proved the cause (`revoked_reason = 'reuse_detected'`).
+
+### Concepts
+- **Only collect what you use.** Personal data you don't need is a risk for the user and work for you.
+- **A fallback must be true.** Made-up data that looks real is worse than an error with "Try again".
+- **Race condition:** two things that are fine alone and break when they overlap. Look for state shared by
+  more people (here: tabs) than the code expects.
+- **401 is not 429 or 500.** "Your login is over", "slow down" and "my fault" need different reactions.
+- **Responsive** means the layout fits the screen it's on. A script can catch sideways scrolling, but only
+  looking at a tablet showed the wrapped menu.
+
+### Testing
+- 372 backend tests, lint and build.
+- In the browser: pro sign up, wrong password, login that returns to the page you were on, booking,
+  "pick a time" reminder, live steps from accepted to done, a declined request.
+- Every page at 320, 375, 768 and 1280 px: no sideways scrolling.
+- Tabs: 24 opened in groups of six, all stayed logged in. "Book again" with a photo.

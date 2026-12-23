@@ -6,11 +6,13 @@ import { CancelBookingButton } from "../components/CancelBookingButton";
 import { PriceTag } from "../components/PriceTag";
 import { RateVisit } from "../components/RateVisit";
 import { SnapCard } from "../components/SnapCard";
+import { VisitTrack } from "../components/VisitTrack";
 import { formatCents } from "../lib/catalog";
 import { useLiveEvents } from "../lib/liveEvents";
 import { setPendingPhoto } from "../lib/pendingPhoto";
 import { servicePhoto } from "../lib/servicePhotos";
 import { API_BASE, authFetch } from "../lib/session";
+import { firstName, STEP_OF, visitHeadline } from "../lib/visits";
 import { timeText, whenText } from "../lib/when";
 import styles from "./Screens.module.css";
 
@@ -30,22 +32,8 @@ interface Visit {
   reviewed: boolean;
 }
 
-const STEPS = ["Requested", "Accepted", "On the way", "Working", "Done"];
-const STEP_OF: Partial<Record<Visit["state"], number>> = { pending: 0, confirmed: 1, on_the_way: 2, in_progress: 3 };
-
 const money = (dollars: number) => formatCents(Math.round(dollars * 100));
-const firstName = (name: string) => name.trim().split(/\s+/)[0];
 const longDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric" });
-
-const headline = (v: Visit) => {
-  const pro = firstName(v.providerPerson);
-  switch (v.state) {
-    case "pending": return `Waiting for ${pro} to accept`;
-    case "on_the_way": return `${pro} is on the way`;
-    case "in_progress": return `${pro} is working on it`;
-    default: return `${pro} is coming ${whenText(v.date)}`;
-  }
-};
 
 async function loadVisits(status: "upcoming" | "completed"): Promise<Visit[]> {
   const res = await authFetch(`${API_BASE}/api/dashboard/customer?status=${status}`);
@@ -125,19 +113,9 @@ export const CustomerDashboard: FC<CustomerDashboardProps> = ({ user, onNavigate
     return (
       <section className={styles.visit} aria-label="Your next visit">
         <div className={styles.visitText}>
-          <h1 aria-live="polite">{headline(v)}</h1>
+          <h1 aria-live="polite">{visitHeadline(v.state, v.providerPerson, v.date)}</h1>
           <p className={styles.sub}>{v.serviceName}{when}<br />{v.address}</p>
-          <ol className={styles.track} aria-label="Progress">
-            {STEPS.map((label, i) => (
-              <li
-                key={label}
-                className={i < step ? styles.done : i === step ? styles.now : undefined}
-                aria-current={i === step ? "step" : undefined}
-              >
-                {label}
-              </li>
-            ))}
-          </ol>
+          <VisitTrack status={v.state} />
           <div className={styles.acts}>
             <button
               type="button"

@@ -89,7 +89,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           ServiceHub
         </button>
 
-        <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
+        <nav aria-label="Main" className="hidden items-center gap-1 lg:flex">
           {links.map((l) => (
             <button
               key={l.path}
@@ -114,7 +114,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {user && user.role !== UserRole.ADMIN && <NotificationBell onOpenBookings={openBookings} />}
 
           {user ? (
-            <div className="hidden items-center gap-1 md:flex">
+            <div className="hidden items-center gap-1 lg:flex">
               <button
                 type="button"
                 onClick={() => go("/profile/me")}
@@ -140,7 +140,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 type="button"
                 onClick={() => go("/login")}
-                className="hidden min-h-[44px] rounded-full px-4 text-[15px] font-semibold text-slate-700 transition-colors hover:bg-slate-100 md:block"
+                className="hidden min-h-[44px] rounded-full px-4 text-[15px] font-semibold text-slate-700 transition-colors hover:bg-slate-100 lg:block"
               >
                 Log in
               </button>
@@ -160,7 +160,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             aria-expanded={isOpen}
             aria-controls="mobile-menu"
             aria-label={isOpen ? "Close menu" : "Open menu"}
-            className="grid h-11 w-11 place-items-center rounded-full text-slate-700 transition-colors hover:bg-slate-100 md:hidden"
+            className="grid h-11 w-11 place-items-center rounded-full text-slate-700 transition-colors hover:bg-slate-100 lg:hidden"
           >
             {isOpen ? <X size={24} /> : <Menu size={24} />}
           </button>
@@ -171,7 +171,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         <nav
           id="mobile-menu"
           aria-label="Menu"
-          className="absolute inset-x-3 top-full mt-2 rounded-3xl border border-slate-200 bg-white p-2 shadow-xl md:hidden"
+          className="absolute inset-x-3 top-full mt-2 rounded-3xl border border-slate-200 bg-white p-2 shadow-xl lg:hidden"
         >
           {links.map((l) => (
             <button key={l.path} type="button" onClick={() => go(l.path)} className={menuItem}>
