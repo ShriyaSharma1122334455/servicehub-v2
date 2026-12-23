@@ -2,7 +2,7 @@
 
 ### _The AI-First Home Services Marketplace_
 
-> Connecting verified professionals with homeowners — powered by computer vision, and intelligent automation.
+> Take a photo of what's broken, see what it should cost, and book someone to fix it.
 
 > **🚧 v2 rebuild in progress (Dec 2026).** This repository is a production-grade rebuild of the original capstone project: a new PostgreSQL schema, our own authentication, Docker, and load testing. See [Project status](#project-status) for what works today. Built with support from a **GitHub Microgrant**.
 
@@ -12,13 +12,13 @@
 
 ServiceHub is a two-sided marketplace that makes hiring a home service professional as trustworthy as it is convenient.
 
-On one side, homeowners who need plumbing, electrical, cleaning, or pest control services can find verified professionals, get AI-powered damage assessments from a photo, and book in minutes. On the other side, service providers get a platform that validates their credentials, manages their bookings, and helps them build a credible digital presence.
+On one side, homeowners who need plumbing, electrical, cleaning, or pest control services can get an AI damage assessment and a price range from a photo, compare providers, and book in minutes. On the other side, service providers get a platform that manages their services, hours and bookings, and helps them build a reputation through reviews.
 
-The core bet is simple: **trust is the product**. Not the booking interface. Not the search bar. Trust — and AI is how we deliver it at scale without a human reviewer touching every single registration.
+The core bet is simple: **trust is the product**. People hesitate to hire because they don't know what a job should cost or what happens after they book. ServiceHub answers both: a fair price range up front, and a live timeline until the work is done.
 
-Every provider on ServiceHub is verified by machine before a single customer ever sees their profile. Every homeowner can upload a photo of a broken pipe or exposed wire and get an instant, intelligent recommendation — before they even know what category of service they need.
+Every homeowner can upload a photo of a broken pipe or exposed wire and get an instant, intelligent recommendation — before they even know what category of service they need.
 
-This is not a directory. This is not a lead generation tool. ServiceHub is an end-to-end platform where the entire journey — from "I have a problem" to "the professional showed up and got paid" — happens in one place, with AI woven into every critical decision point.
+This is not a directory. This is not a lead generation tool. ServiceHub is an end-to-end platform where the entire journey — from "I have a problem" to "the professional showed up and fixed it" — happens in one place, with AI woven into every critical decision point.
 
 ---
 
@@ -46,10 +46,10 @@ The home services industry in the US is a **$600B+ market** with a trust problem
 
 | Problem                 | ServiceHub Solution                                                                   |
 | ----------------------- | ------------------------------------------------------------------------------------- |
-| Unverified providers    | Multi-step verification — ID OCR, face matching, NSOPW background check               |
+| Not knowing who to trust | Reviews only from customers with a completed booking                                 |
 | No damage assessment    | Computer vision damage analysis — upload a photo, get a service recommendation        |
 | Fragmented experience   | End-to-end platform — browse, book, review in one place                               |
-| No mutual trust         | Both providers AND customers go through identity verification                         |
+| No idea what's happening | Live booking timeline: accepted, on the way, working, done                            |
 | Manual booking          | Online booking from the provider's real availability — double bookings are impossible |
 | No intelligent guidance | AI chatbot that answers with the user's own role and bookings as context              |
 
@@ -96,6 +96,7 @@ What works on the rebuilt stack today, and what is being moved over.
 | Admin support queue: work complaints from open to resolved; the customer is notified and the chat knows the outcome | ✅ Done                                              |
 | New look across the app and a new landing page (video hero, photo-to-booking walkthrough)                        | ✅ Done                                              |
 | Free photo check without an account (one a day per browser, with per-address and whole-site limits)              | ✅ Done                                              |
+| Redesigned photo result and customer dashboard (next visit first, cancel, rate, book again)                      | ✅ Done                                              |
 | Hardening: deadlock retries, idempotency keys, security headers (CSP), CORS, request ids, error pages            | ✅ Done                                              |
 | Provider week calendar                                                                                           | ✂️ Cut (time)                                        |
 | Identity verification, support form, password reset                                                              | ✂️ Removed (out of scope for v2)                     |
@@ -288,10 +289,10 @@ Licensed and independent plumbers, electricians, cleaners, and pest control spec
 ### What Makes ServiceHub Stand Out
 
 **1. AI is not a feature — it is the foundation**
-Every other platform treats AI as a nice-to-have. We built the trust layer entirely on AI. Verified Damage assessment, and intelligent guidance are not add-ons. They are how the platform works.
+The photo assessment is where a job starts: it says what's wrong, what it should cost and which service fixes it. The same assessment goes to the provider with the booking.
 
-**2. Mutual verification**
-We verify both sides. Not just providers. A homeowner on ServiceHub has also confirmed their identity — which means providers know they're dealing with a real, accountable person. No other mainstream platform does this.
+**2. No surprises after booking**
+Customers see each step live, from accepted to on the way to done, without refreshing the page. Double bookings are impossible: the database itself refuses them.
 
 **3. Damage assessment before booking**
 No other home services platform helps the customer figure out what they actually need before they book. We do. Upload a photo, get a recommendation. This reduces wrong bookings, increases satisfaction, and makes the platform genuinely useful even before a booking happens.
@@ -300,7 +301,7 @@ No other home services platform helps the customer figure out what they actually
 The assistant answers with the signed-in user's real bookings, prices and complaints, which it looks up with tools that only ever read that user's own data. Customers can report a problem in plain words: the assistant drafts the complaint, the customer checks it and presses "File complaint", and gets a reference like CMP-000123 to ask about later. The model can draft but never file, so a confused or tricked model can't act on anyone's behalf. An admin works the complaint in a support queue (urgent first); each status change notifies the customer, and the resolution note is what the assistant tells them when they ask.
 
 **5. One platform, zero fragmentation**
-Browse, verify, book, pay, review — everything in one place. No external payment links, no WhatsApp conversations to close the deal, no separate review platforms.
+Browse, compare, book, follow the visit and review in one place. (Payment is between the customer and the provider for now.)
 
 ---
 

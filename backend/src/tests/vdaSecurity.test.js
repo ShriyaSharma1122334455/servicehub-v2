@@ -331,6 +331,21 @@ describe('VDA Security - Response Validation', () => {
     expect(sanitized.recommendation).toContain('onerror=&quot;boom()&quot;');
   });
 
+  it('should pass on a short title, escaped, and drop an unusable one', () => {
+    const response = {
+      assessment: 'Dripping tap', recommendation: 'Call a plumber',
+      estimated_cost_usd: '$120-$180', confidence_score: '85%',
+    };
+    const titleFor = (title) => validateVdaResponse({ ...response, title }).sanitized.title;
+
+    expect(titleFor('Your tap has a worn-out washer')).toBe('Your tap has a worn-out washer');
+    expect(titleFor('<b>Tap</b>')).toBe('&lt;b&gt;Tap&lt;/b&gt;');
+    expect(titleFor(undefined)).toBe('');
+    expect(titleFor(42)).toBe('');
+    expect(titleFor('x'.repeat(200))).toBe('');
+    expect(titleFor('bad\x00title')).toBe('');
+  });
+
   it('should reject responses containing disallowed control characters', () => {
     const response = {
       assessment: 'Normal text\x00with null',
@@ -430,7 +445,7 @@ describe('VDA Security - Response Validation', () => {
     expect(isValid).toBe(true);
     expect(sanitized).not.toHaveProperty('malicious_field');
     expect(sanitized).not.toHaveProperty('internal_data');
-    expect(Object.keys(sanitized)).toHaveLength(4);
+    expect(Object.keys(sanitized)).toHaveLength(5);
   });
 
   it('should accept valid confidence score formats', () => {

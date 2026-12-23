@@ -62,6 +62,20 @@ describeIfDb('dashboards (real database, dev seed)', () => {
       ]);
     });
 
+    it('gives each booking what the next-visit card shows', async () => {
+      const res = await get(MAYA, '/api/dashboard/customer?status=upcoming');
+      const { rows } = await query(
+        `SELECT u.full_name, b.address_line1, b.address_city
+           FROM bookings b JOIN users u ON u.id = b.provider_id WHERE b.id = $1`,
+        [res.body.bookings[0].id],
+      );
+      expect(res.body.bookings[0]).toMatchObject({
+        state: 'pending', serviceSlug: 'panel-upgrade', categorySlug: 'electrical', price: 1850,
+        providerPerson: rows[0].full_name,
+        address: `${rows[0].address_line1}, ${rows[0].address_city}`,
+      });
+    });
+
     it('filters by status', async () => {
       const done = await get(MAYA, '/api/dashboard/customer?status=completed');
       expect(done.body.bookings.map((b) => b.serviceName)).toEqual(['Drain cleaning']);

@@ -64,6 +64,8 @@ _OUTPUT_FIELD_LIMITS = {
     "estimated_cost_usd": 60,
     "confidence_score": 8,
 }
+# Nice to have: an answer without it is still a good answer.
+_TITLE_MAX_LENGTH = 80
 
 # Response schema enforced by Gemini JSON mode. Any text-in-image prompt
 # injection that tries to mutate the output shape will be rejected by the
@@ -71,6 +73,7 @@ _OUTPUT_FIELD_LIMITS = {
 _RESPONSE_SCHEMA = {
     "type": "object",
     "properties": {
+        "title": {"type": "string", "maxLength": _TITLE_MAX_LENGTH},
         "assessment": {"type": "string", "maxLength": _OUTPUT_FIELD_LIMITS["assessment"]},
         "recommendation": {"type": "string", "maxLength": _OUTPUT_FIELD_LIMITS["recommendation"]},
         "estimated_cost_usd": {"type": "string", "maxLength": _OUTPUT_FIELD_LIMITS["estimated_cost_usd"]},
@@ -165,8 +168,9 @@ Output format: respond with ONLY a single valid JSON object, no prose, no markdo
 fences, no comments, no trailing text. Use this exact schema:
 
 {
-  "assessment": "2-4 sentences. Concrete, grounded in visible evidence. Reference the user's goal.",
-  "recommendation": "Expert next steps. What to hire, what to ask the contractor, any prep the customer should do first.",
+  "title": "What is wrong, as a headline of 3-8 words in plain language, no full stop, e.g. \\"Your tap has a worn-out washer\\". If you are not sure, say what it looks like: \\"This looks like water damage\\".",
+  "assessment": "2-3 short sentences in plain, everyday words, speaking to the customer. Say what you see that is wrong, the likely cause, and what fixing it involves. Leave out anything that looks fine. Do not repeat the title. Answer the user's goal if they gave one.",
+  "recommendation": "1-3 short sentences. First what the customer should do or avoid until it is fixed, then which kind of professional to hire.",
   "estimated_cost_usd": "USD range with $ sign, e.g. \\"$450-$900\\". Full professional quote (labor + materials + overhead). Never blank, never \\"N/A\\".",
   "confidence_score": "Whole-number percentage with % sign, e.g. \\"75%\\". Must reflect image quality and goal relevance."
 }
@@ -175,7 +179,7 @@ Rules:
 - Do NOT include any text outside the JSON object.
 - Do NOT use markdown code fences.
 - Do NOT ask the user clarifying questions; work with what is provided.
-- All four fields are required and must be non-empty strings.
+- All five fields are required and must be non-empty strings.
 """
 
 
@@ -552,5 +556,6 @@ def assess_image(
             logger.warning("Model response missing or empty field after scrub: %s", field)
             return None
         scrubbed[field] = value
+    scrubbed["title"] = _scrub_model_field(parsed.get("title"), _TITLE_MAX_LENGTH) or ""
 
     return scrubbed

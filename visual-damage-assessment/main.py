@@ -164,6 +164,7 @@ else:
 
 
 class AssessmentResponse(BaseModel):
+    title: str = ""  # short headline; empty if the model left it out
     assessment: str
     recommendation: str
     estimated_cost_usd: str

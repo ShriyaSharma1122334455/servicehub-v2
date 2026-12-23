@@ -5,6 +5,8 @@ import { useLiveEvents } from "../lib/liveEvents";
 import { BookingTimeline, type TimelineEntry } from "../components/BookingTimeline";
 import { JobDetailsList } from "../components/JobDetailsFields";
 import { BookAgainButton } from "../components/BookAgainButton";
+import { CancelBookingButton } from "../components/CancelBookingButton";
+import { whenText } from "../lib/when";
 import type { JobDetail } from "../lib/jobDetails";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -232,6 +234,17 @@ export const BookingConfirmation: React.FC<BookingConfirmationProps> = ({
             <BookAgainButton
               bookingId={booking.id}
               onBooked={(id) => onNavigate(`/booking-confirmation/${id}`)}
+            />
+          </div>
+        )}
+
+        {(booking.status === "pending" || booking.status === "confirmed") && (
+          <div className="flex justify-center">
+            <CancelBookingButton
+              bookingId={booking.id}
+              summary={`${booking.service?.name ?? "Your booking"} ${whenText(booking.scheduled_at)}`}
+              className="min-h-[44px] px-4 text-sm font-semibold text-slate-600 underline underline-offset-4 hover:text-slate-900"
+              onCancelled={() => void load(true)}
             />
           </div>
         )}
