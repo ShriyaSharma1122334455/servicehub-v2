@@ -60,7 +60,7 @@ problem → measurement before → change → measurement after.
 ### Ship
 - [x] **Deployment**: database, Redis, backend, worker, frontend, VDA. *Live Dec 18 on AWS
   (#16, #17); VDA added in #19.*
-- [ ] **Load test re-run** with Redis before/after numbers
+- [x] **Load test re-run** with Redis before/after numbers, and on the live site. *Done: #59*
 - [ ] **`docs/system-design.md`**: architecture, plus "how it scales"
 - [x] **Polish + demo data**: labelled demo profiles, private sample passwords, honest FAQ. *Done: #56, #57*
 

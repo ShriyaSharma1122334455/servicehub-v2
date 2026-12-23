@@ -1,0 +1,6 @@
+# Added on top of compose.yaml to measure the API without Redis:
+#   docker compose -f compose.yaml -f loadtest/no-redis.yaml --profile loadtest up -d ...
+services:
+  api:
+    environment:
+      REDIS_URL: ""

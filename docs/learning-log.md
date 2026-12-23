@@ -1818,3 +1818,32 @@ say when they'd arrive.
 - The real worker, with a visit moved to 50 minutes from now: both people were reminded within a minute.
 - In the browser: the calendar file's contents, the Google link, and setting out with "20 minutes" on a phone-sized
   screen. The file wasn't opened in Apple Calendar or Outlook.
+
+## 2026-12-23 — Load tests: Redis, and the live site (PR #59, branch `test/aws-load-test`)
+
+### The questions
+1. How much does Redis really help?
+2. How many people can use the live site at once?
+
+They need different tests. For the first, only one thing may change, so it runs on one laptop with the same data. For
+the second, everything has to be real: internet, HTTPS, CloudFront and the small server.
+
+### What we found
+- **Redis: 2.1x with one API instance, 2.6x with three.** PostgreSQL went from about 3 busy cores to almost none.
+- **Live: 800 visitors at once, 389 requests/s, p95 48 ms, nothing failed.** We stopped there, so the limit is unknown.
+
+### Concepts
+- **Requests per second or visitors?** Virtual users without pauses measure the most a server can do. With pauses they
+  measure people. 800 people reading for 2 seconds a page make about 390 requests a second, not thousands.
+- **p95:** 95% of requests were at least this fast. An average hides the slow ones.
+- **The bottleneck moves.** Without Redis the database was the limit, so more API servers helped less (1.8x for three).
+  With Redis the API is the limit, and more servers help more (2.2x).
+- **Check numbers against a quick sum.** The first live run said 800 visitors made fewer requests than 400. That can't
+  be right when nothing is slower or failing. It was the measuring that was wrong, not the site.
+- **Say what a test doesn't show.** "800 visitors" is true for browsing. It says nothing about 800 people booking.
+- **An emergency stop.** `abortOnFail` ends the test when errors or delays pass a limit, so testing a live site can't
+  keep it down.
+
+### Testing
+- The visitor test first ran on the laptop, then with 5 visitors on the live site, then in full.
+- The site's health check answered normally every 15 seconds during the full run.

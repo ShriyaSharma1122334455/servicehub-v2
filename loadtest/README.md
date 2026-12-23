@@ -11,6 +11,8 @@ k6 ──► nginx (lb, :8080) ──► api × N (production image, 1 CPU each)
 | File | What it is |
 |---|---|
 | `browse.js` | k6 scenario: categories → services in a category → providers for a service (2 pages) → service details |
+| `visitors.js` | k6 scenario for the live site: people looking for a pro near their ZIP, with pauses to read. Climbs in steps and stops itself if the site struggles |
+| `no-redis.yaml` | Runs the API without Redis, for a before/after comparison |
 | `nginx.conf` | Load balancer: spreads requests over every `api` container, retries on another one if an instance fails |
 | `results/` | One JSON file per run (`<RUN_NAME>.json`) with every metric k6 recorded |
 
@@ -40,8 +42,23 @@ commands with `MSYS_NO_PATHCONV=1` there).
    `docker stop servicehub-api-2` in a second terminal.
 6. Clean up: `docker compose --profile loadtest down`
 
+To measure without Redis, add the extra file to **both** commands in step 3:
+`docker compose -f compose.yaml -f loadtest/no-redis.yaml --profile loadtest …`
+
 **Always pass `--no-deps` to `docker compose run`.** Without it, Compose restarts the
 services k6 depends on and quietly scales `api` back to 1 instance mid-test.
+
+## Testing the live site
+
+Only test a site you own, and expect it to be slower for a few minutes. Start small to check the firewall lets it through:
+
+```powershell
+docker compose --profile loadtest run --rm --no-deps k6 run -e BASE_URL=https://your-site -e STEPS=5 /scripts/visitors.js
+docker compose --profile loadtest run --rm --no-deps k6 run -e BASE_URL=https://your-site /scripts/visitors.js
+```
+
+It only reads, and stops itself when over 2% of requests fail or the p95 passes 2 seconds. Run `docker stats` on the
+server meanwhile to see what is busy.
 
 ## What's measured
 
