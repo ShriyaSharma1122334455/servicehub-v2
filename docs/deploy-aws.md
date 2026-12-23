@@ -45,9 +45,6 @@ Each step says **what** to do and **why**, so you learn the AWS pieces as you go
 `deploy/aws/deploy.sh` pulls the latest `main`, rebuilds the API, builds the
 website and uploads it to S3. Secrets live only in `deploy/aws/.env` on the server.
 
-**Before you start:** the deploy files must be on `main`, so merge the
-`feat/deploy` PR first.
-
 ---
 
 ## Step 1 — Create the AWS account (Free plan)

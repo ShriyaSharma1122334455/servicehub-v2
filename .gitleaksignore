@@ -12,9 +12,3 @@
 
 # README examples with a placeholder token ("your_secret…").
 f5c89c7b7541bcb45880befc770297286f8400dd:visual-damage-assessment/README.md:curl-auth-header:81
-afcd9d573a4df7eb09d4d4436bb5486c70a7bfaa:visual-damage-assessment/README.md:curl-auth-header:83
-
-# A Resend API key committed in April 2026 (removed from the file on Apr 19,
-# still in the history). It looks real: it MUST be revoked at resend.com by
-# the account that created it before this repository is made public.
-20c28e9eea811d0c50221bb7830c57add1b37c96:ai-services/.env.example:generic-api-key:34

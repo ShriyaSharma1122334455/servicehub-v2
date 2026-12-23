@@ -146,10 +146,9 @@ pytest tests/test_main.py -v
 ```
 
 **Test Coverage:**
-- 65 tests covering endpoints, image safety, prompt sanitization, rate limiting, and configuration
-- FastAPI endpoint + image-safety + rate-limit tests — `tests/test_main.py` (20 tests)
-- Gemini vision logic and model fallback tests — `tests/test_gemini_vision.py` (44 tests)
-- Startup / `VDA_REQUIRE_AUTH` validation tests — `tests/test_startup.py` (9 tests)
+- FastAPI endpoint + image-safety + rate-limit tests — `tests/test_main.py`
+- Gemini vision logic and model fallback tests — `tests/test_gemini_vision.py`
+- Startup / `VDA_REQUIRE_AUTH` validation tests — `tests/test_startup.py`
 
 ## Available models
 

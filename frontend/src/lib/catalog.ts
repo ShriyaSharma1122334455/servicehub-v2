@@ -83,14 +83,6 @@ export function formatDuration(minutes: number): string {
   return rest ? `${hours} hr ${rest} min` : `${hours} hr`;
 }
 
-/** Emoji per category slug (the API stores a short icon name, not an emoji). */
-export const CATEGORY_EMOJI: Record<string, string> = {
-  plumbing: "🔧",
-  electrical: "⚡",
-  cleaning: "✨",
-  "pest-control": "🐜",
-};
-
 /**
  * When a provider is next free, in the viewer's own time zone:
  * "Today, 2:00 PM", "Tomorrow, 9:00 AM", "Wed, Dec 17, 9:00 AM".

@@ -1873,3 +1873,26 @@ diagram without Redis or the queue, and claims about competitors that nobody had
 - The API and the photo service start with only the example settings from the README. A complete setup on a clean
   computer wasn't tried.
 - A booking timed on the laptop: median 30 ms over 18 bookings, one at a time.
+
+## 2026-12-23 — Final cleanup (PR #61, branch `chore/final-cleanup`)
+
+### The problem
+Making a repo public shows its whole history, not only today's files. One last look at both.
+
+### What changed
+- Every text file ever committed here was searched for keys, passwords, private addresses and server names.
+- Code nobody uses, and text that was no longer true, was removed.
+
+### What turned up
+A note in the repo said an old email key was "still in the history". It isn't: that commit was on a branch that never
+came along to this repo. The note was removed, so the CI scan would now stop on that key if it ever appeared.
+
+### Concepts
+- **Search the history, not the folder.** Deleting a key from a file leaves it in every older commit.
+- **Branches count too.** A public repo shows all its branches, including ones nobody merged.
+- **When a check finds nothing, check the check.** The search missed a key we thought was there. It was right, but that had
+  to be proved.
+- **A leaked key has to be revoked.** Hiding or deleting it doesn't help: someone may already have a copy.
+
+### Testing
+- Backend, frontend and photo-service checks, plus the same secret scan as CI, on the whole history.

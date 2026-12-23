@@ -3,6 +3,12 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#61] Final cleanup — 2026-12-23
+- **No real keys or private files in this repo's history.** All 1,278 text files ever committed to it were checked.
+- **Unused code removed:** frontend types from the first version, an emoji list, an error helper and two logos.
+- **The browser tab** now says "know home repair costs before booking", like the front page.
+- **Old text fixed** in the roadmap, the deploy guide and the photo service's README.
+
 ## [#60] System design document, shorter README — 2026-12-23
 - **[System design](docs/system-design.md):** what was slow or wrong in the first version, how each part was fixed, how it
   works now, what happens when something fails, and what would change with more users.
