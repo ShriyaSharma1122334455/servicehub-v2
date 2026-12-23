@@ -7,7 +7,7 @@ Agreed on 2026-12-09. What the grant needs: a public repo, a **live deployment**
 measurement calls for it, never just to have it on the list. Every step is its own PR:
 problem → measurement before → change → measurement after.
 
-## Pending
+## The list
 
 ### Foundations (system design)
 - [x] **Redis**: rate limits shared by every instance (each instance counted on its own
@@ -90,27 +90,13 @@ problem → measurement before → change → measurement after.
 | Dec 24 | ZIP matching + demo pros | Done Dec 22 (#56), 2 days early |
 | Dec 25 | Day off | |
 | Dec 23 | Reminders + add to calendar · **Feature freeze** | Done (#58), 3 days early. No new features after this |
-| Dec 24 | Load test on AWS + `docs/system-design.md` · fixes | Measures the final code |
-| Dec 26 | Final cleanup · click through the live site | |
+| Dec 24 | Load test on AWS + `docs/system-design.md` · fixes | Done Dec 23 (#59, #60), a day early |
+| Dec 26 | Final cleanup · click through the live site | Cleanup done Dec 23 (#61) |
 | Dec 27–28 | Video script and recording | |
 | Dec 29 | DEV.to post · repo public | Revoke the old Resend key first |
 | Dec 30 | LinkedIn/X posts · **Submit** | |
 | Dec 31 | Spare day | |
 
-**If behind, cut in this order:** pro's arrival time → hour-before reminder → ZIP matching.
-Deployment, the guest photo check, the video and the posts are fixed.
-
 ## Considered and left out (on purpose)
 
-The short version is in the [system design](system-design.md#11-left-out-on-purpose).
-
-| Idea | Why not now | When it would make sense |
-|---|---|---|
-| Elasticsearch | ~100 services; Postgres full-text + `pg_trgm` covers fuzzy search, and a GIN index is already an inverted index | Millions of documents, or synonyms/relevance tuning beyond Postgres. A stretch goal if ahead of schedule |
-| MongoDB for job details | Postgres `jsonb` stores the same shape and keeps booking + details in one ACID transaction | — |
-| Cassandra for locations | Even 10k providers at one update/5 s is ~2k writes/s; Redis GEO with a TTL fits "latest position" | Keeping full location history at very high write rates |
-| Neo4j for recommendations | "Customers who booked X also booked Y" is one SQL query | Multi-hop graph queries over real user data |
-| Sharding | Data fits on one node many times over | Region-based sharding once a single primary can't keep up |
-| Partitioning `booking_events` | A few thousand rows | Monthly partitions once the table reaches tens of millions of rows |
-| OTP login | Password login already exists; OTP needs an email/SMS provider | Reuse for password reset |
-| Chat, GPS map tracking | Biggest features; the live timeline covers most of the "feels alive" effect | After the grant |
+See the [system design](system-design.md#11-left-out-on-purpose): what, why, and when it would make sense.
