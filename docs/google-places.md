@@ -41,6 +41,30 @@ Menu names at Google change now and then. If one is missing, use the search box 
 
 On the laptop, the line goes in `backend/.env`.
 
+## The map
+The map above the list is Google's **Maps Embed API**: [free, with no usage limit](https://developers.google.com/maps/documentation/embed/usage-and-billing).
+It needs a **second key**, because everyone can see this one in the browser.
+
+1. In the same project, search for **Maps Embed API** and click **Enable**.
+2. **Credentials** → **Create credentials** → **API key**. Edit it:
+   - **API restrictions:** only **Maps Embed API**. This matters most: even if someone copies the key, it can't be used
+     for paid searches.
+   - **Application restrictions:** Websites → `https://dapg4srre2igy.cloudfront.net/*` and `http://localhost:5173/*`
+3. Add it:
+   - laptop: `VITE_GOOGLE_MAPS_KEY=` in `frontend/.env`, then restart the frontend
+   - server: `GOOGLE_MAPS_BROWSER_KEY=` in `deploy/aws/.env`, then `./deploy.sh`
+
+| | Key 1: searches | Key 2: map |
+|---|---|---|
+| Used by | Our server | The visitor's browser |
+| Can people see it? | Never | Yes, that's normal |
+| Works for | Places API (New) | Maps Embed API |
+| Locked to | The server's IP address | Our website's address |
+| Can it cost money? | Yes, after 1,000 a month | No |
+
+The map does its own search, so its pins can differ a little from our list. "Show on map" always shows the right one.
+Without key 2 there's no map, only a link to Google Maps.
+
 ## Google's rules we follow
 - **Nothing is stored.** No cache, no table, and `Cache-Control: no-store` on the answer.
 - **"Google Maps" is always shown** with the results, and they're kept apart from our own pros.

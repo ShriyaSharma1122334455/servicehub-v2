@@ -46,7 +46,8 @@ echo "▶ Building the website"
 site_dir=$(mktemp -d)
 trap 'rm -rf "$site_dir"' EXIT
 # Only the build stage of frontend/Dockerfile: it outputs the static files.
-docker build --target build -t servicehub-web-build ../../frontend
+docker build --target build -t servicehub-web-build \
+  --build-arg VITE_GOOGLE_MAPS_KEY="${GOOGLE_MAPS_BROWSER_KEY:-}" ../../frontend
 container=$(docker create servicehub-web-build)
 docker cp "$container:/app/dist/." "$site_dir"
 docker rm "$container" > /dev/null

@@ -412,6 +412,9 @@
 .know { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 28px; margin-top: 22px; color: var(--muted); }
 .know p { max-width: 74ch; }
 .know b { color: var(--ink); }
+.map { margin-top: 24px; scroll-margin-top: 90px; }
+.map iframe { display: block; width: 100%; height: 420px; border: 0; border-radius: 28px; background: var(--lilac); }
+.map .btn { margin-top: 14px; }
 /* Google's rules: its name stays readable, next to its results. */
 .source { font-size: 16px; font-weight: 600; white-space: nowrap; color: #5e5e5e; }
 .pro.outside { grid-template-columns: 76px 1fr auto; }
@@ -467,6 +470,7 @@
   .seg small { font-size: 14px; }
   .pro.outside { grid-template-columns: 60px 1fr; }
   .contact { grid-column: 2; }
+  .map iframe { height: 320px; border-radius: 24px; }
   .zip { padding: 20px 18px; }
   .zip input { width: 104px; padding: 0 14px; }
   .zip .btn { padding: 0 12px; }

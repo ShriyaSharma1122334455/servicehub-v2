@@ -7,8 +7,10 @@ learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 - **A switch on every service page:** "Book on ServiceHub" or "Other plumbers nearby" (from Google Maps). The photo check
   leads there too.
 - **Other businesses** show their Google rating, distance, a short reason, a call button and a website link.
+- **A map above the list,** inside the page. "Show on map" on a business shows only that one. Free, with its own key
+  ([setup](docs/google-places.md#the-map)). It also works when today's searches are used up.
 - **No pro in your ZIP?** The page now offers the other businesses instead of a dead end.
-- **No key, no results or today's searches used up:** a button opens the same search on Google Maps.
+- **No map key:** when the list can't be shown, a button opens the same search on Google Maps.
 - **FAQ:** who these businesses are.
 
 ## [#62] Real businesses nearby: the API — 2026-12-24 (into `v.3`)
