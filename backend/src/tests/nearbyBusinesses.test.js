@@ -67,7 +67,7 @@ describe('what it answers', () => {
   it('lists businesses with rating, contact details and distance', async () => {
     const res = await near();
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ success: true, source: 'Google Maps', zip: '07105', count: 1 });
+    expect(res.body).toMatchObject({ success: true, source: 'Google Maps', zip: '07105', center: NEWARK, count: 1 });
     expect(res.body.data[0]).toEqual({
       id: 'One', name: 'One', rating: 4.5, reviews: 80, distance_miles: 2, phone: '(555) 010-0100',
       website: 'https://example.com/', maps_url: 'https://maps.google.com/?cid=1',
@@ -180,7 +180,7 @@ describe('what a search can cost', () => {
   it('stops one visitor after 10 a day, without affecting others', async () => {
     const all = await Promise.all(Array.from({ length: 14 }, () => near('203.0.113.5')));
     expect(all.filter((r) => r.status === 200)).toHaveLength(10);
-    expect(all.find((r) => r.status === 429).body.code).toBe('NEARBY_LIMIT');
+    expect(all.find((r) => r.status === 429).body).toMatchObject({ code: 'NEARBY_LIMIT', center: NEWARK });
     expect(global.fetch).toHaveBeenCalledTimes(10);
     expect((await near('203.0.113.6')).status).toBe(200);
   });
@@ -203,7 +203,7 @@ describe('when Google has a problem', () => {
     global.fetch.mockResolvedValue(google(429, { error: { status: 'RESOURCE_EXHAUSTED' } }));
     const res = await near();
     expect(res.status).toBe(429);
-    expect(res.body.code).toBe('NEARBY_LIMIT');
+    expect(res.body).toMatchObject({ code: 'NEARBY_LIMIT', center: NEWARK });   // the map still works
   });
 
   it.each([
@@ -216,7 +216,7 @@ describe('when Google has a problem', () => {
     const res = await near();
     expect(res.status).toBe(502);
     expect(res.body).toEqual({
-      success: false, code: 'NEARBY_FAILED', error: 'We can’t show other businesses right now.',
+      success: false, code: 'NEARBY_FAILED', error: 'We can’t show other businesses right now.', center: NEWARK,
     });
   });
 });

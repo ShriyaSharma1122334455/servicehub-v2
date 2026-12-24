@@ -3,6 +3,12 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#64] Real businesses nearby: fixes after trying real keys — 2026-12-24 (into `v.3`)
+- **The map opens on the customer's ZIP.** Google chose the place and zoom itself: too far out for plumbers, and near the
+  Pennsylvania border for pest control in Brooklyn.
+- **Businesses without an address** now say "Ask if they come to your ZIP" instead of "Distance not listed".
+- **Key setup guide** follows the screens Google shows today.
+
 ## [#63] Real businesses nearby: the page — 2026-12-24 (into `v.3`)
 - **A switch on every service page:** "Book on ServiceHub" or "Other plumbers nearby" (from Google Maps). The photo check
   leads there too.
