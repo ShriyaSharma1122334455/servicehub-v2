@@ -403,6 +403,26 @@
 .said { display: grid; grid-template-columns: 1fr 1fr; gap: 28px 64px; margin-top: 20px; }
 .said blockquote { margin: 6px 0; font-size: 18px; }
 
+/* ── our pros or other businesses ── */
+.seg { display: inline-grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 20px; padding: 6px; border-radius: 26px; background: var(--lilac); }
+.seg button { min-height: 60px; padding: 8px 28px; border-radius: 21px; font-size: 18px; font-weight: 700; line-height: 1.2; color: var(--plum); }
+.seg button:hover { background: #e3d3f0; }
+.seg button[aria-pressed="true"] { background: var(--plum); color: #fff; }
+.seg small { display: block; font-size: 15px; font-weight: 400; }
+.know { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 28px; margin-top: 22px; color: var(--muted); }
+.know p { max-width: 74ch; }
+.know b { color: var(--ink); }
+.map { margin-top: 24px; scroll-margin-top: 90px; }
+.map iframe { display: block; width: 100%; height: 420px; border: 0; border-radius: 28px; background: var(--lilac); }
+.map .btn { margin-top: 14px; }
+/* Google's rules: its name stays readable, next to its results. */
+.source { font-size: 16px; font-weight: 600; white-space: nowrap; color: #5e5e5e; }
+.pro.outside { grid-template-columns: 76px 1fr auto; }
+.outside .face { background: #f1f1f1; color: #5e5e5e; }
+.pro .why { margin-top: 6px; color: var(--ink); }
+.contact { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
+.contact .link { display: inline-flex; align-items: center; }
+
 /* ── "where is the job?" ── */
 .zip { margin-top: 28px; padding: 24px 26px; border-radius: 24px; background: var(--lilac); }
 .zip label { display: block; margin: 0 0 12px; font: 700 23px/1.15 var(--display); letter-spacing: -.01em; color: var(--plum); }
@@ -445,6 +465,12 @@
   .choose { grid-column: 1 / -1; grid-template-columns: 1fr auto; gap: 20px; align-items: center; }
   .choose .btn { width: 100%; }
   .said { grid-template-columns: 1fr; }
+  .seg { display: grid; }
+  .seg button { padding: 8px 10px; font-size: 16px; }
+  .seg small { font-size: 14px; }
+  .pro.outside { grid-template-columns: 60px 1fr; }
+  .contact { grid-column: 2; }
+  .map iframe { height: 320px; border-radius: 24px; }
   .zip { padding: 20px 18px; }
   .zip input { width: 104px; padding: 0 14px; }
   .zip .btn { padding: 0 12px; }

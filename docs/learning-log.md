@@ -1924,3 +1924,34 @@ Every pro on the site is a sample. Someone with a real leak can't find real help
 - 22 new tests: the list, the order, the reasons, both limits (also with many requests at once), and four ways Google
   can fail.
 - **Not tested yet: the real Google.** That needs the key. The format of its answers comes from its documentation.
+
+## 2026-12-24 — Real businesses nearby: the page (PR #63, branch `feat/nearby-page`, into `v.3`)
+
+### The problem
+The API could find real businesses, but no page showed them. And someone in a ZIP without pros reached a dead end.
+
+### What changed
+- **A switch on the service page:** our pros on one side, other businesses on the other. The photo check leads to the same
+  page, so one change covers both.
+- **The label is "Book on ServiceHub", not "verified".** Nobody is checked yet, and the FAQ says so.
+
+### Concepts
+- **Load when asked.** The Google search runs when someone opens that list, not when the page loads. Most visitors never
+  open it, so most visits cost nothing.
+- **Hide, don't remove.** Switching back and forth keeps the list on the page, only hidden. Removing it would search again
+  each time.
+- **React runs effects twice in development** (Strict Mode) to find bugs. With a paid search that means paying twice. A
+  timer that is cancelled on the first cleanup leaves one request.
+- **Two keys, two jobs.** The server's key can cost money, so nobody may see it. The map's key is visible to everyone, so
+  it only works for the free map and only on our site.
+- **A frame keeps Google apart.** The map runs in an `iframe`: a page inside our page that can't read ours. The security
+  policy allows frames from `www.google.com` and nowhere else.
+- **Give a way out.** When we can't show results, a plain Google Maps link costs nothing and still helps the visitor.
+
+### Testing
+- In the browser on desktop and phone size, with made-up results: long names, missing phone, website, rating or distance.
+- Opening the list, going back and opening it again made one request. A new ZIP made one more.
+- The map on the built site, with its security policy and a made-up key: the frame loads and Google refuses the key, as it
+  should. "Show on map" doesn't add steps to the Back button.
+- Without a key, with the limit reached and with no results: each shows its own message and the Google Maps button.
+- **Not tested yet: a real map and real results.** Both need keys.

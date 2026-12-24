@@ -10,6 +10,9 @@ COPY . .
 # Set it only if the API lives on another domain.
 ARG VITE_API_BASE_URL=""
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
+# Shown in the browser, so a key that only works on our site (.env.example).
+ARG VITE_GOOGLE_MAPS_KEY=""
+ENV VITE_GOOGLE_MAPS_KEY=$VITE_GOOGLE_MAPS_KEY
 RUN npm run build
 
 # ── production: nginx serves the files and forwards /api to the backend ────

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FC } from "react";
 import { Star } from "lucide-react";
 import type { User } from "../../types";
 import { BookingModal } from "../components/BookingModal";
+import { NearbyBusinesses } from "../components/NearbyBusinesses";
 import { ZipForm } from "../components/ZipForm";
 import { formatDuration, formatPrice, toCatalogService, type CatalogService } from "../lib/catalog";
 import { servicePhoto } from "../lib/servicePhotos";
@@ -34,6 +35,14 @@ interface Review {
   reviewer: { full_name: string } | null;
 }
 
+/** What to call the other businesses. No entry: no list of them. */
+const TRADES: Record<string, string> = {
+  plumbing: "plumbers",
+  electrical: "electricians",
+  cleaning: "cleaners",
+  "pest-control": "pest control",
+};
+
 interface ServiceProvidersProps {
   serviceId: string;
   onNavigate: (path: string) => void;
@@ -54,6 +63,9 @@ export const ServiceProviders: FC<ServiceProvidersProps> = ({ serviceId, onNavig
   const [zipProblem, setZipProblem] = useState<string | null>(null);
   const [total, setTotal] = useState(0);
   const [tryZip, setTryZip] = useState<string | null>(null);   // the closest ZIP with someone
+
+  const [list, setList] = useState<"ours" | "others">("ours");
+  const [othersFor, setOthersFor] = useState<string | null>(null);   // the ZIP whose other businesses we asked for
 
   // Counts loads, so a slow answer for the previous ZIP can't replace a newer one.
   const latest = useRef(0);
@@ -124,7 +136,82 @@ export const ServiceProviders: FC<ServiceProvidersProps> = ({ serviceId, onNavig
     // The same ZIP again: nothing to load, just close the form.
     if (next === zip) setChangingZip(false);
     else setZip(next);
+    if (list === "others") setOthersFor(next);
   };
+  const trade = TRADES[service.category?.slug ?? ""];
+  const showOthers = () => {
+    setList("others");
+    setOthersFor(zip);
+  };
+
+  // Our own pros: the list, or what to do when nobody travels there.
+  const renderOurs = () => pros.length === 0 ? (
+    <div className={`${styles.message} ${styles.ask}`}>
+      <h2>{tryZip ? `We’re not in ${zip} yet` : "No pros for this yet"}</h2>
+      <p>
+        {tryZip
+          ? `No pro travels there for ${service.name.toLowerCase()} right now. The closest one is around ${tryZip}.`
+          : `Nobody offers ${service.name.toLowerCase()} right now.`}
+        {trade && ` You can also see other ${trade} near you, from Google Maps.`}
+      </p>
+      <div className={styles.acts}>
+        {trade && <button type="button" className={`${styles.btn} ${styles.plum}`} onClick={showOthers}>See others nearby</button>}
+        {tryZip
+          ? <button type="button" className={styles.link} onClick={() => chooseZip(tryZip)}>See pros near {tryZip}</button>
+          : <button type="button" className={styles.link} onClick={() => onNavigate("/browse-services")}>See all services</button>}
+      </div>
+    </div>
+  ) : (
+    <>
+      <p className={styles.know}>These are their own prices for this job. Pick a time to book, and follow the visit here.</p>
+      {pros.some((p) => p.is_demo) && (
+        <p className={styles.fine}>Profiles marked (demo) are samples to try ServiceHub with. Nobody will come to your home.</p>
+      )}
+      {total > pros.length && <p className={styles.fine}>Showing {pros.length}, best rated first.</p>}
+      {user && !isCustomer && <p className={styles.fine}>To book, log in with a customer account.</p>}
+      <ul>
+        {pros.map((pro) => (
+          <li key={pro.id} className={styles.pro}>
+            <div className={styles.face} aria-hidden>
+              {pro.avatar_url ? <img src={pro.avatar_url} alt="" /> : pro.business_name.charAt(0).toUpperCase()}
+            </div>
+            <div>
+              <h3>{pro.business_name}</h3>
+              {pro.rating_count > 0 && pro.rating_avg != null ? (
+                <p className={styles.star}>
+                  <Star aria-hidden /><b>{pro.rating_avg.toFixed(1)}</b> ({pro.rating_count} {pro.rating_count === 1 ? "review" : "reviews"})
+                </p>
+              ) : <p>No reviews yet</p>}
+              <p>{milesAway(pro.distance_miles)}</p>
+              {pro.next_available
+                ? <p className={styles.free}>Free {whenText(pro.next_available)}</p>
+                : <p>Nothing free in the next 2 weeks</p>}
+              {pro.custom_description && <p className={styles.about}>{pro.custom_description}</p>}
+            </div>
+            <p className={styles.amount}>
+              {formatPrice(pro.price_cents, service.priceUnit)}
+              <small>about {formatDuration(pro.duration_minutes)}</small>
+            </p>
+            <div className={styles.choose}>
+              {(!user || isCustomer) && (
+                <button
+                  type="button"
+                  aria-label={user ? `Pick a time with ${pro.business_name}` : `Log in to book ${pro.business_name}`}
+                  className={`${styles.btn} ${styles.plum}`}
+                  onClick={() => (user ? setBooking(pro) : onNavigate("/login"))}
+                >
+                  {user ? "Pick a time" : "Log in to book"}
+                </button>
+              )}
+              <button type="button" className={styles.link} aria-label={`About ${pro.business_name}`} onClick={() => onNavigate(`/profile/${pro.id}?type=provider`)}>
+                View profile
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
 
   return (
     <div className={styles.page}>
@@ -142,75 +229,34 @@ export const ServiceProviders: FC<ServiceProvidersProps> = ({ serviceId, onNavig
           <ZipForm label="Where do you need help?" button="See pros near me" problem={zipProblem} onZip={chooseZip} />
           <p className={styles.fine} style={{ marginTop: 14 }}>We’ll show the pros who come to you, with their own prices.</p>
         </div>
-      ) : pros.length === 0 && tryZip ? (
-        <div className={`${styles.message} ${styles.ask}`}>
-          <h2>We’re not in {zip} yet</h2>
-          <p>No pro travels there for {service.name.toLowerCase()} right now. The closest one is around {tryZip}.</p>
-          <button type="button" className={`${styles.btn} ${styles.plum}`} onClick={() => chooseZip(tryZip)}>See pros near {tryZip}</button>
-          <ZipForm key={zip} label="Or try another ZIP" button="Look here" onZip={chooseZip} />
-        </div>
-      ) : pros.length === 0 ? (
-        <div className={styles.message}>
-          <h2>No pros for this yet</h2>
-          <p>Nobody offers {service.name.toLowerCase()} right now. Have a look at what else we do.</p>
-          <button type="button" className={`${styles.btn} ${styles.plum}`} onClick={() => onNavigate("/browse-services")}>See all services</button>
-        </div>
       ) : (
         <section className={styles.pros}>
           <div className={styles.near}>
-            <h2 role="status">{total === 1 ? "1 pro" : `${total} pros`} can come to {zip}</h2>
+            <h2>Who can help near {zip}</h2>
             <button type="button" className={styles.link} aria-expanded={changingZip} onClick={() => setChangingZip((v) => !v)}>
               {changingZip ? "Keep this ZIP" : "Change ZIP"}
             </button>
           </div>
           {changingZip && <ZipForm key={zip} label="Where do you need help?" button="Look here" onZip={chooseZip} />}
-          <p className={styles.fine}>These are their own prices for this job. Pick a time to book.</p>
-          {pros.some((p) => p.is_demo) && (
-            <p className={styles.fine}>Profiles marked (demo) are samples to try ServiceHub with. Nobody will come to your home.</p>
+          {trade && (
+            <div role="group" aria-label="Which list to show" className={styles.seg}>
+              <button type="button" aria-pressed={list === "ours"} onClick={() => setList("ours")}>
+                Book on ServiceHub
+                <small>{total === 1 ? "1 pro" : `${total} pros`}</small>
+              </button>
+              <button type="button" aria-pressed={list === "others"} onClick={showOthers}>
+                Other {trade} nearby
+                <small>From Google Maps</small>
+              </button>
+            </div>
           )}
-          {total > pros.length && <p className={styles.fine}>Showing {pros.length}, best rated first.</p>}
-          {user && !isCustomer && <p className={styles.fine}>To book, log in with a customer account.</p>}
-          <ul>
-            {pros.map((pro) => (
-              <li key={pro.id} className={styles.pro}>
-                <div className={styles.face} aria-hidden>
-                  {pro.avatar_url ? <img src={pro.avatar_url} alt="" /> : pro.business_name.charAt(0).toUpperCase()}
-                </div>
-                <div>
-                  <h3>{pro.business_name}</h3>
-                  {pro.rating_count > 0 && pro.rating_avg != null ? (
-                    <p className={styles.star}>
-                      <Star aria-hidden /><b>{pro.rating_avg.toFixed(1)}</b> ({pro.rating_count} {pro.rating_count === 1 ? "review" : "reviews"})
-                    </p>
-                  ) : <p>No reviews yet</p>}
-                  <p>{milesAway(pro.distance_miles)}</p>
-                  {pro.next_available
-                    ? <p className={styles.free}>Free {whenText(pro.next_available)}</p>
-                    : <p>Nothing free in the next 2 weeks</p>}
-                  {pro.custom_description && <p className={styles.about}>{pro.custom_description}</p>}
-                </div>
-                <p className={styles.amount}>
-                  {formatPrice(pro.price_cents, service.priceUnit)}
-                  <small>about {formatDuration(pro.duration_minutes)}</small>
-                </p>
-                <div className={styles.choose}>
-                  {(!user || isCustomer) && (
-                    <button
-                      type="button"
-                      aria-label={user ? `Pick a time with ${pro.business_name}` : `Log in to book ${pro.business_name}`}
-                      className={`${styles.btn} ${styles.plum}`}
-                      onClick={() => (user ? setBooking(pro) : onNavigate("/login"))}
-                    >
-                      {user ? "Pick a time" : "Log in to book"}
-                    </button>
-                  )}
-                  <button type="button" className={styles.link} aria-label={`About ${pro.business_name}`} onClick={() => onNavigate(`/profile/${pro.id}?type=provider`)}>
-                    View profile
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
+          {/* Stays on the page while hidden: opening it again must not search again. */}
+          {trade && othersFor === zip && (
+            <div hidden={list !== "others"}>
+              <NearbyBusinesses key={zip} serviceId={serviceId} zip={zip} trade={trade} />
+            </div>
+          )}
+          {list === "ours" && renderOurs()}
         </section>
       )}
 
