@@ -3,6 +3,14 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#62] Real businesses nearby: the API — 2026-12-24 (into `v.3`)
+- **`GET /api/nearby/:serviceId?zip=`** lists real businesses from Google Maps, best match first: rating, number of
+  reviews, distance, phone, website and a short reason.
+- **Made to stay free:** 10 searches a day per visitor, 30 for the whole site, and a daily quota at Google itself.
+- **Nothing from Google is stored,** and the key never reaches the browser.
+- **Off without a key** (`GOOGLE_PLACES_API_KEY`). Setup: [`docs/google-places.md`](docs/google-places.md).
+- **No page uses it yet.** The switch between ServiceHub pros and other businesses comes in the next pull request.
+
 ## [#61] Final cleanup — 2026-12-23
 - **No real keys or private files in this repo's history.** All 1,278 text files ever committed to it were checked.
 - **Unused code removed:** frontend types from the first version, an emoji list, an error helper and two logos.

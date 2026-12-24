@@ -1896,3 +1896,31 @@ came along to this repo. The note was removed, so the CI scan would now stop on 
 
 ### Testing
 - Backend, frontend and photo-service checks, plus the same secret scan as CI, on the whole history.
+
+## 2026-12-24 — Real businesses nearby: the API (PR #62, branch `feat/nearby-businesses`, into `v.3`)
+
+### The problem
+Every pro on the site is a sample. Someone with a real leak can't find real help.
+
+### What changed
+- **A new branch, `v.3`.** `main` stays as it is, ready to submit. New features go into `v.3` first, and `v.3` goes into
+  `main` once everything is tested.
+- **`GET /api/nearby/:serviceId?zip=07105`** asks Google Maps for that trade around the ZIP and puts the best match first.
+- **`docs/google-places.md`** has the setup steps, what it costs, and how the score works.
+
+### Concepts
+- **An average needs a count.** 5.0 from 2 reviews isn't better than 4.8 from 300. The fix is a *Bayesian average*:
+  everyone starts with 25 imaginary average reviews, and real ones slowly outweigh them.
+- **Check first, pay last.** A wrong ZIP or an unknown service is refused before it counts as a search or reaches Google.
+- **Put the hard limit where the bill is.** Our own counter can fail (Redis restarts, a bug). Google's quota can't be
+  passed by our code. Ours is there for a friendly message.
+- **Not everything may be cached.** Caching would save searches, but Google's rules don't allow keeping its results.
+- **Don't trust data because a big company sent it.** A website address becomes a link on our page, so only `http` and
+  `https` get through. Otherwise `javascript:` in a link could run code in a visitor's browser.
+- **Fake the paid service in tests.** Google is replaced by a stand-in, so tests are free, and "Google is down" is easy
+  to try.
+
+### Testing
+- 22 new tests: the list, the order, the reasons, both limits (also with many requests at once), and four ways Google
+  can fail.
+- **Not tested yet: the real Google.** That needs the key. The format of its answers comes from its documentation.
