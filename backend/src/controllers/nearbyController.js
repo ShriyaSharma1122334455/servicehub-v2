@@ -3,8 +3,8 @@ import { zipSchema, findZip, badZip, unknownZip } from '../services/zipMatching.
 import { findBusinesses, hasTrade, nearbyIsOn } from '../services/nearbyBusinesses.js';
 import { limitReached } from '../middleware/nearbyLimits.js';
 
-const unavailable = (res, status, code) => res.status(status).json({
-  success: false, code, error: 'We can’t show other businesses right now.',
+const unavailable = (res, status, code, center) => res.status(status).json({
+  success: false, code, error: 'We can’t show other businesses right now.', center,
 });
 
 // Checks everything we can check ourselves, so a mistake never costs a search.
@@ -29,7 +29,9 @@ export const checkNearby = async (req, res, next) => {
     if (!service) return res.status(404).json({ success: false, error: 'Service not found' });
     if (!place) return unknownZip(res);
     if (!hasTrade(service.category)) return unavailable(res, 503, 'NEARBY_OFF');
-    req.nearby = { category: service.category, zip: zip.data, place };
+    // center: where the ZIP is, from our own table. The page centres its map
+    // there, also when the list can't be shown.
+    req.nearby = { category: service.category, zip: zip.data, center: place };
     return next();
   } catch (err) {
     console.error('checkNearby error:', err);
@@ -39,13 +41,13 @@ export const checkNearby = async (req, res, next) => {
 
 // GET /api/nearby/:serviceId?zip=07105
 export const getNearby = async (req, res) => {
-  const { category, zip, place } = req.nearby;
+  const { category, zip, center } = req.nearby;
   try {
-    const data = await findBusinesses(category, place);
+    const data = await findBusinesses(category, center);
     res.set('Cache-Control', 'no-store');   // Google's results may not be kept
-    return res.json({ success: true, source: 'Google Maps', zip, count: data.length, data });
+    return res.json({ success: true, source: 'Google Maps', zip, center, count: data.length, data });
   } catch (err) {
     console.error('Google Places search failed:', err.message);
-    return err.code === 'NEARBY_LIMIT' ? limitReached(req, res) : unavailable(res, 502, 'NEARBY_FAILED');
+    return err.code === 'NEARBY_LIMIT' ? limitReached(req, res) : unavailable(res, 502, 'NEARBY_FAILED', center);
   }
 };

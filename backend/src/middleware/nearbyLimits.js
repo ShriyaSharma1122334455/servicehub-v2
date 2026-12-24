@@ -17,8 +17,9 @@ const siteLimit = () => {
   return Number.isInteger(n) && n >= 0 ? n : 30;
 };
 
-export const limitReached = (_req, res) => res.status(429).json({
+export const limitReached = (req, res) => res.status(429).json({
   success: false, code: 'NEARBY_LIMIT', error: 'Today’s searches are used up. Please try again tomorrow.',
+  center: req.nearby?.center,
 });
 
 const options = {

@@ -24,17 +24,20 @@ Menu names at Google change now and then. If one is missing, use the search box 
 1. **Project.** Open [console.cloud.google.com](https://console.cloud.google.com), sign in, and create a project called
    `servicehub`. Use it only for this.
 2. **Billing.** Open **Billing** and link a billing account to the project. This is where Google asks for a card.
-3. **Switch the API on.** Search for **Places API (New)** and click **Enable**. Not the older "Places API".
+3. **Switch the API on.** Search for **Places API (New)** and click **Enable**. Not the older "Places API". Google may
+   show a key it made by itself: close the window, and use that key in step 5 instead of making one.
 4. **Set the daily quota, before making a key.**
-   - On the Places API (New) page open **Quotas**.
+   - Open **Google Maps Platform** → **Quotas** and choose **Places API (New)**.
    - Find the **per day** limit for **SearchTextRequest** (Text Search).
-   - Select it, choose **Edit**, enter **30**, and save.
+   - Select it, choose **Edit**, enter **30**, and click **Submit request**.
    - Set the other per-day limits (Nearby Search, Place Details, Photos, Autocomplete) to **0**. We don't use them.
 5. **Make the key.** **APIs & Services** → **Credentials** → **Create credentials** → **API key**. Then edit it:
    - **API restrictions:** Restrict key → only **Places API (New)**.
    - **Application restrictions:** IP addresses → the server's Elastic IP. To try it on your laptop, make a second key
      with your own IP address.
-6. **Budget email.** **Billing** → **Budgets & alerts** → a budget of $1, as a warning light.
+6. **Budget email.** **Billing** → **Budgets & caps** → **Create budget** → **Alerts only**, $1 a month, only for this
+   project. It's a warning light and stops nothing. Google's other choice, a **Spend cap**, does stop things, but not
+   for Places ([list](https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps), checked 2026-12-24).
 7. **Add the key on the server** (never in chat or on GitHub):
    - `nano ~/servicehub/deploy/aws/.env`
    - add `GOOGLE_PLACES_API_KEY=` followed by the key, save, then run `./deploy.sh`

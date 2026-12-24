@@ -1955,3 +1955,30 @@ The API could find real businesses, but no page showed them. And someone in a ZI
   should. "Show on map" doesn't add steps to the Back button.
 - Without a key, with the limit reached and with no results: each shows its own message and the Google Maps button.
 - **Not tested yet: a real map and real results.** Both need keys.
+
+## 2026-12-24 — Real businesses nearby: trying real keys (PR #64, branch `fix/nearby-map-zoom`, into `v.3`)
+
+### The problem
+With real keys the list was right the first time, but the map wasn't. It started so far out that the pins covered each
+other. In a small Montana town, all eight businesses said "Distance not listed".
+
+### What changed
+- **The map is centred on the customer's ZIP.** The API sends the ZIP's position from our own table, also when the list
+  can't be shown, and the page adds it to the map's address.
+- **A clearer text for businesses without an address.** They travel to customers and hide their address on Google, so we
+  can't know the distance. The page now says to ask if they come to that ZIP.
+- **The setup guide** now matches Google's screens: the key it makes by itself, and why a "Spend cap" doesn't help here.
+
+### Concepts
+- **Try more than one example.** My first fix only set the zoom. It looked perfect for plumbers in Brooklyn. For pest
+  control with the same ZIP, the map opened near the Pennsylvania border with no pins. One good example isn't proof.
+- **Made-up data only tests what you thought of.** The tests had one business without a distance. Real data had eight in a
+  row, and only then was it clear that the text helped nobody.
+- **A budget warns, a quota stops.** Google's $1 budget sends an email. The limit of 30 searches a day refuses the rest.
+  Google's new spend caps stop some services, but not this search.
+
+### Testing
+- Real searches for plumbers, electricians, cleaners and pest control in New York, San Francisco, Chicago and Montana.
+- In the browser with the real map: desktop and phone size, all businesses and one, with and without an address.
+- The key never appears in the API's answers.
+- **Not tested yet:** the live site. It needs its own keys on the server, and key 1 locked to the server's address.

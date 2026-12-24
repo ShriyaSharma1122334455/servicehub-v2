@@ -30,9 +30,13 @@ interface Props {
  * it's a different one from the server's, and only works on our own site.
  */
 const MAP_KEY = import.meta.env.VITE_GOOGLE_MAPS_KEY?.trim();
+const AREA_ZOOM = 11;   // a city and its suburbs
 const mapUrl = (mode: "search" | "place", q: string) =>
   `https://www.google.com/maps/embed/v1/${mode}?${new URLSearchParams({ key: MAP_KEY ?? "", q })}`;
+// Without a centre Google picks one itself, sometimes far from the ZIP.
+const around = (c: Center | null) => (c ? `&center=${c.latitude},${c.longitude}&zoom=${AREA_ZOOM}` : "");
 
+interface Center { latitude: number; longitude: number }
 type State = "loading" | "ready" | "limit" | "failed";
 
 /**
@@ -44,6 +48,7 @@ type State = "loading" | "ready" | "limit" | "failed";
  */
 export const NearbyBusinesses: FC<Props> = ({ serviceId, zip, trade }) => {
   const [businesses, setBusinesses] = useState<Business[]>([]);
+  const [center, setCenter] = useState<Center | null>(null);   // where the ZIP is
   const [state, setState] = useState<State>("loading");
   const [onMap, setOnMap] = useState<Business | null>(null);   // null: all of them
   const map = useRef<HTMLDivElement>(null);
@@ -56,6 +61,7 @@ export const NearbyBusinesses: FC<Props> = ({ serviceId, zip, trade }) => {
         const answer = await fetch(`${API_BASE}/api/nearby/${serviceId}?zip=${zip}`).then((r) => r.json());
         if (gone) return;
         if (answer.success) setBusinesses(answer.data);
+        setCenter(answer.center ?? null);
         setState(answer.success ? "ready" : answer.code === "NEARBY_LIMIT" ? "limit" : "failed");
       } catch {
         if (!gone) setState("failed");
@@ -119,7 +125,7 @@ export const NearbyBusinesses: FC<Props> = ({ serviceId, zip, trade }) => {
                     <Star aria-hidden /><b>{b.rating.toFixed(1)}</b> ({b.reviews.toLocaleString("en-US")} Google {b.reviews === 1 ? "review" : "reviews"})
                   </p>
                 )}
-                <p>{b.distance_miles === null ? "Distance not listed" : milesAway(b.distance_miles)}</p>
+                <p>{b.distance_miles === null ? "No address on Google. Ask if they come to your ZIP." : milesAway(b.distance_miles)}</p>
                 {b.reason && <p className={styles.why}>{b.reason}</p>}
               </div>
               <div className={styles.contact}>
@@ -149,15 +155,16 @@ export const NearbyBusinesses: FC<Props> = ({ serviceId, zip, trade }) => {
     <>
       {MAP_KEY && (
         <div ref={map} className={styles.map}>
-          {/* key: a new map instead of a new address in the old one, which would fill the Back button. */}
-          <iframe
+          {/* Waits for the answer, which says where the ZIP is.
+              key: a new map instead of a new address in the old one, which would fill the Back button. */}
+          {state !== "loading" && <iframe
             key={onMap?.id ?? "all"}
             title={onMap ? `${onMap.name} on Google Maps` : `Google Maps: ${everyone}`}
-            src={onMap ? mapUrl("place", `place_id:${onMap.id}`) : mapUrl("search", everyone)}
+            src={onMap ? mapUrl("place", `place_id:${onMap.id}`) : mapUrl("search", everyone) + around(center)}
             loading="lazy"
             referrerPolicy="strict-origin-when-cross-origin"
             allowFullScreen
-          />
+          />}
           {onMap && <button type="button" className={`${styles.btn} ${styles.quiet}`} onClick={() => showOnMap(null)}>Show all {trade} on the map</button>}
         </div>
       )}

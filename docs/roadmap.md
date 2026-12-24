@@ -58,8 +58,8 @@ problem → measurement before → change → measurement after.
 - [x] **Reminders** the day and the hour before, the pro's arrival time, and "Add to calendar". *Done: #58*
 
 ### Version 3 (branch `v.3`, merged into `main` only when all of it works)
-- [ ] **Real businesses nearby**, from Google Maps. *API: #62, page: #63. Left: try it with a real
-      Google key*
+- [ ] **Real businesses nearby**, from Google Maps. *API: #62, page: #63, tried with real
+      keys: #64. Left: merge into `main`, keys on the server*
 - [ ] **Best match** among our own pros: similar past jobs, rating, distance, price and free times
 
 ### Ship
