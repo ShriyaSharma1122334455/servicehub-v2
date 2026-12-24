@@ -57,6 +57,10 @@ problem → measurement before → change → measurement after.
 - [x] **ZIP matching**: pros whose travel distance covers the customer's ZIP, plus demo pros. *Done: #56*
 - [x] **Reminders** the day and the hour before, the pro's arrival time, and "Add to calendar". *Done: #58*
 
+### Version 3 (branch `v.3`, merged into `main` only when all of it works)
+- [ ] **Real businesses nearby**, from Google Maps. *API done: #62. Next: the page*
+- [ ] **Best match** among our own pros: similar past jobs, rating, distance, price and free times
+
 ### Ship
 - [x] **Deployment**: database, Redis, backend, worker, frontend, VDA. *Live Dec 18 on AWS
   (#16, #17); VDA added in #19.*
