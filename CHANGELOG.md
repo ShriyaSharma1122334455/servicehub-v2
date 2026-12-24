@@ -3,6 +3,14 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#63] Real businesses nearby: the page — 2026-12-24 (into `v.3`)
+- **A switch on every service page:** "Book on ServiceHub" or "Other plumbers nearby" (from Google Maps). The photo check
+  leads there too.
+- **Other businesses** show their Google rating, distance, a short reason, a call button and a website link.
+- **No pro in your ZIP?** The page now offers the other businesses instead of a dead end.
+- **No key, no results or today's searches used up:** a button opens the same search on Google Maps.
+- **FAQ:** who these businesses are.
+
 ## [#62] Real businesses nearby: the API — 2026-12-24 (into `v.3`)
 - **`GET /api/nearby/:serviceId?zip=`** lists real businesses from Google Maps, best match first: rating, number of
   reviews, distance, phone, website and a short reason.
