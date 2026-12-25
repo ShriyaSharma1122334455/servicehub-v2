@@ -8,7 +8,8 @@ import path from 'path'
 // 16) and the Content-Security-Policy is inside the page (cspInPage below). Not used by `npm run dev`: its hot reload needs inline code.
 //
 // Content-Security-Policy: the browser only runs scripts and loads files from
-// our own address (plus avatar images from ui-avatars.com). If someone manages
+// our own address (plus avatar images from ui-avatars.com, and Google's map in
+// a frame, which can't reach our page). If someone manages
 // to inject a <script> into a page, the browser refuses to run it.
 export const contentSecurityPolicy = [
   "default-src 'self'",
@@ -17,6 +18,7 @@ export const contentSecurityPolicy = [
   "img-src 'self' data: blob: https://ui-avatars.com",
   "font-src 'self' data:",
   "connect-src 'self'",
+  "frame-src https://www.google.com",   // the map on the service page
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",

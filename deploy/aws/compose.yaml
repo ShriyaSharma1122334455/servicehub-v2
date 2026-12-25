@@ -74,6 +74,9 @@ services:
       TRUST_PROXY: 1
       # Free photo checks without an account, per day, for the whole site.
       GUEST_CHECKS_PER_DAY: ${GUEST_CHECKS_PER_DAY:-100}
+      # "Other businesses nearby" (docs/google-places.md). Empty key = off.
+      GOOGLE_PLACES_API_KEY: ${GOOGLE_PLACES_API_KEY:-}
+      NEARBY_SEARCHES_PER_DAY: ${NEARBY_SEARCHES_PER_DAY:-30}
       # Photo assessment: the VDA container, by its Compose name (plain HTTP
       # is fine, the traffic never leaves this server). deploy.sh creates the
       # shared token. GEMINI_API_KEY ranks matching services (optional).

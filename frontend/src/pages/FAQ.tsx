@@ -23,6 +23,11 @@ const faqData: FAQSection[] = [
           "Pick a service, or add a photo of the problem and we'll suggest one. Type your ZIP code to see the pros who come to you, with their own prices. Then choose a free time and send your request. The pro accepts or declines it.",
       },
       {
+        question: "Who are the \"other\" businesses nearby?",
+        answer:
+          "Real local businesses from Google Maps, best match first by rating, number of reviews and distance. They aren't on ServiceHub and we haven't checked them, so you can't book them here. You call them or visit their website, and ask for their price.",
+      },
+      {
         question: "How does the photo check work?",
         answer:
           "An AI service (Google Gemini) looks at your photo and tells you what it sees, what to do now and what the repair should cost. It's an estimate: your pro confirms the price before starting. Leave out faces and personal papers.",

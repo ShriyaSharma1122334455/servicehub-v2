@@ -1896,3 +1896,89 @@ came along to this repo. The note was removed, so the CI scan would now stop on 
 
 ### Testing
 - Backend, frontend and photo-service checks, plus the same secret scan as CI, on the whole history.
+
+## 2026-12-24 — Real businesses nearby: the API (PR #62, branch `feat/nearby-businesses`, into `v.3`)
+
+### The problem
+Every pro on the site is a sample. Someone with a real leak can't find real help.
+
+### What changed
+- **A new branch, `v.3`.** `main` stays as it is, ready to submit. New features go into `v.3` first, and `v.3` goes into
+  `main` once everything is tested.
+- **`GET /api/nearby/:serviceId?zip=07105`** asks Google Maps for that trade around the ZIP and puts the best match first.
+- **`docs/google-places.md`** has the setup steps, what it costs, and how the score works.
+
+### Concepts
+- **An average needs a count.** 5.0 from 2 reviews isn't better than 4.8 from 300. The fix is a *Bayesian average*:
+  everyone starts with 25 imaginary average reviews, and real ones slowly outweigh them.
+- **Check first, pay last.** A wrong ZIP or an unknown service is refused before it counts as a search or reaches Google.
+- **Put the hard limit where the bill is.** Our own counter can fail (Redis restarts, a bug). Google's quota can't be
+  passed by our code. Ours is there for a friendly message.
+- **Not everything may be cached.** Caching would save searches, but Google's rules don't allow keeping its results.
+- **Don't trust data because a big company sent it.** A website address becomes a link on our page, so only `http` and
+  `https` get through. Otherwise `javascript:` in a link could run code in a visitor's browser.
+- **Fake the paid service in tests.** Google is replaced by a stand-in, so tests are free, and "Google is down" is easy
+  to try.
+
+### Testing
+- 22 new tests: the list, the order, the reasons, both limits (also with many requests at once), and four ways Google
+  can fail.
+- **Not tested yet: the real Google.** That needs the key. The format of its answers comes from its documentation.
+
+## 2026-12-24 — Real businesses nearby: the page (PR #63, branch `feat/nearby-page`, into `v.3`)
+
+### The problem
+The API could find real businesses, but no page showed them. And someone in a ZIP without pros reached a dead end.
+
+### What changed
+- **A switch on the service page:** our pros on one side, other businesses on the other. The photo check leads to the same
+  page, so one change covers both.
+- **The label is "Book on ServiceHub", not "verified".** Nobody is checked yet, and the FAQ says so.
+
+### Concepts
+- **Load when asked.** The Google search runs when someone opens that list, not when the page loads. Most visitors never
+  open it, so most visits cost nothing.
+- **Hide, don't remove.** Switching back and forth keeps the list on the page, only hidden. Removing it would search again
+  each time.
+- **React runs effects twice in development** (Strict Mode) to find bugs. With a paid search that means paying twice. A
+  timer that is cancelled on the first cleanup leaves one request.
+- **Two keys, two jobs.** The server's key can cost money, so nobody may see it. The map's key is visible to everyone, so
+  it only works for the free map and only on our site.
+- **A frame keeps Google apart.** The map runs in an `iframe`: a page inside our page that can't read ours. The security
+  policy allows frames from `www.google.com` and nowhere else.
+- **Give a way out.** When we can't show results, a plain Google Maps link costs nothing and still helps the visitor.
+
+### Testing
+- In the browser on desktop and phone size, with made-up results: long names, missing phone, website, rating or distance.
+- Opening the list, going back and opening it again made one request. A new ZIP made one more.
+- The map on the built site, with its security policy and a made-up key: the frame loads and Google refuses the key, as it
+  should. "Show on map" doesn't add steps to the Back button.
+- Without a key, with the limit reached and with no results: each shows its own message and the Google Maps button.
+- **Not tested yet: a real map and real results.** Both need keys.
+
+## 2026-12-24 — Real businesses nearby: trying real keys (PR #64, branch `fix/nearby-map-zoom`, into `v.3`)
+
+### The problem
+With real keys the list was right the first time, but the map wasn't. It started so far out that the pins covered each
+other. In a small Montana town, all eight businesses said "Distance not listed".
+
+### What changed
+- **The map is centred on the customer's ZIP.** The API sends the ZIP's position from our own table, also when the list
+  can't be shown, and the page adds it to the map's address.
+- **A clearer text for businesses without an address.** They travel to customers and hide their address on Google, so we
+  can't know the distance. The page now says to ask if they come to that ZIP.
+- **The setup guide** now matches Google's screens: the key it makes by itself, and why a "Spend cap" doesn't help here.
+
+### Concepts
+- **Try more than one example.** My first fix only set the zoom. It looked perfect for plumbers in Brooklyn. For pest
+  control with the same ZIP, the map opened near the Pennsylvania border with no pins. One good example isn't proof.
+- **Made-up data only tests what you thought of.** The tests had one business without a distance. Real data had eight in a
+  row, and only then was it clear that the text helped nobody.
+- **A budget warns, a quota stops.** Google's $1 budget sends an email. The limit of 30 searches a day refuses the rest.
+  Google's new spend caps stop some services, but not this search.
+
+### Testing
+- Real searches for plumbers, electricians, cleaners and pest control in New York, San Francisco, Chicago and Montana.
+- In the browser with the real map: desktop and phone size, all businesses and one, with and without an address.
+- The key never appears in the API's answers.
+- **Not tested yet:** the live site. It needs its own keys on the server, and key 1 locked to the server's address.
