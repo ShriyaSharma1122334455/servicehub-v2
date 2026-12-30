@@ -9,6 +9,7 @@ import { decodeHtmlEntities } from '../utils/htmlEntities.js';
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const TASK_MAX_LENGTH = 500;
+const NOTE_MAX_LENGTH = 1000; // the limit for a booking's notes
 const DEFAULT_TASK = 'I want an expert visual assessment for my goal.';
 
 /** What's wrong with an uploaded photo, in words for the user, or null if it's fine. */
@@ -200,22 +201,7 @@ export const assessVisualDamage = async (req, res) => {
 
     const quote = buildNegotiationQuote({ estimated_cost_usd, confidence_score });
 
-    const job_description = [
-      jobSection('Summary', assessment),
-      jobSection('Recommendation', recommendation),
-      jobSection('Indicative cost (not a quote)', estimated_cost_usd),
-      jobSection(
-        'Negotiation price guidance',
-        [
-          `Suggested offer: $${quote.recommended_usd}`,
-          `Fair range: $${quote.fair_min_usd}-$${quote.ceiling_usd}`,
-          quote.negotiation_guidance,
-        ].join('\n'),
-      ),
-      task && jobSection('Customer goal', task),
-    ]
-      .filter(Boolean)
-      .join('\n\n');
+    const job_description = bookingNote(task, assessment);
 
     return res.json({
       success: true,
@@ -241,9 +227,16 @@ export const assessVisualDamage = async (req, res) => {
   }
 };
 
-function jobSection(title, body) {
-  if (!body || String(body).trim() === '') return '';
-  return `${title}:\n${String(body).trim()}`;
+/**
+ * Fills in the notes when the customer books from here. The pro reads it too, so
+ * no price advice: that's for the customer, on the result page.
+ */
+function bookingNote(task, assessment) {
+  const words = task === DEFAULT_TASK ? '' : task;
+  return [words, `From the photo check (AI): ${assessment}`]
+    .filter(Boolean)
+    .join('\n\n')
+    .slice(0, NOTE_MAX_LENGTH);
 }
 
 export default { assessVisualDamage };
