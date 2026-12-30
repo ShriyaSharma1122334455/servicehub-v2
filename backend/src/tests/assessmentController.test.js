@@ -246,11 +246,24 @@ describe('assessVisualDamage — success', () => {
     expect(typeof body.data.quote.ceiling_usd).toBe('number');
   });
 
-  it('includes job_description in the response', async () => {
+  it("writes a booking note with the customer's words and what the AI saw", async () => {
+    const res = makeRes();
+    await assessVisualDamage(makeReq({ body: { task: 'It started last night' } }), res);
+    expect(res.json.mock.calls[0][0].data.job_description)
+      .toBe(`It started last night\n\nFrom the photo check (AI): ${GOOD_VDA.assessment}`);
+  });
+
+  it('keeps price advice out of the booking note, because the pro reads it', async () => {
     const res = makeRes();
     await assessVisualDamage(makeReq(), res);
-    expect(res.json.mock.calls[0][0].data.job_description).toContain(GOOD_VDA.assessment);
-    expect(res.json.mock.calls[0][0].data.job_description).toContain('Negotiation price guidance');
+    expect(res.json.mock.calls[0][0].data.job_description).not.toMatch(/\$|offer|negotiat|settle/i);
+  });
+
+  it('keeps the booking note within the limit for notes', async () => {
+    global.fetch = jest.fn().mockResolvedValue(makeVdaResponse({ ...GOOD_VDA, assessment: 'Wet wall. '.repeat(150) }));
+    const res = makeRes();
+    await assessVisualDamage(makeReq(), res);
+    expect(res.json.mock.calls[0][0].data.job_description).toHaveLength(1000);
   });
 
   it('uses a default task when none is provided in the request body', async () => {
@@ -303,7 +316,7 @@ describe('assessVisualDamage — success', () => {
     const forwardedTask = global.fetch.mock.calls[0][1].body.get('task');
     expect(forwardedTask).toBe('I want an expert visual assessment for my goal.');
     expect(mockMatchAssessmentToCatalog.mock.calls[0][1]).toBe(forwardedTask);
-    expect(res.json.mock.calls[0][0].data.job_description).toContain(forwardedTask);
+    expect(res.json.mock.calls[0][0].data.job_description).not.toContain(forwardedTask);
   });
 
   it('decodes escaped punctuation for client-facing vda text', async () => {
@@ -323,6 +336,6 @@ describe('assessVisualDamage — success', () => {
     expect(payload.vda.assessment).toContain('"quick fix"');
     expect(payload.vda.recommendation).toContain("'finished'");
     expect(payload.vda.recommendation).not.toContain('&#x27;');
-    expect(payload.job_description).toContain("'finished'");
+    expect(payload.job_description).toContain('"quick fix"');
   });
 });

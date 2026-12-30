@@ -1982,3 +1982,25 @@ other. In a small Montana town, all eight businesses said "Distance not listed".
 - In the browser with the real map: desktop and phone size, all businesses and one, with and without an address.
 - The key never appears in the API's answers.
 - **Not tested yet:** the live site. It needs its own keys on the server, and key 1 locked to the server's address.
+
+## 2026-12-30 — The note a pro gets after a photo check (PR #69, branch `fix/photo-check-notes`)
+
+### The problem
+While rehearsing the demo video, I booked from a photo check and then opened the pro's dashboard. The request showed the
+AI's whole text, including "Suggested offer: $225" and "target settlement around $225". That advice helps the customer
+agree on a price, so the pro is the one person who shouldn't see it.
+
+### What changed
+- The booking note is now the customer's own words, followed by what the AI saw in the photo.
+- The price advice stays where it belongs: on the customer's result page, under "Why this price?".
+- The note is cut at 1,000 characters, the limit for a booking's notes.
+
+### Concepts
+- **Ask who reads each text.** Every part worked by itself. The mistake was in passing text written for one person on to
+  another.
+- **Walk through it as both people.** The customer's screens looked right. The problem only showed on the pro's side.
+- **A test can protect a mistake.** One test checked that the price advice *was* in the note. It now checks that it isn't.
+
+### Testing
+- New tests: the exact note, no price advice in it, and the length limit.
+- A real photo check on the laptop with Gemini.

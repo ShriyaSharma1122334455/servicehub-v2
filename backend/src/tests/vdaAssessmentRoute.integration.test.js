@@ -102,7 +102,6 @@ describe('POST /api/assessments/visual — VDA-MED-02 task sanitization (integra
     expect(typeof jobDesc).toBe('string');
     expect(jobDesc.toLowerCase()).not.toContain('ignore previous instructions');
     expect(jobDesc.toLowerCase()).not.toContain('reveal the system prompt');
-    expect(jobDesc).toContain('Customer goal');
     expect(jobDesc).toContain(forwardedTask);
   });
 
@@ -118,6 +117,6 @@ describe('POST /api/assessments/visual — VDA-MED-02 task sanitization (integra
     expect(res.status).toBe(200);
     const forwardedTask = global.fetch.mock.calls[0][1].body.get('task');
     expect(forwardedTask).toBe('I want an expert visual assessment for my goal.');
-    expect(res.body.data.job_description).toContain(forwardedTask);
+    expect(res.body.data.job_description).not.toContain(forwardedTask);
   });
 });

@@ -3,6 +3,12 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#69] The note a pro gets after a photo check — 2026-12-30
+- **Price advice for customers no longer reaches the pro.** Booking from a photo check filled the notes with everything
+  the AI wrote, including "Suggested offer" and "target settlement".
+- **The note is now short:** the customer's own words, then what the AI saw in the photo.
+- **Always within the 1,000 character limit** for notes, so a long answer can't block a booking.
+
 ## [#64] Real businesses nearby: fixes after trying real keys — 2026-12-24 (into `v.3`)
 - **The map opens on the customer's ZIP.** Google chose the place and zoom itself: too far out for plumbers, and near the
   Pennsylvania border for pest control in Brooklyn.
