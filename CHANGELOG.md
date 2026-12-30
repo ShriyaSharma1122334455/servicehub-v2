@@ -3,6 +3,11 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#70] README for the public repo — 2026-12-30
+- **A picture of the photo check** at the top, and a ZIP code to try.
+- **Businesses nearby** added to the README and the system design: what they are, how they stay free, and what happens when
+  Google doesn't answer.
+
 ## [#69] The note a pro gets after a photo check — 2026-12-30
 - **Price advice for customers no longer reaches the pro.** Booking from a photo check filled the notes with everything
   the AI wrote, including "Suggested offer" and "target settlement".

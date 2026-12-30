@@ -11,6 +11,8 @@ Try ZIP code `10001`. The pros marked "(demo)" are samples, so nobody will come 
 
 Built with support from a **GitHub Microgrant**.
 
+![A photo of a dripping tap, with the price range $145 to $315 and what's wrong with it](docs/images/photo-check.jpg)
+
 ## What it does
 
 **For customers**
