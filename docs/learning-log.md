@@ -2004,3 +2004,16 @@ agree on a price, so the pro is the one person who shouldn't see it.
 ### Testing
 - New tests: the exact note, no price advice in it, and the length limit.
 - A real photo check on the laptop with Gemini.
+
+## 2026-12-30 — README for the public repo (PR #70, branch `docs/readme-submission`)
+
+### What changed
+- The README shows the photo check at the top and gives visitors a ZIP code to try.
+- The README and the system design now cover the businesses nearby.
+
+### Checked before going public
+- **Secrets:** gitleaks looked through all 152 commits of this repo and found nothing. I also searched for Resend, Google
+  and AWS keys by their shape, and checked the one file that leaked a key in the old repo. Here it only has placeholders.
+
+### Concepts
+- **Check the history, not just the files.** Making a repo public also publishes every old version of every file.

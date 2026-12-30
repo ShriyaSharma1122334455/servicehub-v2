@@ -4,15 +4,22 @@
 
 Take a photo of what's broken, see what it should cost, and book a pro who comes to your ZIP code.
 
-**Live: https://dapg4srre2igy.cloudfront.net** (most pros there are samples, marked "(demo)")
+**Live: https://dapg4srre2igy.cloudfront.net**
+
+Try ZIP code `10001`. The pros marked "(demo)" are samples, so nobody will come to your home. The businesses under
+"Other plumbers nearby" are real.
 
 Built with support from a **GitHub Microgrant**.
+
+![A photo of a dripping tap, with the price range $145 to $315 and what's wrong with it](docs/images/photo-check.jpg)
 
 ## What it does
 
 **For customers**
 - **Photo check:** AI says what's wrong, gives a price range and suggests the right service. One free check a day without an account
 - **Find a pro:** by ZIP code, price, rating or "available today". Search understands typos
+- **Real businesses nearby:** the same page also lists businesses from Google Maps, best match first, with a map. They
+  aren't on ServiceHub, so customers contact them directly
 - **Book a free time:** with a price estimate for the job. Two people can't book the same slot
 - **Follow the visit live:** accepted, on the way with an arrival time, working, done
 - **Reminders** the day and the hour before, "Add to calendar", reviews and "Book again"
@@ -35,6 +42,7 @@ flowchart LR
     API --> PG[("PostgreSQL")]
     API --> R[("Redis")]
     API --> VDA["Photo check<br/>Python, Gemini"]
+    API --> G["Google Places<br/>businesses nearby"]
     W["Worker"] --> PG
     W <--> SQS["SQS queue"]
     W --> VDA
@@ -47,6 +55,7 @@ flowchart LR
 | **Data** | PostgreSQL 18, Redis |
 | **Background jobs** | Amazon SQS |
 | **AI** | Gemini Flash-Lite; the photo service is Python and FastAPI |
+| **Maps** | Google Places API and Maps Embed API |
 | **Runs on** | Docker on one small AWS server, behind CloudFront |
 | **Tests** | Jest, pytest, k6 for load; GitHub Actions on every pull request |
 
@@ -54,6 +63,8 @@ The interesting parts:
 - **The database refuses double bookings,** even when two requests arrive at the same moment.
 - **A message about a booking can't get lost:** it's saved together with the booking, then sent through a queue.
 - **Pressing "Book" twice books once.**
+- **The business search is limited to stay free:** 10 searches a day per visitor and 30 for the whole site. Results from
+  Google aren't stored.
 - **Redis can go down** and the app keeps working, only slower.
 
 **[Read the system design](docs/system-design.md)** for how it all works and why.
@@ -95,7 +106,8 @@ cp visual-damage-assessment/.env.example visual-damage-assessment/.env
 
 In `backend/.env`, set `JWT_SECRET` to 32 or more random characters. The photo check and the chat also need a
 [Gemini API key](https://aistudio.google.com/apikey) as `GEMINI_API_KEY`, in both `backend/.env` and
-`visual-damage-assessment/.env`. Everything else works without one.
+`visual-damage-assessment/.env`. The businesses nearby need [two Google Maps keys](docs/google-places.md). Everything
+else works without any keys.
 
 **2. Start the database and fill it**
 
@@ -149,6 +161,7 @@ worker first (`docker compose stop worker`) and set `DATABASE_URL`, `TEST_REDIS_
 | [Database schema](backend/docs/schema-design.md) | Every table and the reasons behind it |
 | [Database guide](backend/db/README.md) | Migrations, sample data, accounts |
 | [Load tests](loadtest/RESULTS.md) | Method, results and what they don't cover |
+| [Businesses nearby](docs/google-places.md) | Setting up Google's keys and keeping it free |
 | [Deploying to AWS](docs/deploy-aws.md) | Step by step, for about $17 a month |
 | [Roadmap](docs/roadmap.md) | The plan and what was cut |
 | [Changelog](CHANGELOG.md) | Every pull request, in short |

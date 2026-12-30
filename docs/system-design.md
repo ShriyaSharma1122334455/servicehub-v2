@@ -133,6 +133,7 @@ flowchart TB
 
     W <--> SQS["SQS queue<br/>+ dead-letter queue"]
     API --> G["Gemini AI"]
+    API --> P["Google Places<br/>businesses nearby"]
     W --> G
     VDA --> G
     PG -->|"backup"| B["S3: backups, 14 days"]
@@ -246,6 +247,7 @@ Booking checks again, so the worst case is "that time was just taken".
 | **SQS** | Bookings work. Messages wait in the outbox and are tried again, waiting longer each time |
 | **Worker** | Bookings work. Notifications and photo checks wait until it's back |
 | **Gemini** | A second model is tried, then a clear message. A photo on a booking is tried again later |
+| **Google Places**, or today's searches are used up | Only the list of other businesses is missing. The map above it is separate and stays. Booking isn't affected |
 | **One of several API servers** | The load balancer uses the others: 0 of 307,645 requests failed when one was stopped during a test |
 | **PostgreSQL** | The app is down, and the health check says so |
 | **The whole server** | The app is down. It has to be rebuilt from the code and the last backup |
@@ -266,7 +268,8 @@ load balancer. The live site has only one API, so a deploy does interrupt it bri
   upload, which removes the hidden location phones add.
 - **The AI can't act.** The chat assistant only looks up your own data and drafts complaints. A person presses "File".
 - **Limits** on login, search, bookings, chat and photo checks. Free photo checks without an account also have a daily
-  maximum for the whole site, which caps the AI cost.
+  maximum for the whole site, which caps the AI cost. The search for businesses nearby has the same kind of limits, plus
+  a daily quota at Google.
 - **The server** accepts web traffic only from CloudFront and has no SSH port. The database isn't reachable from outside.
 
 ## 9. Measurements
