@@ -3,6 +3,9 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#71] MIT license — 2026-12-30
+- **The code is now open source** under the MIT License. The photos and videos keep Pexels' own license.
+
 ## [#70] README for the public repo — 2026-12-30
 - **A picture of the photo check** at the top, and a ZIP code to try.
 - **Businesses nearby** added to the README and the system design: what they are, how they stay free, and what happens when

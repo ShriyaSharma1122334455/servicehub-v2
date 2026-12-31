@@ -2017,3 +2017,14 @@ agree on a price, so the pro is the one person who shouldn't see it.
 
 ### Concepts
 - **Check the history, not just the files.** Making a repo public also publishes every old version of every file.
+
+## 2026-12-30 — MIT license (PR #71, branch `docs/mit-license`)
+
+### What changed
+- A `LICENSE` file with the MIT License, and a short section about it in the README.
+
+### Concepts
+- **Public isn't the same as open source.** Without a license, people can read the code but have no right to use it.
+- **MIT in one line:** do what you like with the code, keep the copyright notice, and there's no warranty.
+- **Everyone who wrote code owns their part.** A team project needs the whole team's OK.
+- **A license covers only what's yours.** The photos and videos belong to others, so the README says so.
