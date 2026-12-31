@@ -3,6 +3,9 @@
 One entry per pull request, newest first. The detailed "what, why and what I
 learned" for each is in [`docs/learning-log.md`](docs/learning-log.md).
 
+## [#72] A preview when the link is shared — 2026-12-30
+- **Sharing the live link** on LinkedIn, X or in a chat now shows a picture, a title and a short description.
+
 ## [#71] MIT license — 2026-12-30
 - **The code is now open source** under the MIT License. The photos and videos keep Pexels' own license.
 

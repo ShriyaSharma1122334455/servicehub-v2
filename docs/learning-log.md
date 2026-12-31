@@ -2028,3 +2028,21 @@ agree on a price, so the pro is the one person who shouldn't see it.
 - **MIT in one line:** do what you like with the code, keep the copyright notice, and there's no warranty.
 - **Everyone who wrote code owns their part.** A team project needs the whole team's OK.
 - **A license covers only what's yours.** The photos and videos belong to others, so the README says so.
+
+## 2026-12-30 — A preview when the link is shared (PR #72, branch `feat/link-preview`)
+
+### Why
+Shared on LinkedIn or X, the live link showed no picture.
+
+### What changed
+- Open Graph tags in `frontend/index.html`: title, description and picture.
+- The picture, `frontend/public/link-preview.jpg`, 1200 × 630.
+
+### Concepts
+- **Who reads these tags:** not visitors, but the programs that LinkedIn, X and chat apps send to fetch the page.
+- **They must be in the HTML itself.** Many of those programs don't run JavaScript, so tags added by React could be missed.
+- **Full addresses only.** The program reads the tags outside the page, so `/link-preview.jpg` alone isn't enough.
+- **Previews are remembered.** After a change, LinkedIn's Post Inspector makes it look again.
+
+### Testing
+- Lint and build pass; the built page has the tags and still has its security policy.
