@@ -166,3 +166,8 @@ worker first (`docker compose stop worker`) and set `DATABASE_URL`, `TEST_REDIS_
 | [Roadmap](docs/roadmap.md) | The plan and what was cut |
 | [Changelog](CHANGELOG.md) | Every pull request, in short |
 | [Learning log](docs/learning-log.md) | What was built, why, and what I learned |
+
+## License
+
+The code is under the [MIT License](LICENSE): anyone may use, change and share it. The photos and videos come from
+[Pexels](https://www.pexels.com/license/) and keep Pexels' own license.
