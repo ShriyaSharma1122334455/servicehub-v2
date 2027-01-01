@@ -1,7 +1,7 @@
 # Visual Damage Assessment (VDA) service: FastAPI + Gemini API.
 # Only the backend calls it (with X-Service-Token); it is never public.
 
-FROM python:3.13-slim
+FROM python:3.15-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
